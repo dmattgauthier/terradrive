@@ -24,7 +24,8 @@ function inspect(spec,view,parts){
     return ray.intersectObject(body,true).map(h=>{
       const material=Array.isArray(h.object.material)?h.object.material[h.face.materialIndex]:h.object.material;
       const point=h.point.applyMatrix4(inverse);
-      return {material,point,name:label(h.object),distance:h.distance,object:h.object};
+      const normal=h.face.normal.clone().transformDirection(h.object.matrixWorld).transformDirection(inverse);
+      return {material,point,name:label(h.object),distance:h.distance,object:h.object,normal};
     });
   };
   const front=(x,y)=>probe([x,y,6],[0,0,-1]);
@@ -96,6 +97,11 @@ function inspect(spec,view,parts){
         const depth=blade?.point.z-back?.point.z;
         check('upper bar '+s+' / '+y,blade?.material===m.glossBlack&&back?.material===m.black&&depth>.017&&depth<.037,
           {depthMm:depth*1000,front:blade?.name,back:back?.name});
+      }
+      for(const z of [-.805,.06,.82]){
+        const lip=solid(side(s,z,.222));
+        check('outward painted rocker '+s+' / '+z,lip?.material===m.paint&&s*lip.normal.x>.94,
+          {material:lip?.name,nx:lip?.normal.x});
       }
       const cut=solid(side(s,-.245,.39)),door=solid(side(s,-.245,.47));
       check('lower swage '+s,s*(cut?.point.x-door?.point.x)>.004,

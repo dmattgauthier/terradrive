@@ -309,7 +309,9 @@ export function buildCivic(view, geometry) {
         const x=.857+Math.sign(c)*Math.abs(c)**.68*(.036-.008*end)-.009*s;
         return [side*x,y,z];
       };
-      const rocker=surface(g,m.paint,52,16,(u,v)=>rockerPoint(THREE.MathUtils.lerp(-.986,.969,u),v*Math.PI*2),side<0);rocker.name='civic-sport-sculpted-rocker-'+(side>0?'left':'right');
+      // The section runs along +Z, so dZ × dY faces inboard on the
+      // left. Keep the clearcoat and its reflected horizon on the outside.
+      const rocker=surface(g,m.paint,52,32,(u,v)=>rockerPoint(THREE.MathUtils.lerp(-.986,.969,u),v*Math.PI*2),side>0);rocker.name='civic-sport-sculpted-rocker-'+(side>0?'left':'right');
       for(const [z,reverse] of [[-.986,side<0],[.969,side>0]])polygon(g,m.black,Array.from({length:17},(_,i)=>rockerPoint(z,(reverse?-1:1)*i*Math.PI/8)));
       civicDoorMirror(g,m,side);
       for (const az of [f, r]) {
