@@ -155,7 +155,7 @@ bool Tick(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bool,float)
     constexpr int PrintedFaces[]={16,16,15,0,14,12,0,4,18,11,0,0};
     static_assert(UE_ARRAY_COUNT(PrintedFaces)==ATerraVehicle::VehicleCount);
     int Triangles=0;
-    const auto* Mesh=V->Handwheel->GetStaticMesh();
+    const UStaticMesh* Mesh=V->Handwheel->GetStaticMesh();
     if(Mesh&&Mesh->GetRenderData()&&Mesh->GetRenderData()->LODResources.IsValidIndex(0))
       for(const auto& Section:Mesh->GetRenderData()->LODResources[0].Sections)
         if(V->Instruments&&V->Handwheel->GetMaterial(Section.MaterialIndex)==V->Instruments)
