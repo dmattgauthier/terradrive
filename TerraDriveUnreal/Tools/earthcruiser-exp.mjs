@@ -52,9 +52,9 @@ function material(color,role,roughness=.5,metalness=0){
 function palette(color){
   const m={paint:material(color||'#e5e4dc','paint',.25),whiteShell:material('#e6e5dd','paint',.40),black:material('#111719','plastic',.69),dark:material('#1d2426','plastic',.65),
     glossBlack:material('#11191d','black',.24),redPaint:material('#a92522','plastic',.65),chrome:material('#adb6b8','metal',.30,.84),satinMetal:material('#8b9599','satinMetal',.43,.73),grille:material('#292f32','plastic',.68),
-    rubber:material('#101516','rubber',.94),tread:material('#171c1d','rubber',.97),rim:material('#141b20','wheel',.31,.65),brakeDisc:material('#687175','metal',.45,.80),
+    rubber:material('#101516','rubber',.94),tread:material('#171c1d','rubber',.97),rim:material('#292e30','wheel',.31,.65),brakeDisc:material('#687175','metal',.45,.80),
     interior:material('#444e53','plastic',.85),upholstery:material('#555e62','alcantara',.94),headliner:material('#a5aaa6','alcantara',.96),hardtop:material('#24292b','plastic',.83),badge:material('#c5c9c5','metal',.35,.64),
-    screen:material('#14262d','black',.30),solar:material('#152838','plastic',.36),solarGrid:material('#667781','metal',.60,.35),canvas:material('#817e79','alcantara',.97),wood:material('#948773','plastic',.84)};
+    screen:material('#14262d','black',.30),solar:material('#152838','plastic',.36),solarGrid:material('#667781','metal',.60,.35),canvas:material('#87827a','canvas',.90),wood:material('#948773','plastic',.84)};
   for(const key of ['glass','windscreen','privacyGlass']){m[key]=new T.MeshPhysicalMaterial({color:key==='privacyGlass'?'#263338':'#3d4e55',roughness:.045,transparent:true,opacity:key==='privacyGlass'?.78:.40,depthWrite:false,side:T.DoubleSide,clearcoat:.45});m[key].userData.vehicleGlass=true;m[key].userData.nativeRole='glass';}
   for(const key of ['lens','redLens']){m[key]=new T.MeshPhysicalMaterial({color:key==='redLens'?'#a22529':'#9cb0b7',roughness:.07,transparent:true,opacity:key==='redLens'?.42:.16,depthWrite:false,side:T.DoubleSide,clearcoat:.7});m[key].userData.vehicleLampLens=true;m[key].userData.vehicleTintedLens=key==='redLens';}
   const emit=(color,intensity,role)=>{const x=new T.MeshStandardMaterial({color,roughness:.27,emissive:color,emissiveIntensity:intensity});x.userData.nativeRole=role;return x;};

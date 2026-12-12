@@ -64,7 +64,7 @@ def material(name, color, roughness=.8, metallic=0, opacity=1,
         5 if instance_tint else 4, color, roughness, metallic, opacity, sky,
         texture.get_path_name() if texture else None,
         alpha.get_path_name() if alpha else None, clip,
-        clearcoat, coat_roughness, emissive, role, 12 if role in ['scan','snowrock'] else 10, normal.get_path_name() if normal else None, rough_map.get_path_name() if rough_map else None
+        clearcoat, coat_roughness, emissive, role, 13 if role=='brake' else 12 if role in ['scan','snowrock'] else 10, normal.get_path_name() if normal else None, rough_map.get_path_name() if rough_map else None
     ]).encode()).hexdigest()
     if lib.does_asset_exist(dest):
         m = lib.load_asset(dest)
@@ -167,11 +167,33 @@ def material(name, color, roughness=.8, metallic=0, opacity=1,
         node=edit.create_material_expression(m,unreal.MaterialExpressionConstant3Vector,-160,500)
         node.set_editor_property('constant',unreal.LinearColor(*emissive,1))
         if role in ('brake','reverse'):
-            node.set_editor_property('constant',unreal.LinearColor(1,.008,.003,1) if role=='brake' else unreal.LinearColor(.85,.94,1,1))
+            node.set_editor_property('constant',unreal.LinearColor(.222,.00055,.00007,1) if role=='brake' else unreal.LinearColor(.85,.94,1,1))
             gain=edit.create_material_expression(m,unreal.MaterialExpressionScalarParameter,-350,550)
             gain.set_editor_property('parameter_name','TerraLamp');gain.set_editor_property('default_value',0)
             mul=edit.create_material_expression(m,unreal.MaterialExpressionMultiply,0,500)
             edit.connect_material_expressions(node,'',mul,'A');edit.connect_material_expressions(gain,'',mul,'B');node=mul
+            if role=='brake':
+                # Fine rows of prisms behind the outer lens. Use rest-pose
+                # centimetres so the cells move with the lamp. Filter the
+                # pattern out before it can alias into bright rows at range.
+                local=edit.create_material_expression(m,unreal.MaterialExpressionPreSkinnedPosition,-935,765)
+                interp=edit.create_material_expression(m,unreal.MaterialExpressionVertexInterpolator,-745,765)
+                foil=edit.create_material_expression(m,unreal.MaterialExpressionCustom,-480,765)
+                source=unreal.CustomInput()
+                source.set_editor_property('input_name','PosCM')
+                foil.set_editor_property('inputs',[source])
+                foil.set_editor_property('output_type',unreal.CustomMaterialOutputType.CMOT_FLOAT1)
+                foil.set_editor_property('code',"""
+float2 cell = float2((PosCM.y + .37*PosCM.x)/.94, PosCM.z/.74);
+float2 weight = 1 - smoothstep(.17, .50, fwidth(cell));
+float2 prism = cos(cell*6.2831853)*weight;
+return 1 + .14*prism.x + .23*prism.y + .15*prism.x*prism.y;
+""")
+                output=edit.create_material_expression(m,unreal.MaterialExpressionMultiply,140,520)
+                for a,b,pin in [(local,interp,'VS'),(interp,foil,'PosCM'),(node,output,'A'),(foil,output,'B')]:
+                    if not edit.connect_material_expressions(a,'',b,pin):
+                        raise RuntimeError('Could not bind rear lamp prisms '+pin)
+                node=output
         connect(node,unreal.MaterialProperty.MP_EMISSIVE_COLOR,'EmissiveColor')
     if normal:
         normal.set_editor_property('srgb',False)

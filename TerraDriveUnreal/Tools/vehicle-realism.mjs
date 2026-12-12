@@ -76,6 +76,13 @@ export function prepareNativeVehicle(spec){
  else if(['g580','g63'].includes(spec.bodyStyle))parts=refineGClass(view,spec);
  else {bodyRefinement(view,spec);vehicleFinishes(view,spec);parts=refineVehicle(view,spec);}
  if(['earthcruiser','g580','g63','g63six','monster','subaru22b'].includes(spec.bodyStyle))vehicleFinishes(view,spec);
+ // Bind the coating to the main shell only. Secondary parts may use
+ // the same paint parent for emblems, reflectors and satin trim.
+ const finish={jeep:'solid',bronco:'metallic',sedan:'solid',van:'utility',
+   hummer:'solid',urus:'pearl',earthcruiser:'utility',g580:'solid',
+   g63:'satin',g63six:'metallic',monster:'solid',subaru22b:'pearl'}[spec.bodyStyle];
+ if(!finish||view.materials.paint.userData.automotive!=='paint')throw Error('Missing coachwork finish for '+spec.id);
+ view.materials.paint.userData.bodyCoat=finish;
  view.root.userData.nativeFidelity={...view.root.userData.nativeFidelity,surfaceCraftRevision:1,referenceCraftRevision:Math.max(24,view.root.userData.nativeFidelity?.referenceCraftRevision??0)};
  return {view,parts};
 }

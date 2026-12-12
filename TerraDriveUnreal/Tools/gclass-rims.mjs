@@ -117,11 +117,11 @@ export function sixRim(spec){
   const g=new T.Group(),r=spec.rimDiameterInches*.0127,w=spec.tireWidth;
   const finish=(color,metalness,roughness)=>{
     const material=new T.MeshStandardMaterial({color,metalness,roughness});
-    material.userData={nativeRole:'wheel',automotive:'wheel'};
+    material.userData={nativeRole:'wheel',automotive:metalness>.8?'satinMetal':'wheel',automotiveOwner:'g63six'};
     return material;
   };
-  const grey=finish('#24282a',.74,.39),black=finish('#0d1011',.51,.42);
-  const steel=finish('#a0a3a4',.86,.29),red=finish('#d62028',.21,.28);
+  const grey=finish('#42474a',.65,.38),black=finish('#171b1e',.46,.41);
+  const steel=finish('#ced2d3',.86,.29),red=finish('#d62028',.21,.28);
   const lathe=[[.95,-.425],[1,-.398],[.962,-.363],[.921,-.311],[.921,.311],
     [.962,.363],[1,.398],[.95,.425],[.892,.391],[.872,.305],[.872,-.305],[.892,-.391],[.95,-.425]];
   const barrel=mesh(g,new T.LatheGeometry(lathe.map(([u,v])=>new T.Vector2(u*r,v*w)),96),black);

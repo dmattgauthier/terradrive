@@ -691,7 +691,7 @@ function wagonTail(g,m,ev,squared,height,bodyX,cabX){
 /** Selected factory20/22in designs on the X-axis hub with open spoke gaps. */
 export function gClassRim(spec){
   const ev=isEV(spec),portal=spec.gClassVariant==='squared',g=new T.Group(),r=Number(spec.tireSize.match(/R(\d+)/)[1])*.0254*.5,w=spec.tireWidth;
-  const dark=finish(new T.MeshPhysicalMaterial({color:'#171d21',metalness:.7,roughness:.25,clearcoat:.6}),'wheel',ev?'g580':'g63'),bright=finish(new T.MeshStandardMaterial({color:'#bbc2c4',metalness:.88,roughness:.25}),'metal',ev?'g580':'g63');
+  const dark=finish(new T.MeshPhysicalMaterial({color:'#252a2e',metalness:.67,roughness:.29,clearcoat:.6}),'wheel',ev?'g580':'g63'),bright=finish(new T.MeshStandardMaterial({color:'#dce0e2',metalness:.89,roughness:.26}),'metal',ev?'g580':'g63');
   const profile=[[r*.94,-w*.445],[r*.998,-w*.440],[r*1.006,-w*.402],[r*.965,-w*.361],[r*.915,-w*.310],[r*.883,-w*.09],[r*.883,w*.09],[r*.915,w*.31],[r*.965,w*.361],[r*1.006,w*.402],[r*.998,w*.440],[r*.94,w*.445],[r*.934,w*.379],[r*.877,w*.302],[r*.851,w*.075],[r*.851,-w*.075],[r*.877,-w*.302],[r*.934,-w*.379],[r*.94,-w*.445]];
   const barrel=named(mesh(g,new T.LatheGeometry(profile.map(p=>new T.Vector2(...p)),72),dark),'gclass-closed-drop-centre-barrel');barrel.rotation.z=Math.PI/2;
   // The closed profile repeats its first point. Rebuild the final seam's

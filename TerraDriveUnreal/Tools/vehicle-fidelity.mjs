@@ -7,8 +7,8 @@ import {sprinterWheel} from './sprinter-trim.mjs';
 import {inscription} from './casting.mjs';
 import * as THREE from '../../TerraDrive-v1.13/dist/vendor/three.module.js';
 
-const alloy=new THREE.MeshPhysicalMaterial({color:'#9ba2a5',metalness:.86,roughness:.29,clearcoat:.35,clearcoatRoughness:.18});
-const graphite=new THREE.MeshPhysicalMaterial({color:'#252c30',metalness:.70,roughness:.31,clearcoat:.45,clearcoatRoughness:.16});
+const alloy=new THREE.MeshPhysicalMaterial({color:'#dce0e1',metalness:.91,roughness:.27,clearcoat:.35,clearcoatRoughness:.18});
+const graphite=new THREE.MeshPhysicalMaterial({color:'#42484d',metalness:.60,roughness:.33,clearcoat:.45,clearcoatRoughness:.16});
 const black=new THREE.MeshStandardMaterial({color:'#171c20',metalness:.08,roughness:.76});
 const decal=new THREE.MeshStandardMaterial({color:'#242523',roughness:.62});
 function mesh(g,geo,mat,p=[0,0,0]){const m=new THREE.Mesh(geo,mat);m.position.set(...p);g.add(m);return m;}
@@ -48,7 +48,7 @@ function factoryRim(spec,spare,front=true){
   const rimMaterial=style==='sedan'?new THREE.MeshPhysicalMaterial({color:'#171c21',metalness:.58,roughness:.20,clearcoat:1,clearcoatRoughness:.10}):
     style==='urus'?new THREE.MeshPhysicalMaterial({color:'#1a1e22',metalness:.77,roughness:.20,clearcoat:.94,clearcoatRoughness:.11}):
     style==='van'?alloy.clone():graphite.clone();
-  rimMaterial.userData.automotive=['urus','sedan'].includes(style)?'wheel':'metal';
+  rimMaterial.userData.automotive=['urus','sedan'].includes(style)?'wheel':style==='van'?'satinMetal':'wheel';
   rimMaterial.userData.automotiveOwner=style;
   // Closed, thin cast barrel: two bead seats, safety humps and a dropped
   // central well. The former solid swept disc hid the brake and wheel depth.

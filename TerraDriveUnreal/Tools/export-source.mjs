@@ -44,7 +44,7 @@ globalThis.document={createElement(){return {width:0,height:0,getContext:()=>({f
 const mats=[],matIds=new Map(),assets=[],tints=new Map();
 // Retain existing material IDs when geometry changes. Otherwise adding one
 // seat fabric renumbers every scenery OBJ and forces unrelated bulk imports.
-const materialKeys=['color','roughness','metallic','opacity','vertexColors','diffuse','alpha','alphaTest','clearcoat','coatRoughness','emissive','role','automotive','automotiveOwner','normal','roughMap'];
+const materialKeys=['color','roughness','metallic','opacity','vertexColors','diffuse','alpha','alphaTest','clearcoat','coatRoughness','emissive','role','automotive','automotiveOwner','bodyCoat','normal','roughMap'];
 const materialKey=d=>JSON.stringify(materialKeys.map(k=>d[k]??null)),previousMaterials=new Map();
 let nextMaterial=0;
 const cachedMaterials=readCachedJson(manifestPath)?.materials;
@@ -55,12 +55,13 @@ if(Array.isArray(cachedMaterials)){
   previousMaterials.get(key).push(m.id);nextMaterial=Math.max(nextMaterial,Number(m.id.slice(2))+1);
  }
 }
-const automotiveRoles=new Set(['paint','carbon','black','rubber','metal','satinMetal','plastic','alcantara','wheel','rotor','brakeSteel','wood']);
+const automotiveRoles=new Set(['paint','carbon','black','rubber','metal','satinMetal','plastic','alcantara','wheel','rotor','brakeSteel','wood','canvas']);
 function matId(m){
  if(m.userData.automotive&&!automotiveRoles.has(m.userData.automotive))throw new Error('Unmapped automotive finish: '+m.userData.automotive);
  if(matIds.has(m.uuid))return matIds.get(m.uuid);
  if(m.map?.userData?.print&&!m.map.userData.source)m.map.userData.source=exportPrint(out,m.map);
  const record={color:m.color?.toArray()||[1,1,1],roughness:m.roughness??.85,metallic:m.metalness??0,opacity:m.transparent?m.opacity:1,vertexColors:!!m.vertexColors,diffuse:m.map?.userData?.source||null,alpha:m.alphaMap?.userData?.source||null,alphaTest:m.alphaTest||0,clearcoat:m.clearcoat||0,coatRoughness:m.clearcoatRoughness??.15,emissive:m.emissive?.toArray().map(v=>v*(m.emissiveIntensity??1))||[0,0,0],role:m.userData.nativeRole||'',automotive:m.userData.automotive||'',automotiveOwner:m.userData.automotiveOwner||'',normal:m.normalMap?.userData?.source||null,roughMap:m.roughnessMap?.userData?.source||null};
+ if(m.userData.bodyCoat)record.bodyCoat=m.userData.bodyCoat;
  const available=previousMaterials.get(materialKey(record));
  const id=available?.length?available.shift():'M_'+String(nextMaterial++).padStart(3,'0');
  matIds.set(m.uuid,id);mats.push({id,...record});return id;
@@ -138,8 +139,8 @@ const vehicles=[];for(const spec of VEHICLES){const {view,parts}=prepareNativeVe
  const lamps=bodyMaterials.filter(m=>['brake','reverse'].includes(m.role)).map(m=>({material:m.id,role:m.role}));
  // Reference the source slot, not an importer's numeric section order.
  // The monster truck has separately UV-mapped exterior artwork.
- const weatherSlots=bodyMaterials.filter(m=>m.opacity===1&&(!m.role||m.role==='paint')&&
-   (['paint','plastic','black','satinMetal','metal','carbon','rubber'].includes(m.automotive)||
+ const weatherSlots=bodyMaterials.filter(m=>m.opacity===1&&(!m.role||m.role==='paint'||m.role==='carbon')&&
+   (['paint','plastic','black','satinMetal','metal','carbon','rubber','canvas'].includes(m.automotive)||
     m.diffuse?.startsWith('vehicle/TD_'))).map(m=>m.id);
  if(!weatherSlots.length)throw Error('Missing exterior finishes on '+prefix);
  const exhaustSlots=bodyMaterials.filter(m=>m.role==='exhaust').map(m=>m.id);
