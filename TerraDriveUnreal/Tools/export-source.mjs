@@ -8,7 +8,7 @@ import * as THREE from '../../TerraDrive-v1.13/dist/vendor/three.module.js';
 import {Terrain} from './native-terrain.mjs';
 import {buildGardenGeology} from './garden-geology.mjs';
 import {VEHICLES} from './native-vehicles.mjs';
-import {prepareNativeVehicle} from './vehicle-realism.mjs';
+import {prepareNativeVehicle as assembleVehicle} from './vehicle-realism.mjs';
 import {refineExpRoof} from './refine-exp-roof.mjs';
 import {bodyRefinement} from './body-refinement.mjs';
 import {fabScenery} from './fab-scenery.mjs';
@@ -31,6 +31,14 @@ import {refineVehicle,brakeCaliperModel,brakeRotorModel} from './vehicle-fidelit
 import {beginSourceExport,publishSourceExport} from './source-export-state.mjs';
 import {bakeTireFits} from './tire-fit.mjs';
 import {readCachedJson} from './read-cached-json.mjs';
+import {fitRoadLights} from './passing-lamps.mjs';
+
+function prepareNativeVehicle(spec){
+ const result=assembleVehicle(spec), {view}=result;
+ view.root.userData.nativeFidelity.roadLights=fitRoadLights(view,spec,THREE,matId);
+ return result;
+}
+
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const out=path.join(root,'SourceAssets'),data=path.join(root,'Content','NativeData');
 const manifestPath=path.join(out,'import.json');
@@ -223,4 +231,3 @@ await bakeTireFits(root,manifest);
 fs.copyFileSync(path.join(root,'..','TerraDrive-v1.13','dist','assets','terrain','manifest.json'),path.join(data,'texture-credits.json'));
 publishSourceExport(root,manifest,field);
 console.log('Export complete:',assets.length,'meshes,',placements.length,'instance groups,',trees.length,'trees');
-

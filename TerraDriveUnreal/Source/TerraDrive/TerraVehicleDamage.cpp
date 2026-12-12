@@ -234,7 +234,11 @@ void ATerraVehicle::UpdateDamageVisuals(){
   for(int I=0;I<DamageVisualCache->Sections.Num();++I){const auto& S=DamageVisualCache->Sections[I];if(S.LampDamage<=0)continue;
     if(auto* M=Cast<UMaterialInstanceDynamic>(DamageBody->GetMaterial(I))){
       const float Base=BrakeLamps.Contains(M)?BrakeLampLevel:ReverseLamps.Contains(M)?ReverseLampLevel:-1;
-      if(Base>=0)M->SetScalarParameterValue(TEXT("TerraLamp"),Base*(1-FMath::Clamp(S.LampDamage*1.7f,0.f,.95f)));
+      const float Transmission=1-FMath::Clamp(S.LampDamage*1.7f,0.f,.95f);
+      if(Base>=0)M->SetScalarParameterValue(TEXT("TerraLamp"),Base*Transmission);
+      if(BrakeLamps.Contains(M))M->SetScalarParameterValue(TEXT("TerraTail"),TailLevel*Transmission);
+      const int Beam=DippedLamps.IndexOfByKey(M);
+      if(Beam!=INDEX_NONE)SetDipped(Beam,Transmission);
     }
   }
 }

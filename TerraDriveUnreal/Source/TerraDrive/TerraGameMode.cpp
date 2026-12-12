@@ -30,6 +30,7 @@
 #include "TerraBodyGroundValidation.h"
 #include "TerraMechanicalValidation.h"
 #include "TerraTurningValidation.h"
+#include "TerraPassingValidation.h"
 #include "TerraElectricPressureValidation.h"
 #include "TerraEnergyLockValidation.h"
 #include "TerraSixWheelValidation.h"
@@ -135,6 +136,9 @@ void ATerraGameMode::Tick(float Dt) {
       FScreenshotRequest::RequestScreenshot(Directory/Name,true,false);
     }
   };
+  if(FParse::Param(FCommandLine::Get(),TEXT("TerraPassingOnly"))){
+    if(TerraPassingValidation::Tick(V,Dt,Check,Capture))FinishValidation();return;
+  }
   if(FParse::Param(FCommandLine::Get(),TEXT("TerraGraveRecoveryOnly"))){
     if(TerraRecoveryValidation::TickGrave(V,Dt,Check,Capture))FinishValidation();
     return;
