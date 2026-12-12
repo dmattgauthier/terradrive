@@ -39,7 +39,8 @@ function checkAlgorithm(){
 checkAlgorithm();
 const matrix=[
   [7,.075,[0,20,-20,32,-32]],
-  [8,.100,[0,20,-20,32,-32]]
+  [8,.100,[0,20,-20,32,-32]],
+  [9,.100,[0,20,-20,32,-32]]
 ];
 let checks=0;
 for(const [index,bump,angles] of matrix){

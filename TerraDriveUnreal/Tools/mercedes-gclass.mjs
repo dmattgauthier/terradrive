@@ -3,6 +3,7 @@
 // Sources, variant choices and estimated quantities: docs/mercedes-gclass-research.md.
 import {VehicleView} from '../../TerraDrive-v1.13/dist/src/vehicle-view.js';
 import {portalOpening,panamericana,portalBumper} from './g63-squared.mjs';
+import {classicProjector,classicRadiator,classicBumper} from './six-fascia.mjs';
 import {gClassWheel} from './gclass-rims.mjs';
 import {gClassSteering,instrumentDisplay} from './cabin-controls.mjs';
 import {moldedOptic,opticFace} from './vehicle-optics.mjs';
@@ -11,7 +12,7 @@ import {nativeInterior} from './vehicle-cabin.mjs';
 import {refineFactoryTire} from './vehicle-fidelity.mjs';
 import {gTail,upperBrake,multibeam,lampReturn,frontMedallion,blackPanel} from './gclass-lights.mjs';
 import {cellularGrille} from './coachwork-craft.mjs';
-import {radiatorGrid} from './formed-grilles.mjs';
+import {radiatorGrid,diamondMesh} from './formed-grilles.mjs';
 import {boxedFrame,electricUndertray,electricEnds,rearStep,swingGate,gateScript,designBox,frontTrim,electricOpening,electricArch,installed,sideFittings,gMirror,indicatorPod,wipers} from './gclass-fittings.mjs';
 
 export const GCLASS_LANDMARKS=Object.freeze({
@@ -213,6 +214,7 @@ export function buildGClass(view,spec=view.spec,classicCabin=false){
   const ev=isEV(spec),owner=ev?'g580':'g63',g=view.body,m=view.materials,height=ev?1.986:1.979;
   finish(m.paint,'paint',owner);m.paint.color.set(spec.color||(ev?'#557b91':'#536562'));m.paint.metalness=0;m.paint.roughness=.24;m.paint.clearcoat=1;
   const make=(name,config,role='plastic')=>m[name]=finish(new T.MeshPhysicalMaterial(config),role,owner);
+  if(classicCabin)make('gInk',{color:'#d8dce2',roughness:.58});
   make('gTrim',{color:'#10161a',roughness:.45},'plastic');make('gSatin',{color:'#929a9d',metalness:.82,roughness:.35},'satinMetal');
   make('gBlackPanel',{color:'#080e12',roughness:.17,clearcoat:1,clearcoatRoughness:.12},'black');
   make('gGrille',{color:'#171d22',metalness:.43,roughness:.28},'black');make('gBlue',{color:'#207aa2',roughness:.30},'paint');
@@ -228,7 +230,7 @@ export function buildGClass(view,spec=view.spec,classicCabin=false){
   m.interior.color.set('#151b1f');m.upholstery.color.set(ev?'#646b6b':'#282c30');m.headliner.color.set('#252a2d');
   for(const glass of [m.glass,m.windscreen,m.privacyGlass]){glass.roughness=.045;glass.color.set('#273c42');glass.opacity=glass===m.privacyGlass?.74:glass===m.windscreen?.36:.43;}
   const wy=spec.tireRadius,halfCab=.899,archRadius=wy+.058;
-  const archLow=squared?z=>Math.max(.465,portalOpening(gClassCoachworkPoint(0,0,z)[2])-.271+.008):
+  const archLow=classicCabin?()=>.465:squared?z=>Math.max(.465,portalOpening(gClassCoachworkPoint(0,0,z)[2])-.271+.008):
     ev?electricOpening:z=>Math.max(.465,...[-1.445,1.445].map(a=>Math.abs(z-a)<archRadius?wy+Math.sqrt(Math.max(0,archRadius**2-(z-a)**2)):.465));
   // The press-side photograph and the manufacturer's orthographic drawing
   // show shallow drawn door pans, rounded shoulder breaks and turned-in end
@@ -250,13 +252,14 @@ export function buildGClass(view,spec=view.spec,classicCabin=false){
     -.011*(1-smooth(y,.47,.62))+(stepped?beltPress(y,z):0))
     -.027*(Math.abs(z)/2.30)**18;
   const jointStartZ=.737,jointEndZ=gClassCoachworkPoint(0,0,2.145)[2];
-  const wingJointY=z=>lerp(1.200,1.045,clamp((gClassCoachworkPoint(0,0,z)[2]-jointStartZ)/(jointEndZ-jointStartZ),0,1));
+  const wingJointY=z=>lerp(1.200,classicCabin?1.114:1.045,clamp((gClassCoachworkPoint(0,0,z)[2]-jointStartZ)/(jointEndZ-jointStartZ),0,1));
   const wingTop=z=>z<=.730?1.285:coachworkSourceY(lerp(1.185,wingJointY(z)-.012,smooth(z,.730,.747)),z);
   const cabX=y=>halfCab-.043*smooth(y,1.285,1.947);
   const windows=[
     glazingContour([[-.221,1.342],[.649,1.342],[.408,1.858],[-.221,1.858]],.080),
     glazingContour([[-1.067,1.342],[-.360,1.342],[-.360,1.858],[-1.067,1.858]],.078),
-    glazingContour([[-2.105,1.342],[-1.270,1.342],[-1.270,1.858],[-2.055,1.858]],.084)
+    classicCabin?glazingContour([[-1.446,1.342],[-1.231,1.342],[-1.231,1.858],[-1.446,1.858]],.060):
+      glazingContour([[-2.105,1.342],[-1.270,1.342],[-1.270,1.858],[-2.055,1.858]],.084)
   ];
   for(const side of [-1,1]){
     const stations=Array.from({length:193},(_,i)=>lerp(-2.287,2.145,i/192));
@@ -299,7 +302,7 @@ export function buildGClass(view,spec=view.spec,classicCabin=false){
     // Wide horizontal arch shoulders and beveled diagonal ends, not round
     // semicircular bicycle mudguards. EV flares have a softer rolled crown.
     for(const axle of [-1.445,1.445]){
-      if(squared)continue;
+      if(squared||classicCabin)continue;
       if(ev){
         electricArch(g,m,side,axle,bodyX);
         continue;
@@ -325,7 +328,7 @@ export function buildGClass(view,spec=view.spec,classicCabin=false){
       },side<0),'gclass-closed-inner-wheelwell-'+side+'-'+axle);
     }
     if(ev)electricEnds(g,m,side);
-    if(squared)continue;
+    if(squared||classicCabin)continue;
     const stepTrim=ev?trim:metal,stepStart=g.children.length;
     const stepCenter=ev?-.012:-.08;
     box(g,trim,[side*.938,.434,stepCenter],[.138,.065,ev?1.812:2.005],.018);
@@ -351,7 +354,9 @@ export function buildGClass(view,spec=view.spec,classicCabin=false){
   // The side drawing's 49-inch front-axle hood datum and front/three-quarter
   // press photos define a shallow continuous cap. The former pre-fit crown
   // became a broad trough with a steep raised lip after the nonlinear fit.
-  const hoodStations=[[.737,1.290],[1.10,1.283],[1.445,1.254],[1.85,1.190],[2.145,1.125]];
+  const hoodStations=classicCabin?
+    [[.737,1.248],[1.10,1.246],[1.445,1.231],[1.85,1.203],[2.145,1.181]]:
+    [[.737,1.290],[1.10,1.283],[1.445,1.254],[1.85,1.190],[2.145,1.125]];
   const hoodCentre=z=>{
     let i=0;while(i<hoodStations.length-2&&z>hoodStations[i+1][0])i++;
     const a=hoodStations[i],b=hoodStations[i+1],h=b[0]-a[0],t=clamp((z-a[0])/h,0,1);
@@ -361,7 +366,7 @@ export function buildGClass(view,spec=view.spec,classicCabin=false){
   const hoodY=(x,z)=>{
     const ax=Math.abs(x),across=ax/.758,edge=wingJointY(z)+(ev?.045:.027);
     const fade=smooth(z,.80,1.06)*(1-smooth(z,1.94,2.14));
-    const rib=(ev?.010:.022)*Math.exp(-(((ax-.397)/(ev?.175:.078))**2))*fade;
+    const rib=(ev?.010:classicCabin?.012:.022)*Math.exp(-(((ax-.397)/(ev?.175:.078))**2))*fade;
     const drawn=ev?0:-.006*Math.exp(-((ax/.28)**4))*fade;
     const evRise=ev?.027+.020*(1-smooth(z,1.19,2.14))+.012*Math.exp(-(((z-.88)/.22)**2)):0;
     const crown=hoodCentre(z)+evRise+.009*(1-across*across)+rib+drawn;
@@ -391,6 +396,13 @@ export function buildGClass(view,spec=view.spec,classicCabin=false){
     const x=lerp(-.758,.758,u),z=2.145+.012*Math.sin(v*Math.PI/2),top=gClassCoachworkPoint(x,hoodY(x,2.145),2.145)[1];
     return[x,coachworkSourceY(top-.024*v,z),z];
   },true),'gclass-rolled-bonnet-nose');
+  if(classicCabin){
+    surface(g,trim,64,2,(u,v)=>{
+      const x=lerp(-.758,.758,u),z=2.143-.021*(Math.abs(x)/.91)**4-.003;
+      const top=gClassCoachworkPoint(x,hoodY(x,2.145),2.145)[1];
+      return [x,coachworkSourceY(top-.018-.032*v,z),z];
+    },true).name='g63-six-bonnet-seal';
+  }
   // Cowl and upright windshield share straight side boundaries.
   box(g,paint,[0,1.321,.703],[1.785,.062,.115],.014);
   const windshield=glazingContour([[-.824,1.345],[.824,1.345],[.797,1.897],[-.797,1.897]],.055),windMap=(x,y)=>[x,y,lerp(.727,.458,(y-1.345)/.552)+.006*(1-(x/.824)**2)];
@@ -409,7 +421,7 @@ export function buildGClass(view,spec=view.spec,classicCabin=false){
   // The crown rolls down into a thin formed flange. The previous deep
   // vertical return was enlarged by the fit and read as a projecting visor.
   const roofContour=rect(-.874,.874,-2.257,.471,.055),sunroof=rect(-.520,.520,-.50,.274,.035),roofMap=(x,z)=>[x,height-.018+.018*(1-(x/.874)**4)*(1-.10*((z+.9)/1.4)**2)-.018*(1-.30*(x/.874)**4)*smooth(z,.330,.471),z];
-  named(mappedPolygon(g,paint,roofContour,roofMap,[sunroof],true,7),'gclass-rounded-roof-crown');
+  if(!classicCabin)named(mappedPolygon(g,paint,roofContour,roofMap,[sunroof],true,7),'gclass-rounded-roof-crown');
   const roofFlange=named(new T.Group(),'gclass-rolled-roof-flange');g.add(roofFlange);
   for(let i=0;i<roofContour.length;i++){
     const a=roofContour[i],b=roofContour[(i+1)%roofContour.length];
@@ -419,9 +431,11 @@ export function buildGClass(view,spec=view.spec,classicCabin=false){
       p[2]-=.030*smooth(p[2],.360,.471)*turn;return p;
     });
   }
-  const roofInner=inset(sunroof,.973);mappedPolygon(g,trim,sunroof,roofMap,[roofInner],true,3);mappedPolygon(g,m.privacyGlass,roofInner,roofMap,[],true,5);
-  perimeter(g,trim,sunroof,roofMap,.0025);
-  named(box(g,paint,[0,height-.025,-2.221],[1.74,ev?.052:.044,ev?.175:.118],ev?.024:.018),'gclass-backlight-roof-lip');
+  if(!classicCabin){
+    const roofInner=inset(sunroof,.973);mappedPolygon(g,trim,sunroof,roofMap,[roofInner],true,3);mappedPolygon(g,m.privacyGlass,roofInner,roofMap,[],true,5);
+    perimeter(g,trim,sunroof,roofMap,.0025);
+    named(box(g,paint,[0,height-.025,-2.221],[1.74,ev?.052:.044,ev?.175:.118],ev?.024:.018),'gclass-backlight-roof-lip');
+  }
   // Front outer ring has real circular lamp and grille apertures.
   const frontMap=(x,y)=>{
     const hood=Math.abs(x)<=.758?hoodY(x,2.145):wingHeight(Math.abs(x),2.145);
@@ -442,9 +456,10 @@ export function buildGClass(view,spec=view.spec,classicCabin=false){
     return Array.from({length:steps},(_,j)=>gClassCoachworkPoint(...frontMap(lerp(a[0],b[0],j/steps),lerp(a[1],b[1],j/steps))).slice(0,2));
   });
   const lampCenters=[-GCLASS_LANDMARKS.headlampSpacing/2,GCLASS_LANDMARKS.headlampSpacing/2];
-  const lampSourceY=coachworkSourceY(GCLASS_LANDMARKS.headlampCenterY,2.151);
-  const lampHoles=lampCenters.map(cx=>circle(cx,GCLASS_LANDMARKS.headlampCenterY,GCLASS_LANDMARKS.headlampDiameter/2+.002,96));
-  const grille=finalBoundary(rect(-.438,.438,1.015,1.365,.039));
+  const lampY=classicCabin?.947:GCLASS_LANDMARKS.headlampCenterY;
+  const lampSourceY=coachworkSourceY(lampY,2.151);
+  const lampHoles=lampCenters.map(cx=>circle(cx,lampY,GCLASS_LANDMARKS.headlampDiameter/2+.002,96));
+  const grille=classicCabin?rect(-.438,.438,.807,1.087,.028):finalBoundary(rect(-.438,.438,1.015,1.365,.039));
   const panelOutline=rect(-.865,.865,.991,1.390,.105),frontDepth=(x,y)=>[x,y,gClassCoachworkPoint(x,0,frontMap(x,0)[2])[2]];
   const frontSheet=named(mappedPolygon(g,ev?black:paint,finalBoundary(ev?panelOutline:rect(-.899,.899,.880,1.398,.025)),(x,y)=>{const p=frontDepth(x,y);if(ev)p[2]+=.0015;return p;},[...lampHoles,grille],false,3),'gclass-front-sheet-with-round-apertures');
   if(ev){
@@ -464,27 +479,29 @@ export function buildGClass(view,spec=view.spec,classicCabin=false){
   }
   frontSheet.geometry.setIndex(usableTriangles);
   frontSheet.userData.gClassReferenceSpace=true;
-  // Separate softly tooled black headlamp buckets are conspicuous on both
-  // variants. Keep the measured round lens, but restore its larger rectangular
-  // housing and the rolled return around it instead of a circle cut in paint.
+  // The two AMG models use body-colour buckets. The EV integrates its
+  // lamps with the black panel. Keep the measured aperture in all three.
   for(const cx of lampCenters){
-    const cy=GCLASS_LANDMARKS.headlampCenterY;
+    const cy=lampY;
     const housing=rect(cx-.155,cx+.155,cy-.133,cy+.135,.043);
     const aperture=circle(cx,cy,GCLASS_LANDMARKS.headlampDiameter/2+.0017,96);
-    const bucket=named(mappedPolygon(g,squared?paint:black,housing,(x,y)=>{
+    const bucket=named(mappedPolygon(g,(squared||classicCabin)?paint:black,housing,(x,y)=>{
       const p=frontDepth(x,y);
       const radial=Math.hypot(x-cx,y-cy);
-      p[2]+=ev?.0025:squared?.003+.015*smooth(radial,.111,.142):.003+.006*(1-((x-cx)/.155)**2);
+      p[2]+=ev?.0025:(squared||classicCabin)?.003+.015*smooth(radial,.111,.142):.003+.006*(1-((x-cx)/.155)**2);
       return p;
     },[aperture],false,2),'gclass-formed-black-headlamp-bucket-'+Math.sign(cx));
     bucket.userData.gClassReferenceSpace=true;
-    if(!classicCabin)installed(g,()=>lampReturn(g,m,cx,cy,frontDepth,ev));
+    if(classicCabin)installed(g,()=>classicProjector(g,m,cx,cy,frontDepth));
+    else installed(g,()=>lampReturn(g,m,cx,cy,frontDepth,ev));
   }
-  for(const x of lampCenters)headlight(g,m,x,lampSourceY,2.151);
+  if(!classicCabin)for(const x of lampCenters)headlight(g,m,x,lampSourceY,2.151);
   if(ev){
     installed(g,()=>blackPanel(g,m,grille,frontDepth));
   }else if(squared){
     installed(g,()=>panamericana(g,m,grille,frontDepth));
+  }else if(classicCabin){
+    installed(g,()=>classicRadiator(g,m,grille,frontDepth));
   }else{
     box(g,black,[0,1.190,2.100],[.874,.344,.040],.029);
     for(let i=0;i<13;i++)named(box(g,metal,[(i-6)*.068,1.190,2.143],[.011,.294,.032],.004),'g63-panamericana-grille-bar');
@@ -494,8 +511,12 @@ export function buildGClass(view,spec=view.spec,classicCabin=false){
   frontMedallion(g,m,hoodY);
   // Closed formed bumper around genuine recessed lower openings.
   const lowerOuter=rounded([[-.940,.470],[.940,.470],[.958,.799],[.875,.925],[-.875,.925],[-.958,.799]],.038);
-  const lowerHoles=squared?[rect(-.372,.372,.564,.788,.022),rect(-.884,-.517,.546,.838,.055),rect(.517,.884,.546,.838,.055)]:ev?[rect(-.488,.488,.596,.746,.030),rect(-.832,-.632,.590,.778,.060),rect(.632,.832,.590,.778,.060)]:[rect(-.472,.472,.555,.747,.035),rect(-.854,-.530,.557,.831,.055),rect(.530,.854,.557,.831,.055)];
-  const bumperMap=(x,y)=>[x,y,2.249-.065*(Math.abs(x)/.96)**3-.036*smooth(y,.77,.93)];
+  const lowerHoles=classicCabin?[
+    rounded([[-.398,.577],[.398,.577],[.452,.658],[.452,.801],[-.452,.801],[-.452,.658]],.012),
+    rounded([[-.863,.555],[-.584,.555],[-.530,.608],[-.530,.838],[-.863,.838]],.034),
+    rounded([[.530,.608],[.584,.555],[.863,.555],[.863,.838],[.530,.838]],.034)
+  ]:squared?[rect(-.372,.372,.564,.788,.022),rect(-.884,-.517,.546,.838,.055),rect(.517,.884,.546,.838,.055)]:ev?[rect(-.488,.488,.596,.746,.030),rect(-.832,-.632,.590,.778,.060),rect(.632,.832,.590,.778,.060)]:[rect(-.472,.472,.555,.747,.035),rect(-.854,-.530,.557,.831,.055),rect(.530,.854,.557,.831,.055)];
+  const bumperMap=(x,y)=>[x,y,2.249-(classicCabin?.038:0)-.065*(Math.abs(x)/.96)**3-.036*smooth(y,.77,.93)];
   mappedPolygon(g,paint,lowerOuter,bumperMap,lowerHoles,false,5);
   // Closed rounded bumper corners carry the front face back into each wing.
   // The previous face had almost no side depth when seen in three quarters.
@@ -519,13 +540,65 @@ export function buildGClass(view,spec=view.spec,classicCabin=false){
         return p;
       },s?{width:.207,height:.193,nx:6,ny:4,corner:.0061,web:.004}:
         {width:.987,height:.157,nx:28,ny:4,corner:.006,web:.004});
+    }else if(classicCabin){
+      diamondMesh(g,m.gGrille,name,(x,y,d)=>{
+        const p=bumperMap(x,y);
+        p[2]+=-.021+d;
+        return p;
+      },opening,.024,.0038,1.043);
     }else{
       cellularGrille(g,m.gGrille,inner,(x,y)=>{const p=bumperMap(x,y);p[2]-=.043;return p;},
         {pitch:.032,web:.0017,depth:.009,name});
     }
   }
-  frontTrim(g,m,bumperMap,ev,gClassCoachworkPoint,squared);
+  if(classicCabin)classicBumper(g,m,bumperMap);
+  else frontTrim(g,m,bumperMap,ev,gClassCoachworkPoint,squared);
   if(squared)portalBumper(g,m,bumperMap);
+  if(!classicCabin)wagonTail(g,m,ev,squared,height,bodyX,cabX);
+  // Five-seat cabin, square dashboard and paired screens. The original mesh
+  // detail is bounded and remains independent of any browser canvas font.
+  const floorWidth=ev?1.270:squared?1.328:classicCabin?1.360:1.694;
+  const cabinTubs=(stepped||classicCabin)?{floorWidth,doorCardRearZ:classicCabin?-1.062:squared?-.884:-.948}:{};
+  nativeInterior.call(view,{...cabinTubs,frontZ:.095,rearZ:-.954,floor:.513,dashY:1.177,dashZ:.545,width:1.48,seatY:.751,roofY:1.910,rearSeatY:.758,dashboard:false,centerConsole:true,doorCards:true});
+  box(g,m.interior,[0,1.135,.518],[1.575,.190,.291],.027);
+  if(!classicCabin){
+    named(box(g,black,[.10,1.296,.451],[1.012,.239,.026],.018),'gclass-modern-widescreen-frame');
+    for(const x of [-.132,.332])box(g,m.screen,[x,1.296,.432],[.427,.196,.004],.012);
+  }
+  for(const x of [-.683,.672]){
+    const vent=ring(g,metal,[x,1.175,.364],.060,.005);vent.rotation.x=.12;
+    disc(g,trim,[x,1.175,.369],.055,.008,32);
+    for(let i=-2;i<=2;i++)box(g,metal,[x+i*.016,1.175,.356],[.003,.086,.005],.001);
+  }
+  tube(g,metal,[-.665,1.082,.363],[-.215,1.082,.363],.017,12);
+  for(const x of [-.664,-.216])tube(g,trim,[x,1.082,.363],[x,1.111,.456],.020,12);
+  // Frame rails and flat EV shield avoid fictitious exhausts on the G580.
+  if(stepped)boxedFrame(g,m);
+  else if(!classicCabin){
+    for(const x of [-.611,.611])box(g,trim,[x,.386,-.063],[.081,.114,3.790],.007);
+    for(const z of [-1.25,-.35,.80,1.40])box(g,trim,[0,.369,z],[1.244,.082,.065],.008);
+  }
+  if(ev)electricUndertray(g,m);
+  else{box(g,trim,[0,.444,.890],[.520,.227,.920],.042);box(g,metal,[0,.341,.859],[.565,.045,.739],.009);}
+  box(g,m.interior,[0,.522,-.580],[floorWidth,.071,2.604],.010);
+  fitCoachworkToReference(g);
+  if(!classicCabin){
+    gClassSteering(g,m,gClassCoachworkPoint(.400,1.151,.214),gClassCoachworkPoint(.400,1.124,.411));
+    // Match the fitted screen plane before applying the flat display graphics.
+    instrumentDisplay(g,m.gSatin,gClassCoachworkPoint(.332,1.296,.428),[.427,.151],ev?'energy':'dials');
+    instrumentDisplay(g,m.gSatin,gClassCoachworkPoint(-.132,1.296,.428),[.427,.151],'navigation');
+  }
+  view.root.userData.visualModel={type:'Original photo/reference reconstruction, no imported manufacturer CAD',version:32,modelYear:2025,variant:owner,
+    selectedEquipment:ev?'20in AMG10spoke wheels, optional Black Panel/LED outline, Design Box':'Optional R20 22in AMG forged multi-spoke wheels / 295/40R22 road tires, stainless covered spare, side exhaust',
+    dimensions:GCLASS_LANDMARKS,limitations:['photo-estimated panel curvature and interior','no production UV/normal bake or bespoke LOD authored here','native rendering requires integration verification']};
+  view.root.userData.nativeConstruction={version:3,bodySurfaceRevision:32,straightPillars:true,realWindowOpenings:true,glazingReturns:true,formedBonnet:true,variantSpecificGrille:true,measuredWindowHierarchy:true,compoundWingShoulders:true,rolledBumperCorners:true,evAeroFairings:ev,
+    separateRearDesignBox:ev,coveredFactorySpare:!ev,amgSideExhaust:!ev,originalGeometry:true,importedManufacturerCAD:false};
+  view.root.userData.bodyRefinement={version:32,variant:owner,windowOpenings:9,frontLampApertures:2,exposedDoorHinges:8,continuousDoorJoints:true,seatedWingIndicators:true};
+  return view;
+}
+
+function wagonTail(g,m,ev,squared,height,bodyX,cabX){
+  const stepped=squared||ev,{gTrim:trim,gSatin:metal,paint}=m;
   // Rear side-hinged door and glass; low-mounted lamps are a key distinction
   // from the tall lamps on the existing Bronco and HUMMER reconstructions.
   const rearMap=(x,y)=>[x,y,-2.300+.015*(Math.abs(x)/.90)**4],rearOpening=glazingContour([[-.725,1.354],[.725,1.354],[.725,1.849],[-.725,1.849]],.065),rearOutline=rect(-.896,.896,.515,1.924,.032);
@@ -612,44 +685,6 @@ export function buildGClass(view,spec=view.spec,classicCabin=false){
     named(mappedJoint(g,trim,fuel,fuelMap,.0016),'g63-filler-joint');
   }
   if(!stepped)named(box(g,trim,[0,.659,-2.333],[.405,.101,.014],.009),'gclass-rear-license-recess');
-  // Five-seat cabin, square dashboard and paired screens. The original mesh
-  // detail is bounded and remains independent of any browser canvas font.
-  const floorWidth=ev?1.270:squared?1.328:1.694;
-  const cabinTubs=stepped?{floorWidth,doorCardRearZ:squared?-.884:-.948}:{};
-  nativeInterior.call(view,{...cabinTubs,frontZ:.095,rearZ:-.954,floor:.513,dashY:1.177,dashZ:.545,width:1.48,seatY:.751,roofY:1.910,rearSeatY:.758,dashboard:false,centerConsole:true,doorCards:true});
-  box(g,m.interior,[0,1.135,.518],[1.575,.190,.291],.027);
-  named(box(g,black,[.10,1.296,.451],[1.012,.239,.026],.018),'gclass-modern-widescreen-frame');
-  for(const x of [-.132,.332])box(g,m.screen,[x,1.296,.432],[.427,.196,.004],.012);
-  for(const x of [-.683,.672]){
-    const vent=ring(g,metal,[x,1.175,.364],.060,.005);vent.rotation.x=.12;
-    disc(g,trim,[x,1.175,.369],.055,.008,32);
-    for(let i=-2;i<=2;i++)box(g,metal,[x+i*.016,1.175,.356],[.003,.086,.005],.001);
-  }
-  tube(g,metal,[-.665,1.082,.363],[-.215,1.082,.363],.017,12);
-  for(const x of [-.664,-.216])tube(g,trim,[x,1.082,.363],[x,1.111,.456],.020,12);
-  // Frame rails and flat EV shield avoid fictitious exhausts on the G580.
-  if(stepped)boxedFrame(g,m);
-  else{
-    for(const x of [-.611,.611])box(g,trim,[x,.386,-.063],[.081,.114,3.790],.007);
-    for(const z of [-1.25,-.35,.80,1.40])box(g,trim,[0,.369,z],[1.244,.082,.065],.008);
-  }
-  if(ev)electricUndertray(g,m);
-  else{box(g,trim,[0,.444,.890],[.520,.227,.920],.042);box(g,metal,[0,.341,.859],[.565,.045,.739],.009);}
-  box(g,m.interior,[0,.522,-.580],[floorWidth,.071,2.604],.010);
-  fitCoachworkToReference(g);
-  if(!classicCabin){
-    gClassSteering(g,m,gClassCoachworkPoint(.400,1.151,.214),gClassCoachworkPoint(.400,1.124,.411));
-    // Match the fitted screen plane before applying the flat display graphics.
-    instrumentDisplay(g,m.gSatin,gClassCoachworkPoint(.332,1.296,.428),[.427,.151],ev?'energy':'dials');
-    instrumentDisplay(g,m.gSatin,gClassCoachworkPoint(-.132,1.296,.428),[.427,.151],'navigation');
-  }
-  view.root.userData.visualModel={type:'Original photo/reference reconstruction, no imported manufacturer CAD',version:32,modelYear:2025,variant:owner,
-    selectedEquipment:ev?'20in AMG10spoke wheels, optional Black Panel/LED outline, Design Box':'Optional R20 22in AMG forged multi-spoke wheels / 295/40R22 road tires, stainless covered spare, side exhaust',
-    dimensions:GCLASS_LANDMARKS,limitations:['photo-estimated panel curvature and interior','no production UV/normal bake or bespoke LOD authored here','native rendering requires integration verification']};
-  view.root.userData.nativeConstruction={version:3,bodySurfaceRevision:32,straightPillars:true,realWindowOpenings:true,glazingReturns:true,formedBonnet:true,variantSpecificGrille:true,measuredWindowHierarchy:true,compoundWingShoulders:true,rolledBumperCorners:true,evAeroFairings:ev,
-    separateRearDesignBox:ev,coveredFactorySpare:!ev,amgSideExhaust:!ev,originalGeometry:true,importedManufacturerCAD:false};
-  view.root.userData.bodyRefinement={version:32,variant:owner,windowOpenings:9,frontLampApertures:2,exposedDoorHinges:8,continuousDoorJoints:true,seatedWingIndicators:true};
-  return view;
 }
 
 /** Selected factory20/22in designs on the X-axis hub with open spoke gaps. */

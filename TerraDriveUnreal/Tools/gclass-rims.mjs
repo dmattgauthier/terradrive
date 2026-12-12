@@ -1,7 +1,8 @@
 // The 20-inch electric and 22-inch portal wheels have different centres,
 // pitch circles, spoke patterns and lathe profiles.
-import {wheelPolar,wheelArm,wheelHub} from './alloy-faces.mjs';
-import {turned} from './formed-trim.mjs';
+import {wheelPolar,wheelArm,wheelHub,piercedDish} from './alloy-faces.mjs';
+import {T,mesh} from './body-surface.mjs';
+import {turned,relief,oval,roundRect} from './formed-trim.mjs';
 import {mercedesStar} from './mercedes-stars.mjs';
 
 export function gClassWheel(g,dark,silver,side,w,r,portal){
@@ -52,4 +53,64 @@ export function gClassWheel(g,dark,silver,side,w,r,portal){
   turned(g,portal?silver:dark,'gclass-rolled-lip',face,0,0,[
     [.988,.445],[.987,.456],[.979,.464],[.966,.467],[.956,.463],[.950,.454]
   ],{n:96});
+}
+
+// Press-launch 18-inch two-piece wheel. Six flared windows, with three
+// external cap screws per bay. The two red rings are flush enamel inlays.
+export function sixRim(spec){
+  const g=new T.Group(),r=spec.rimDiameterInches*.0127,w=spec.tireWidth;
+  const finish=(color,metalness,roughness)=>{
+    const material=new T.MeshStandardMaterial({color,metalness,roughness});
+    material.userData={nativeRole:'wheel',automotive:'wheel'};
+    return material;
+  };
+  const grey=finish('#24282a',.74,.39),black=finish('#0d1011',.51,.42);
+  const steel=finish('#a0a3a4',.86,.29),red=finish('#d62028',.21,.28);
+  const lathe=[[.95,-.425],[1,-.398],[.962,-.363],[.921,-.311],[.921,.311],
+    [.962,.363],[1,.398],[.95,.425],[.892,.391],[.872,.305],[.872,-.305],[.892,-.391],[.95,-.425]];
+  const barrel=mesh(g,new T.LatheGeometry(lathe.map(([u,v])=>new T.Vector2(u*r,v*w)),96),black);
+  barrel.rotation.z=Math.PI/2;
+  for(const side of [-1,1]){
+    const map=wheelPolar(side,w,r,0),holes=[];
+    for(let j=0;j<6;j++){
+      const angle=Math.PI*j/3,c=Math.cos(angle),s=Math.sin(angle);
+      const port=roundRect(.548,0,.195,.285,.056,4).map(([u,v])=>{
+        const t=v*(1+.98*(u-.540));
+        return [u*c-t*s,u*s+t*c];
+      });
+      holes.push(port);
+      const radial=wheelPolar(side,w,r,angle+Math.PI/6);
+      turned(g,grey,'beadlock-recess',radial,.548,0,
+        [[.054,.404],[.051,.422],[.046,.425],[.036,.418],[.035,.407]],{n:22});
+      relief(g,black,'beadlock-index',radial,oval(.548,0,.037,.037,22),.410,.415,.14);
+    }
+    piercedDish(g,grey,'g63-six-beadlock-perforated-face',map,holes,.365,.902,.081,
+      rad=>.369+.055*T.MathUtils.smoothstep(rad,.378,.697));
+    turned(g,grey,'beadlock-pressure-ring',map,0,0,[
+      [.997,.389],[.997,.422],[.983,.449],[.962,.453],[.920,.453],[.911,.446],
+      [.897,.439],[.730,.439],[.704,.431],[.693,.404]
+    ],{n:96});
+    turned(g,red,'beadlock-outer-inlay',map,0,0,
+      [[.974,.451],[.971,.454],[.947,.454],[.944,.451]],{n:96});
+    for(let i=0;i<18;i++){
+      const radial=wheelPolar(side,w,r,(i+.5)*Math.PI/9);
+      turned(g,black,'beadlock-washer',radial,.795,0,
+        [[.070,.438],[.070,.447],[.064,.451],[.050,.451],[.048,.444]],{n:20});
+      relief(g,grey,'beadlock-locknut',radial,oval(.795,0,.051,.051,6),.439,.478,.112);
+      relief(g,black,'beadlock-stud',radial,oval(.795,0,.031,.031,14),.475,.484,.111);
+    }
+    relief(g,black,'beadlock-covered-hub',map,oval(0,0,.419,.419,64),.257,.419,.074);
+    turned(g,grey,'beadlock-dome',map,0,0,
+      [[.401,.416],[.395,.424],[.336,.432],[.274,.438],[.201,.439],[.191,.416]],{n:64});
+    turned(g,red,'beadlock-hub-inlay',map,0,0,
+      [[.231,.435],[.226,.444],[.166,.444],[.157,.439],[.156,.415]],{n:64});
+    const cap=(u,v,d)=>[side*(w*.444+d),v,-side*u];
+    mercedesStar(g,steel,black,cap,r*.159,'beadlock-star');
+    for(const s of [-1,1]){
+      relief(g,grey,'beadlock-hub-retainer',cap,oval(0,s*r*.309,.008,.008,20),-.007,.001);
+      relief(g,black,'beadlock-hub-socket',cap,oval(0,s*r*.309,.003,.003,6),0,.0013);
+    }
+  }
+  g.name='g63-six-hutchinson-style-18in-beadlock';
+  return g;
 }

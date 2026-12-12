@@ -152,7 +152,7 @@ export function portalCarrier(holder,spare,m,carbon,r){
 
 // Through-drilled guards, including the inside wall of each bore. Orient
 // map(U,V,D) with positive D facing outwards for either end of the car.
-export function drilledGuard(g,mat,edge,name,map,outline,holes,depth){
+export function drilledGuard(g,mat,edge,name,map,outline,holes,depth,boreName=name+'-bore'){
   const punch=holes.map(([x,y,r])=>oval(x,y,r,r,24));
   const side=d=>(x,y)=>map(x,y,d);
   const front=side(0),back=side(-depth);
@@ -161,7 +161,7 @@ export function drilledGuard(g,mat,edge,name,map,outline,holes,depth){
   const ring=(loop,fn)=>loop.map(([x,y])=>fn(x,y));
   loft(g,mat,name+'-box-section',[ring(outline,back),ring(outline,front)]);
   for(const [x,y,r] of holes){
-    turned(g,edge,name+'-bore',map,x,y,[[r,-.0001],[r-.003,-.003],[r-.003,-depth+.003],[r,-depth]],{n:24});
+    turned(g,edge,boreName,map,x,y,[[r,-.0001],[r-.003,-.003],[r-.003,-depth+.003],[r,-depth]],{n:24});
   }
 }
 

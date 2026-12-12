@@ -109,7 +109,7 @@ void ATerraVehicle::UpdateUnderbodyDetails(const FString& Style,TerraSim::MotorL
   };
   const bool Monster=Style==TEXT("monster"),Transverse=Style==TEXT("sedan")&&Layout==TerraSim::MotorLayout::None;
   const bool G580=Style==TEXT("g580"),Hummer=Style==TEXT("hummer");
-  const bool Squared=Style==TEXT("g63"),ModernG=G580||Squared;
+  const bool Squared=Style==TEXT("g63"),Six=Style==TEXT("g63six"),ModernG=G580||Squared||Six;
   const bool Unibody=Style==TEXT("sedan")||Style==TEXT("subaru22b")||Style==TEXT("urus")||Style==TEXT("van");
   const bool Electric=Layout!=TerraSim::MotorLayout::None;
   const float Front=AxleOffsetM(0)*100.f,Rear=AxleOffsetM(AxleCount()-1)*100.f;
@@ -117,18 +117,18 @@ void ATerraVehicle::UpdateUnderbodyDetails(const FString& Style,TerraSim::MotorL
   const float HalfRail=Number(TEXT("bodyWidthM"),Number(TEXT("width"),1.8f))*(Unibody?34.f:28.f);
   const float Clearance=Number(TEXT("clearance"),.22f),Floor=(Clearance-CG)*100.f;
   const float CaseZ=TransferHeight(CG,Clearance),CaseX=TransferLocation(Wheelbase,Transverse,Front);
-  const float RailZ=ModernG?(Squared?65.7f:38.6f)-CG*100.f:Floor+(Unibody?12.f:15.f);
+  const float RailZ=ModernG?(Six?68.1f:Squared?65.7f:38.6f)-CG*100.f:Floor+(Unibody?12.f:15.f);
   if(!Monster){
     for(float Side:{-1.f,1.f}){
       const float Y=Side*HalfRail,Wide=Unibody?12.f:8.f;
       if(ModernG){
         // Reinforcement along the inside of the formed rails. Their front
         // ends turn in ahead of the footwell to leave the tire sweep clear.
-        const FVector RearLeg(Rear-29.f,Side*52.f,RailZ+2.f);
-        const FVector Waist(Middle-72.f,Side*56.f,RailZ);
-        const FVector Toe(Middle+35.f,Side*55.f,RailZ);
-        const FVector Bend(Front-49.f,Side*38.f,RailZ);
-        const FVector Nose(Front+36.f,Side*38.f,RailZ+1.f);
+        const FVector RearLeg(Rear-29.f,Side*(Six?54.3f:52.f),RailZ+(Six?4.6f:2.f));
+        const FVector Waist(Middle-72.f,Side*(Six?54.3f:56.f),RailZ);
+        const FVector Toe(Six?97.3f:Middle+35.f,Side*(Six?54.3f:55.f),RailZ);
+        const FVector Bend(Front-49.f,Side*(Six?39.5f:38.f),RailZ+(Six?2.2f:0.f));
+        const FVector Nose(Front+36.f,Side*(Six?39.5f:38.f),RailZ+(Six?2.2f:1.f));
         const auto Brace=[&](const FVector& A,const FVector& B){
           const FVector Run=B-A;
           Panel(FramePanel,(A+B)*.5f,FVector(Run.Size()+1.f,6.f+Frame,12.f+Frame),
@@ -162,6 +162,11 @@ void ATerraVehicle::UpdateUnderbodyDetails(const FString& Style,TerraSim::MotorL
       const FVector Run=Lip-Back;
       Panel(AlloyPanel,(Back+Lip)*.5f,FVector(Run.Size(),BodyStage?102.f:94.f,2.5f+Frame),
             FRotationMatrix::MakeFromX(Run).ToQuat());
+    }else if(Six){
+      // The drilled guard turns up at X=247.8 cm, Z=50 cm. End the
+      // reinforcement inside that bend to keep the punched rows clear.
+      Panel(AlloyPanel,FVector(241.f,0,50.7f-CG*100.f),
+            FVector(16.f,BodyStage?91.f:83.f,2.2f+Frame));
     }else if(Style==TEXT("earthcruiser")){
       // EXP98 radiator guard slopes up to the full-width pressed apron.
       // The bottom edge sits behind the front recovery crossmember.
@@ -256,7 +261,7 @@ void ATerraVehicle::UpdateUnderbodyDetails(const FString& Style,TerraSim::MotorL
       Pipe(SteelPipe,FVector(CaseX+20.f,0,CaseZ),FVector(EngineX-26.f,0,CaseZ+5.f),10.f);
       Pipe(SteelPipe,FVector(EngineX-33.f,0,CaseZ+4.f),FVector(EngineX-22.f,0,CaseZ+6.f),15.f);
     }
-    const bool SideExit=Style==TEXT("g63")||Style==TEXT("g63six");
+    const bool SideExit=Squared||Six;
     const bool Twin=SideExit||Style==TEXT("urus");
     const float TankY=Transverse?0.f:-HalfRail*.54f,TankWidth=Transverse?HalfRail*1.48f:HalfRail*.71f;
     const float TankX=Rear+(AxleCount()==3?56.f:33.f);
@@ -265,7 +270,7 @@ void ATerraVehicle::UpdateUnderbodyDetails(const FString& Style,TerraSim::MotorL
       Panel(AlloyPanel,FVector(TankX+Offset,TankY,Floor+4.f),FVector(3.f,TankWidth+3.f,2.1f));
     for(float Side:{-1.f,1.f}){
       if(!Twin&&Side<0)continue;
-      const float Y=Side*HalfRail*.69f,ExitX=Squared?Middle-34.f:SideExit?AxleOffsetM(1)*100.f+38.f:Rear-Number(TEXT("length"),4.8f)*18.f;
+      const float Y=Side*HalfRail*.69f,ExitX=Squared?Middle-34.f:Six?14.6f:Rear-Number(TEXT("length"),4.8f)*18.f;
       const float CatX=FMath::Lerp(Front,ExitX,.26f),MufflerX=FMath::Lerp(Front,ExitX,.74f),PipeZ=Floor+9.f;
       Pipe(SteelPipe,FVector(Front+9.f,Y*.55f,CaseZ+10.f),FVector(CatX,Y,PipeZ),3.0f);
       Pipe(SteelPipe,FVector(CatX,Y,PipeZ),FVector(CatX-19.f,Y,PipeZ),5.2f);
@@ -284,22 +289,24 @@ void ATerraVehicle::UpdateUnderbodyDetails(const FString& Style,TerraSim::MotorL
         }
         continue;
       }
-      if(Squared){
-        // Terminate at both elbow sockets in g63-squared.mjs. Front/Rear
-        // are CG-relative, while the mesh is drawn from the axle midpoint.
-        const FVector Split(Middle-18.f,Side*31.9f,55.3f-CG*100.f);
+      if(SideExit){
+        // The pickup is drawn in CG-relative metres. The wagon's outlets
+        // are located relative to the midpoint between the two axles.
+        const float OutletX=Six?14.6f:Middle-32.3f;
+        const float OutletZ=(Six?67.5f:63.3f)-CG*100.f;
+        const FVector Split(OutletX+14.3f,Side*31.9f,OutletZ-8.f);
         Pipe(SteelPipe,FVector(MufflerX-12.f,Y,PipeZ),Split,3.f);
         for(float Sign:{-1.f,1.f}){
-          const FVector Socket(Middle-32.3f+Sign*6.5f,Side*37.9f,63.3f-CG*100.f);
+          const FVector Socket(OutletX+Sign*6.5f,Side*37.9f,OutletZ);
           Pipe(SteelPipe,Split,Socket,2.9f);
         }
         continue;
       }
-      const FVector ExitStart=SideExit?FVector(ExitX+2.f,Y,PipeZ):FVector(ExitX+15.f,Y,PipeZ+7.f);
+      const FVector ExitStart(ExitX+15.f,Y,PipeZ+7.f);
       Pipe(SteelPipe,FVector(MufflerX-12.f,Y,PipeZ),ExitStart,3.0f);
       // The visible finishers are authored with the body. This run feeds
       // them while staying inside the sill or rear bumper envelope.
-      const FVector ExitEnd=SideExit?FVector(ExitX,Side*HalfRail*1.31f,PipeZ+4.f):FVector(ExitX,Y,PipeZ+6.f);
+      const FVector ExitEnd(ExitX,Y,PipeZ+6.f);
       Pipe(SteelPipe,ExitStart,ExitEnd,3.6f);
     }
   }

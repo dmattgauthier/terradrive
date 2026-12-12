@@ -42,3 +42,54 @@ export function radiatorGrid(g,material,name,map,{width,height,nx,ny,depth=.012,
   object.userData.openCells=nx*ny;
   return object;
 }
+
+// Expanded metal behind a convex opening. Each strand is clipped to the
+// actual surround. Two banks of wire meet at their crossing, with the inner
+// bank set behind the first one so highlights break at each diamond.
+export function diamondMesh(g,m,name,map,outline,pitch=.024,wire=.0024,slope=.79){
+  const points=[],index=[],uv=[],ranges=[];
+  const radius=wire*.5;
+  for(const sign of [-1,1]){
+    const a=sign*slope,factor=Math.sqrt(1+a*a);
+    const offsets=outline.map(([x,y])=>y-a*x);
+    const row=pitch*slope,bank=[];
+    for(let j=Math.ceil(Math.min(...offsets)/row);j*row<Math.max(...offsets);j++){
+      const level=j*row,intersections=[];
+      for(let i=0;i<outline.length;i++){
+        const k=(i+1)%outline.length,p=offsets[i],q=offsets[k];
+        if((p>level)===(q>level))continue;
+        intersections.push(outline[i][0]+(outline[k][0]-outline[i][0])*(level-p)/(q-p));
+      }
+      if(intersections.length!==2)continue;
+      const low=Math.min(...intersections),high=Math.max(...intersections);
+      if(high-low<wire)continue;
+      bank.push({low,high,j});
+      const segments=Math.max(1,Math.ceil((high-low)/.075));
+      for(let i=0;i<=segments;i++){
+        const x=low+(high-low)*i/segments;
+        for(let k=0;k<6;k++){
+          const b=k*Math.PI/3,t=Math.cos(b)*radius/factor;
+          const v=points.length/3,next=k===5?v-5:v+1;
+          points.push(...map(x-a*t,level+a*x+t,radius*(Math.sin(b)+.91*sign)));
+          uv.push(x,k/6);
+          if(i)index.push(v-6,next-6,v,next-6,next,v);
+        }
+      }
+    }
+    ranges.push(bank);
+  }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(points,3));
+  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  geo.setIndex(index);geo.computeVertexNormals();
+  const screen=mesh(g,geo,m);
+  screen.name=name;
+  let cells=0;
+  for(const a of ranges[0])for(const b of ranges[1]){
+    const x=(a.j-b.j)*pitch*.5;
+    // Count cells spanning adjacent strands in both directions.
+    if(x>Math.max(a.low,b.low)+pitch*.5&&x<Math.min(a.high,b.high)-pitch*.5)cells++;
+  }
+  screen.userData.openCells=cells;
+  return screen;
+}

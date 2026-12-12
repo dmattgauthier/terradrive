@@ -408,6 +408,73 @@ function inspect(spec,view,parts){
       }
     }
   }
+  if(spec.bodyStyle==='g63six'){
+    const {rim}=parts,beadRadius=spec.rimDiameterInches*.0127;
+    check('beadlock hardware on both sides',countNamed('beadlock-locknut',rim)===36&&
+      countNamed('beadlock-hub-inlay',rim)===2&&countNamed('beadlock-outer-inlay',rim)===2&&
+      countNamed('beadlock-star-facets',rim)===2);
+    for(const s of [-1,1]){
+      let open=0,closed=0;
+      const window=t=>{
+        const start=new T.Vector3(s*.5,.548*beadRadius*Math.cos(t),s*.548*beadRadius*Math.sin(t));
+        const ray=new T.Raycaster(start.applyMatrix4(rim.matrixWorld),
+          new T.Vector3(-s,0,0).transformDirection(rim.matrixWorld),0,.496);
+        return ray.intersectObject(rim,true).length;
+      };
+      for(let j=0;j<6;j++){
+        if(!window(j*Math.PI/3))open++;
+        if(window((j+.5)*Math.PI/3))closed++;
+      }
+      check('six through openings between solid webs '+s,open===6&&closed===6,{open,closed});
+      optic('xenon projector '+s,front(s*.650,1.239),[.010,.025],m.optic);
+      check('washer '+s,solid(front(s*.494,1.232))?.name==='g63-six-washer-jet');
+      for(let i=-2;i<=2;i++)
+        optic('numbered DRL '+s+' / '+i,front(s*.635+i*.046,1.079),[.001,.006],m.drl);
+      for(const z of [-.248,-.118]){
+        const edge=solid(side(s,z,.669)),bore=solid(side(s,z,.640));
+        check('recessed side pipe '+s+' / '+z,edge?.material===m.chrome&&
+          bore?.name==='g63-recessed-pipe'&&bore.distance-edge.distance>.064);
+      }
+      const windowGlass=side(s,-.689,1.822)[0],post=side(s,-.817,1.822)[0];
+      check('bounded cab quarter pane '+s,windowGlass?.material===m.privacyGlass&&post?.material===m.paint,
+        {glass:windowGlass?.name,pillar:post?.name});
+      optic('rear inboard brake '+s,rear(s*.697,1.041),[.003,.018],m.red);
+      optic('rear outboard reverse '+s,rear(s*.839,.992),[.003,.018],m.reverse);
+      optic('rear outboard amber '+s,rear(s*.839,1.043),[.002,.014],m.amber);
+    }
+    check('all six lamps behind each roof lens',countNamed('g63-six-roof-emitter')===12);
+    check('four lashing eyes and two recessed channels',countNamed('g63-six-lashing-eye')===4&&
+      countNamed('g63-six-channel-inlay')===2&&countNamed('g63-six-bamboo-end-board')===30);
+    const backlight=rear(.139,1.903)[0],press=rear(.139,1.689)[0];
+    check('short backlight and stamped return',backlight?.material===m.privacyGlass&&press?.material===m.paint,
+      {glass:backlight?.name,press:press?.name});
+    // Prove the actual bores clear each face, including its return and
+    // liner. A black decal or backing in the hole would fail this check.
+    for(const [guard,n,pitch,cy,cz,ny,nz,step] of [
+      ['vented-front-skid-plate',10,.115,.637256,2.860068,-.698,.716,.048],
+      ['forward-sump-guard',5,.192,.553106,2.675862,-.966,.258,.063],
+      ['rear-apron',3,.179,.651787,-2.806014,-.458,-.889,.070],
+      ['rear-pan',5,.181,.539444,-2.648048,-.952,-.306,.057]
+    ]){
+      let open=0,lands=0;
+      const cast=x=>solid(probe([x,cy+ny*.4,cz+nz*.4],[0,-ny,-nz]));
+      for(let j=0;j<n;j++){
+        const x=(j-(n-1)*.5)*pitch;
+        const center=cast(x),edge=cast(x+(x>0?-step:step));
+        if(!center||center.distance>.43)open++;
+        if(edge?.name==='g63-six-'+guard)lands++;
+      }
+      check('open holes and face between holes / '+guard,open===n&&lands===n,{open,lands,n});
+    }
+    check('front plate clear on both lines',[.882,.921,.969,.989].every(y=>
+      solid(front(.099,y))?.name==='g63-six-licence-board'));
+    const center=solid(front(0,1.275));
+    check('single raised three-point star',center?.name==='g63-six-star-facets'&&
+      countNamed('g63-six-star-facets')===1,{center:center?.name});
+    const web=solid(front(.280,1.307536)),surface=solid(front(.280,1.318694));
+    check('two levels in diamond screen',web?.name==='g63-six-open-upper-grille'&&
+      surface?.name==='g63-six-radiator'&&web.point.z-surface.point.z>.028,{a:web?.name,b:surface?.name});
+  }
   return {vehicle:spec.id,count:checks.length,checks};
 }
 
