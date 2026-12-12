@@ -178,13 +178,16 @@ export function sportHeadlamps(g,m,side,front){
   // Follow the pointed nose and return into the existing corner glass.
   // These offsets maintain the air gap over the running-light blade.
   const seal=[[.400,.690,.694],[.415,.683,.709],[.450,.667,.745],[.465,.667,.756],
-    [.700,.685,.773],[.743,.688,.776],[.759,.690,.777]];
-  unit(m.lens,'sport-headlamp-cover',76,12,(u,v)=>{
-    const x=lerp(.400,.759,u);
+    [.700,.685,.773],[.743,.688,.776],[.758,.688,.778]];
+  const cover=unit(m.lens,'sport-headlamp-cover',88,16,(u,v)=>{
+    const x=lerp(.400,.758,u);
     const y=lerp(station(seal,x,1),station(seal,x,2),v);
-    const d=.012+.006*(1-u)+.003*Math.sin(Math.PI*v)*Math.sin(Math.PI*u);
+    const d=.011+.007*(1-u)+.004*Math.sin(Math.PI*v);
     return point(x,y,d);
   });
+  // The blade and wrap already carry the hood radius. Give the adjoining
+  // window the same final draw so the brow stays inside the outer skin.
+  cover.userData.formedSportLamp=true;
 }
 
 export function civicTailLights(g,m,side,tail,rearPatch,rearApertures,rearReveal,sidePoint){

@@ -52,6 +52,8 @@ export function nativeVehicle(spec){
     inspected.add('w906-'+name+'-edge');
   }
   if(spec.bodyStyle==='sedan')for(const name of ['civic-corner-prisms','civic-wiper-edge','civic-corner-brow',
+      'civic-middle-shield','civic-low-emitter','civic-sport-headlamp-cover','civic-split-reflector-facet',
+      'civic-centre-surround','civic-bright-lip','civic-guide-vane','civic-lower-blind',
       'civic-corner-glass','civic-pillar-foot','civic-straight-a-pillar-left','civic-straight-a-pillar-right']){
     inspected.add(name);
   }

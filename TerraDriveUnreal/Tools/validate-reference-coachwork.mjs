@@ -87,7 +87,12 @@ function inspect(spec,view,parts){
   if(spec.bodyStyle==='sedan'){
     for(const s of [-1,1]){
       optic('headlamp bowl '+s,front(.492*s,.703),[.022,.040],m.headlampCore);
-      optic('running light blade '+s,front(.738*s,.762),[.002,.014],m.white);
+      // Check the full brow alongside the join, where the exterior hood
+      // radius would otherwise push the cover behind its own LEDs.
+      for(const x of [.473,.536,.606,.682,.738,.756,.780,.812,.835]){
+        const y=x<.758?.7645+.088*(x-.758):.7645+.066*(x-.758);
+        optic('running light blade '+s*x,front(x*s,y),[.002,.017],m.white);
+      }
       const middle=solid(front(.596*s,.712)),outer=solid(front(.706*s,.720));
       check('distinct centre shield and outer LED behind Sport cover '+s,
         middle?.name==='civic-middle-shield'&&outer?.name==='civic-low-emitter',

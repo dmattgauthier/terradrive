@@ -373,8 +373,10 @@ export function buildCivic(view, geometry) {
       const sxp = x => side * x;
       const lamp=[[.396,.690],[.452,.666],[.747,.689],[.850,.698],[.866,.753],[.805,.781],[.461,.757]].map(([x,y])=>[sxp(x),y,front]);
       const lampOutline=roundedOutline(lamp,.014);apertures.push(xy(lampOutline));
-      recessedOpening(g,m.black,m.black,xy(lampOutline),faceSample,.034,.065);
-      frontLamp.patch(m.black,lampOutline,-.032);
+      // The drawn cheek pushes a shallow backing up through the centre
+      // and outboard flutes. Seat the carrier behind all three wells.
+      recessedOpening(g,m.black,m.black,xy(lampOutline),faceSample,.050,.065);
+      frontLamp.patch(m.black,lampOutline,-.048);
       sportHeadlamps(g,m,side,front);
       const vent=roundedOutline([[sxp(.693),.345,0],[sxp(.836),.375,0],[sxp(.847),.473,0],[sxp(.824),.535,0],[sxp(.566),.553,0]],.020);
       apertures.push(xy(vent));recessedOpening(g,m.black,m.black,xy(vent),faceSample,.052,.14);

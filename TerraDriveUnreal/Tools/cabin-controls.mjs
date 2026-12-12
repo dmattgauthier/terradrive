@@ -49,7 +49,7 @@ function pair(g,m,[x,y,z],r,offset,{classic=false,digital=false,depth=.019}={}){
   }
   for(const s of [-1,1]){
     const u=x+s*offset-(coupe?.041:0);
-    dial(g,m,[u,y,z-.003],r,s<0,!digital&&m.style!=='sedan');
+    dial(g,m,[u,coupe&&s<0?y-.007:y,z-.003],r,s<0,!digital&&m.style!=='sedan');
   }
   if(!classic){
     const gap=2*(offset-r)-.011;
@@ -105,9 +105,9 @@ function trail(g,m,cfg){
   if(ford){
     box(g,m.trim,[x,y,.312],[.342,.142,.101],.021);
     box(g,m.black,[x,y,.261],[.328,.123,.012],.005);
-    dial(g,m,[x+.092,y,.252],.051);
-    glassFace(g,m,'speed',[x-.022,y,.252],.115,.098,{clip:104,radius:.001});
-    glassFace(g,m,'right',[x-.1155,y,.252],.072,.098,{rectangle:true,clip:31,radius:.001});
+    dial(g,m,[x+.0782,y+.002,.252],.04335);
+    glassFace(g,m,'speed',[x-.0187,y+.002,.252],.09775,.0833,{clip:104,radius:.001});
+    glassFace(g,m,'right',[x-.098175,y+.002,.252],.0612,.0833,{rectangle:true,clip:31,radius:.001});
     switchBank(g,m,[0,belt-.274,.272],.163,6,3);
     inscription(g,m.trim,'bronco-dash-type',toward([-.459,1.125,.317]),'BRONCO',.28,.034,
       {depth:.0025,bevel:.00041});
@@ -181,7 +181,7 @@ function hummer(g,m,cfg){
   // 3X has two separated light displays, a horizontal passenger recess,
   // a toggle row, and a narrow second opening below the centre stack.
   box(g,m.piano,[x,1.347,.731],[.349,.163,.048],.014);
-  wide(g,m,[x,1.348,.699],.104,.080,.120,.080);
+  wide(g,m,[x,1.334,.699],.104,.080,.120,.080);
   screen(g,m,[0,1.353,.686],.309,.149);
   glassFace(g,m,'climate',[0,1.242,.683],.303,.046);
   box(g,m.black,[0,1.215,.709],[.343,.132,.043],.012);
@@ -209,9 +209,9 @@ function performante(g,m,cfg){
   box(g,m.piano,[x,1.029,.261],[.343,.128,.036],.017);
   // Put the large rev dial in the middle, consumption on its left
   // and the two slope instruments on its right.
-  glassFace(g,m,'speed',[x+.094,1.028,.239],.086,.102,{clip:142,radius:.001});
-  glassFace(g,m,'left',[x,1.028,.239],.102,.102,{rectangle:true,radius:.001});
-  glassFace(g,m,'right',[x-.094,1.028,.239],.086,.102,{rectangle:true,clip:18,radius:.001});
+  glassFace(g,m,'speed',[x+.0799,1.023,.239],.0731,.0867,{clip:142,radius:.001});
+  glassFace(g,m,'left',[x,1.023,.239],.0867,.0867,{rectangle:true,radius:.001});
+  glassFace(g,m,'right',[x-.0799,1.023,.239],.0731,.0867,{rectangle:true,clip:18,radius:.001});
   // Dash crown behind the four cast hexagonal outlets.
   surface(g,m.fabric,64,24,(u,v)=>{
     const x=lerp(-.855,.855,u);
@@ -390,12 +390,12 @@ function coupe(g,m,cfg){
   const x=cfg.hub[0];
   pair(g,m,[x,.899,.412],.045,.0525,{classic:true});
   // Fuel and coolant both sit outboard of the rev counter, on its left.
-  glassFace(g,m,'speed',[x+.111,.899,.408],.084,.0406,{radius:.003});
+  glassFace(g,m,'speed',[x+.111,.883,.408],.080,.0387,{radius:.003});
   for(let j=0;j<6;++j){
-    box(g,m.black,[x+.061,.878+j*.008,.407],[.006,.004,.002],.0006);
+    box(g,m.black,[x+.064,.864+j*.008,.407],[.006,.004,.002],.0006);
   }
   for(const u of [-.135,-.116,-.097,-.078]){
-    box(g,m.black,[x+u,.847,.408],[.015,.005,.002],.001);
+    box(g,m.black,[x+u,.846,.408],[.015,.005,.002],.001);
   }
   box(g,m.trim,[0,.710,.451],[.287,.215,.111],.017);
   box(g,m.piano,[0,.748,.391],[.227,.069,.021],.009);
@@ -415,7 +415,7 @@ function coupe(g,m,cfg){
   box(g,m.black,[0,.776,.117],[.014,.001,.002]);
   for(const s of [-1,1])box(g,m.alloy,[s*.687,.765,.271],[.014,.021,.104],.005);
   footwell(g,m,cfg,[.299,.747,.451,.630,.667,.671,.032]);
-  return [x,.836,.517];
+  return [x,.782,.517];
 }
 
 export function finishCabin(view,spec){
