@@ -5,6 +5,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/TextureRenderTarget2D.h"
+#include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "StaticMeshResources.h"
@@ -125,16 +126,16 @@ void ATerraVehicle::UpdateMirrors(){
   // picture immediately, then prefer the oldest visible mirror. Do not
   // submit images on garage or chase-camera ticks.
   Mirrors->Active=true;
-  int Width=0,Height=0;
-  if(const auto* Player=Cast<APlayerController>(GetController()))Player->GetViewportSize(Width,Height);
-  const float Aspect=Width>0&&Height>0?float(Width)/Height:16.f/9.f;
+  int ViewWidth=0,ViewHeight=0;
+  if(const auto* Player=Cast<APlayerController>(GetController()))Player->GetViewportSize(ViewWidth,ViewHeight);
+  const float Aspect=ViewWidth>0&&ViewHeight>0?float(ViewWidth)/ViewHeight:16.f/9.f;
   const float TanY=FMath::Tan(FMath::DegreesToRadians(DriverFOV*.5f))*9.f/16.f;
   FMirrorView* Next=nullptr;
   for(auto& View:Mirrors->Views){
-    const FVector Direction=Camera->GetRelativeRotation().UnrotateVector(View.Origin-DriverEye);
+    const FVector EyeToPane=Camera->GetRelativeRotation().UnrotateVector(View.Origin-DriverEye);
     const float Margin=View.Side?13.f:16.f;
-    if(Direction.X<=0||FMath::Abs(Direction.Y)>Direction.X*TanY*Aspect+Margin||
-      FMath::Abs(Direction.Z)>Direction.X*TanY+Margin)continue;
+    if(EyeToPane.X<=0||FMath::Abs(EyeToPane.Y)>EyeToPane.X*TanY*Aspect+Margin||
+      FMath::Abs(EyeToPane.Z)>EyeToPane.X*TanY+Margin)continue;
     if(!Next||Next->Last>View.Last)Next=&View;
   }
   if(!Next)return;
