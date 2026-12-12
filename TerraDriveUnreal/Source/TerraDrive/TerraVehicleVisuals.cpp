@@ -131,7 +131,16 @@ void ATerraVehicle::UpdateUnderbodyDetails(const FString& Style,TerraSim::MotorL
     for(float Axle:{Front-22.f,Middle,Rear+28.f})
       Panel(FramePanel,FVector(Axle,0,RailZ+1.f),FVector(Unibody?18.f:12.f,HalfRail*2.f,8.f));
     const float SkidWidth=HalfRail*2.f*(BodyStage?1.05f:.83f);
-    if(BodyStage>0||!Unibody){
+    if(Hummer){
+      // Join the 3X motor cover to the rear edge of the formed silver
+      // apron in hummer-body.mjs. A flat truck skid intercepted the ramp
+      // below that apron and extended beyond it as a second bumper.
+      const FVector Back(Front+18.f,0,39.5f-CG*100.f);
+      const FVector Lip(Front+41.f,0,43.5f-CG*100.f);
+      const FVector Run=Lip-Back;
+      Panel(AlloyPanel,(Back+Lip)*.5f,FVector(Run.Size(),BodyStage?102.f:94.f,2.5f+Frame),
+            FRotationMatrix::MakeFromX(Run).ToQuat());
+    }else if(BodyStage>0||!Unibody){
       const float SkidLength=Electric?37.f:32.f+BodyStage*3.f;
       const float SkidBack=Front+23.f;
       // Mount the nose skid ahead of the solid axle and moving differential.

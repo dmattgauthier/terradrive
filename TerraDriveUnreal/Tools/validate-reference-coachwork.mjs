@@ -144,6 +144,62 @@ function inspect(spec,view,parts){
       check('ventilated stamped wheel '+s,openings===18&&webs===18,{openings,webs});
     }
   }
+  if(spec.bodyStyle==='hummer'){
+    for(let i=0;i<6;i++){
+      const x=(i-2.5)*.248;
+      optic('running light cell '+i,front(x+.092,1.266),[.002,.008],m.white);
+      const rib=solid(front(x,1.18)),back=solid(front(x,1.189));
+      check('recessed fin '+i,rib?.material===m.grille&&back?.material===m.black&&
+        rib.point.z-back.point.z>.003);
+    }
+    for(const s of [-1,1]){
+      for(const x of [.795,.905])optic('projector '+s*x,front(s*x,.94),[.017,.029],m.headlampCore);
+      optic('corner '+s,front(s*.955,1.246),[.001,.008],m.amber);
+      optic('side turn '+s,side(s,2.259,1.246),[.001,.007],m.amber);
+      optic('reverse '+s,rear(s*.959,.956),[.004,.013],m.reverse);
+      optic('vertical blade '+s,rear(s*.959,1.095),[.010,.019],m.chrome);
+      optic('inset red guide '+s,rear(s*.998,1.11),[.004,.011],m.red);
+      const tread=solid(roof(s*1.070,.302)),step=solid(roof(s*1.070,.314));
+      check('open step '+s,tread?.material===m.grille&&step?.material===m.black&&
+        tread.point.y-step.point.y>.001&&tread.point.y<.389);
+      const mirror=solid(rear(s*1.093,1.501));
+      check('rear-facing mirror '+s,mirror?.material===m.chrome&&mirror.point.z>.63&&mirror.point.z<.68);
+      check('no apron bleed '+s,solid(rear(s*.8,.513))?.material!==m.paint);
+      const gate=solid(rear(s*.815,.913)),badge=solid(rear(s*.731,.910));
+      const stand=gate?.point.z-badge?.point.z;
+      check('tailgate castings '+s,badge?.material===m.chrome&&gate?.material===m.paint&&
+        stand>.001&&stand<.006,{standMm:stand*1000});
+    }
+    check('mirror inside windscreen',front(0,1.81)[0]?.material===m.windscreen&&solid(front(0,1.81))?.point.z<.60);
+    check('driver side charge flap',solid(side(1,-2.306,1.319))?.material===m.dark&&
+      solid(side(-1,-2.306,1.319))?.material===m.paint);
+    const seats=[];
+    parts.rim.updateWorldMatrix(true,true);
+    parts.rim.traverse(o=>{
+      if(o.name==='hex-end'){
+        const c=new T.Box3().setFromBufferAttribute(o.geometry.attributes.position).getCenter(new T.Vector3());
+        seats.push(Math.hypot(c.y,c.z)*2000);
+      }
+    });
+    check('eight lugs on each face / six pairs of lands',seats.length===16&&
+      seats.every(mm=>Math.abs(mm-165.1)<.1)&&countNamed('3x-machined-face',parts.rim)===12&&
+      countNamed('3x-rim-ear',parts.rim)===24,
+      {lugCircleMm:seats[0],totalStuds:seats.length});
+    for(const s of [-1,1]){
+      const rim=parts.rim;
+      const port=t=>{
+        const r=.592*.2286,p=new T.Vector3(s*.28,r*Math.cos(t),s*r*Math.sin(t));
+        return new T.Raycaster(rim.localToWorld(p),new T.Vector3(-s,0,0).transformDirection(rim.matrixWorld),0,.27)
+          .intersectObject(rim,true).length===0;
+      };
+      let openings=0,webs=0;
+      for(let i=0;i<12;i++){
+        if(port(i*Math.PI/6))openings++;
+        if(!port((i+.5)*Math.PI/6))webs++;
+      }
+      check('triangular and elongated windows '+s,openings===12&&webs===12,{openings,webs});
+    }
+  }
   return {vehicle:spec.id,count:checks.length,checks};
 }
 

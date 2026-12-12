@@ -1,7 +1,7 @@
 // Profiles in bead-seat radii. Work from the hub out to the rolled bead.
 // Both faces go on the same rotating rim asset the vehicle rig already uses.
 import {T} from './body-surface.mjs';
-import {loft,oval,relief,turned} from './formed-trim.mjs';
+import {loft,oval,relief,roundRect,turned} from './formed-trim.mjs';
 import {inscription} from './casting.mjs';
 import {hondaMark} from './civic-sport.mjs';
 import {broncoHorse} from './jl-bronco-trim.mjs';
@@ -31,7 +31,7 @@ export function wheelPolar(side,w,r,angle){
   return (u,v,d)=>[side*w*d,r*(ca*u-sa*v),side*r*(sa*u+ca*v)];
 }
 
-export function wheelHub(g,m,side,w,r,count,pitch,phase,cap,outer){
+export function wheelHub(g,m,side,w,r,count,pitch,phase,cap,outer,activeLugs=null){
   const face=(u,v,d)=>[side*(w*.390+d),v,-side*u];
   const circle=(name,material,section,n=64)=>turned(g,material,name,face,0,0,section,{n});
   const rim=(name,material,section)=>circle(name,material,section.map(([rad,d])=>[rad*r,d*w]));
@@ -46,6 +46,7 @@ export function wheelHub(g,m,side,w,r,count,pitch,phase,cap,outer){
     const lug=(material,name,rings,n)=>turned(g,material,name,face,x,y,rings,{n});
     lug(m.base,'wheel-lug-reveal',[[.019,.005],[.018,.009],[.015,.010],[.013,.007]],24);
     relief(g,m.black,'wheel-lug-seat',face,oval(x,y,.014,.014,24),.004,.009,.08);
+    if(activeLugs&&!activeLugs.includes(i))continue;
     lug(m.silver,'flanged-lug',[[.012,.009],[.011,.011],[.010,.012],[.010,.022],[.009,.024],[.007,.0245]],6);
     relief(g,m.silver,'hex-end',face,oval(x,y,.0073,.0073,6),.022,.0246,.03);
   }
@@ -120,4 +121,82 @@ export function sportAlloy(g,m,side,w,r){
       wheelArm(g,m.base,'civic-sport-fork',map,s>0?profile:profile.map(([u,a,b,h])=>[u,-b,-a,h]),.124,.021);
     }
   }
+}
+
+// Extrude a pierced face, then press it into a dish. Both the back of the
+// casting and the lips of the holes follow the same change in dish depth.
+export function piercedDish(g,material,name,map,apertures,inner,outer,depth,profile){
+  const shape=new T.Shape();
+  shape.absarc(0,0,outer,0,Math.PI*2,false);
+  const centre=new T.Path();
+  centre.absarc(0,0,inner,0,Math.PI*2,true);
+  shape.holes.push(centre);
+  for(const points of apertures){
+    const port=new T.Path();
+    points.forEach(([x,y],i)=>port[i?'lineTo':'moveTo'](x,y));
+    port.closePath();shape.holes.push(port);
+  }
+  const source=new T.ExtrudeGeometry(shape,{steps:1,depth,bevelEnabled:true,
+    bevelThickness:.009,bevelSize:.01,bevelSegments:3,curveSegments:48});
+  const p=source.attributes.position;
+  for(let i=0;i<p.count;i++){
+    const a=p.getX(i),b=p.getY(i),r=Math.hypot(a,b);
+    p.setXYZ(i,...map(a,b,profile(r)+p.getZ(i)-depth));
+  }
+  // Discard zero-area triangles at the join of each circular path.
+  const keep=[],a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3();
+  for(let i=0;i<p.count;i+=3){
+    a.fromBufferAttribute(p,i);b.fromBufferAttribute(p,i+1).sub(a);c.fromBufferAttribute(p,i+2).sub(a);
+    if(b.cross(c).lengthSq()>1e-18)keep.push(i,i+1,i+2);
+  }
+  source.setIndex(keep);
+  const geometry=source.toNonIndexed();
+  source.dispose();geometry.computeVertexNormals();
+  const web=new T.Mesh(geometry,material);
+  web.name=name;g.add(web);return web;
+}
+
+const rotatePort=(shape,t)=>shape.map(([u,v])=>[
+  u*Math.cos(t)-v*Math.sin(t),u*Math.sin(t)+v*Math.cos(t)
+]);
+
+export function hummerWheel(g,m,side,w,r,spare){
+  // The rear mount has five unused lug seats around the camera. Its socket
+  // pattern is independent of the six pairs of ears on the bead.
+  const cap=wheelHub(g,m,side,w,r,8,.1651,0,.242,.467,spare?[0,3,5]:null);
+  if(!spare){
+    relief(g,m.base,'3x-cap-band',cap,roundRect(0,0,.104,.031,.003),-.002,.0018);
+    inscription(g,m.black,'3x-hub',cap,'HUMMER EV',.086,.009,{gap:.11,depth:.0022,bevel:.00016});
+  }
+  const bead=wheelPolar(side,w,r,0),holes=[];
+  turned(g,m.silver,'3x-diamond-cut-ring',bead,0,0,
+    [[.996,.452],[.993,.461],[.987,.464],[.966,.464],[.958,.460],[.957,.455]],{n:96});
+  for(let i=0;i<6;i++){
+    const angle=i*Math.PI/3,map=wheelPolar(side,w,r,angle);
+    holes.push(rotatePort([[.489,0],[.498,-.045],[.597,-.135],[.632,-.141],[.652,-.129],
+      [.652,.129],[.632,.141],[.597,.135],[.498,.045]],angle));
+    holes.push(rotatePort([[.484,0],[.491,-.045],[.515,-.073],[.547,-.085],
+      [.879,-.105],[.909,-.092],[.910,.092],[.879,.105],[.547,.085],[.515,.073],[.491,.045]],angle+Math.PI/6));
+    // A recessed bridge between two bolted ears, then just one wide
+    // trapezoidal milled area per pair, continuing into the outer lip.
+    wheelArm(g,m.base,'3x-fastener-bridge',map,[
+      [.659,-.140,.140,.408],[.682,-.210,.210,.431],[.767,-.263,.263,.444],
+      [.849,-.298,.298,.448],[.898,-.299,.299,.444]],.074,.017);
+    for(const s of [-1,1]){
+      const edge=[[.682,.109,.212,.429],[.742,.117,.268,.450],
+        [.833,.173,.309,.468],[.908,.224,.327,.468],[.943,.244,.279,.462]];
+      wheelArm(g,m.black,'3x-rim-ear',map,s>0?edge:edge.map(([u,a,b,d])=>[u,-b,-a,d]),.073,.008);
+      turned(g,m.black,'3x-ear-seat',map,.742,s*.202,
+        [[.041,.445],[.038,.455],[.033,.456],[.029,.453]],{n:18});
+      relief(g,m.base,'3x-ear-fastener',map,oval(.742,s*.202,.028,.028,6),.451,.461,.091);
+      relief(g,m.black,'3x-ear-socket',map,oval(.742,s*.202,.014,.014,6),.460,.462,.08);
+    }
+    const band=[[.747,-.092,.092,.452],[.761,-.104,.104,.455],[.814,-.138,.138,.461],
+      [.917,-.210,.210,.466],[.949,-.216,.216,.465]];
+    wheelArm(g,m.silver,'3x-machined-face',map,band,.044,.005);
+    if(i===3)inscription(g,m.black,'3x-rim-signature',(u,v,d)=>map(.884-v/r,u/r,.466+d/w),
+      'H EV',.072,.014,{gap:.079,depth:.0007,bevel:.00012});
+  }
+  piercedDish(g,m.base,'3x-lightening-ports',bead,holes,.439,.947,.129,
+    u=>.394+.023*T.MathUtils.smoothstep(u,.46,.79));
 }

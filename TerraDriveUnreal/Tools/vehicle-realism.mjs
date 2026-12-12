@@ -26,7 +26,7 @@ export function nativeVehicle(spec){
   if(spec.bodyStyle==='urus')return urusView(spec);
   const view=new VehicleView(new geo.THREE.Scene(),spec);
   const originalWheel=view._wheel.bind(view);
-  view._wheel=function(spare=false){const wheel=originalWheel(spare);if(spare)refineFactoryWheel(wheel,spec,view.materials);return wheel;};
+  view._wheel=function(spare=false){const wheel=originalWheel(spare);if(spare)refineFactoryWheel(wheel,spec,view.materials,true);return wheel;};
   const old=new Set();view.body.traverse(o=>{if(o.isMesh)old.add(o.geometry);});
   view.body.clear();old.forEach(g=>g.dispose());view.lamps=[];
   view._interior=nativeInterior;view._fender=nativeFender;

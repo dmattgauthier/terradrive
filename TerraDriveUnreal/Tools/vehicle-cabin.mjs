@@ -14,7 +14,7 @@ function surfaceNormals(geometry,map){
   if(n.dot(new THREE.Vector3(...map(...q.toArray())).sub(centre))<0)n.negate();normal.setXYZ(i,n.x,n.y,n.z);
  }
 }
-export function nativeInterior({ frontZ, rearZ, floor, dashY, dashZ, width, seatY, roofY, rearSeatY=seatY, rearBackHeight=.48, rearHeadrest={}, doorCards=true, dashboard=true, centerConsole=true }) {
+export function nativeInterior({ frontZ, rearZ, floor, dashY, dashZ, width, seatY, roofY, rearMirrorZ=dashZ-.16, rearSeatY=seatY, rearBackHeight=.48, rearHeadrest={}, doorCards=true, dashboard=true, centerConsole=true }) {
     const g=this.body,m=this.materials,style=this.spec.bodyStyle,van=style==='van',sedan=style==='sedan';
     const cloth=m.upholstery||m.interior;
     const sharedFabric=['g580','g63'].includes(style),insert=sharedFabric?cloth:cloth.clone();
@@ -157,7 +157,9 @@ export function nativeInterior({ frontZ, rearZ, floor, dashY, dashZ, width, seat
     }
     if(Number.isFinite(roofY)){
       roundedBox(g,m.headliner,0,roofY,(frontZ+rearZ)/2,width*.76,.022,Math.abs(frontZ-rearZ)+.38,.017);
-      roundedBox(g,m.black,0,roofY-.08,dashZ-.16,.21,.074,.026,.013);
+      line(g,m.black,[0,roofY+.004,rearMirrorZ+.045],[0,roofY-.078,rearMirrorZ],.011);
+      roundedBox(g,m.black,0,roofY-.08,rearMirrorZ,.221,.076,.028,.012);
+      roundedBox(g,m.chrome,0,roofY-.08,rearMirrorZ-.014,.207,.062,.006,.002);
     }
   }
 
