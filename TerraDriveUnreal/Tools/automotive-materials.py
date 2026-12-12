@@ -3,6 +3,9 @@
 Executed by import-assets.py. Licensed UAssets remain local; this recipe is
 public. Parents are never edited. Import through Fab > Add to Project first.
 """
+import runpy
+cabin_finish = runpy.run_path(os.path.join(root, 'Tools', 'cabin-finishes.py'))['cabin_finish']
+
 automotive_parents = {
     'paint': 'Exterior/CarPaint/MI_CarPaint_White',
     'carbon': 'Exterior/CarbonFiber/MI_CarbonFiber',
@@ -30,9 +33,6 @@ automotive_overrides = {
     'brakeSteel': {'Roughness Min': .31, 'Roughness Max': .47, 'Normal Intensity': .20},
     'wood': {'Roughness Min': .40, 'Roughness Max': .60, 'Clear Coat Amount': .15},
 }
-import runpy
-cabin_finish = runpy.run_path(os.path.join(root, 'Tools', 'cabin-finishes.py'))['cabin_finish']
-
 automotive_instances = {}
 automotive_bindings = []
 for record in data['materials']:
