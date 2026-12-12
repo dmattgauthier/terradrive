@@ -2,13 +2,12 @@
 import {T,mesh,box,surface,mappedPolygon,curve,lerp,station} from './body-surface.mjs';
 import {floorPressing} from './formed-floor.mjs';
 import {urusOpening} from './performante-detail.mjs';
-import {instrumentDisplay} from './cabin-controls.mjs';
 export function urusCabin(g,m,carbon,{sidePoint,belt}){
  const stitch=new T.MeshStandardMaterial({color:'#b7a334',roughness:.86}),metal=new T.MeshStandardMaterial({color:'#687176',metalness:.8,roughness:.3});
- const screen=new T.MeshStandardMaterial({color:'#101e27',roughness:.23,emissive:'#163544',emissiveIntensity:.10});
  floorPressing(g,m.interior,'urus-seat-support',[
   [-1.640,.600,.645],[-1.195,.602,.645],[-1.126,.641,.645],
-  [-1.001,.785,.645],[.54,.785,.645]
+  [-1.001,.785,.645],[-.134,.785,.645],[-.055,.785,.627],
+  [.023,.785,.495],[.104,.785,.468],[.54,.785,.468]
  ],.080);
  // Trim the cargo sill and tailgate below the genuine rear aperture. Opening
  // the hatch glazing revealed exterior-yellow panels behind the rear seats.
@@ -28,13 +27,6 @@ export function urusCabin(g,m,carbon,{sidePoint,belt}){
   box(g,metal,[x,1.025,.247],[.014,.013,.009],.002);
  }
  box(g,m.interior,[.40,1.065,.41],[.43,.15,.26],.035);
- const cluster=box(g,screen,[.40,1.045,.264],[.35,.105,.012],.013);cluster.rotation.x=-.18;
- instrumentDisplay(g,m.satinMetal,[.40,1.044,.255],[.35,.105],'sport',-.18);
- // The two stacked center screens incline toward the driver.
- for(const [y,z,w,h,layout]of [[.965,.242,.30,.128,'navigation'],[.808,.135,.285,.126,'status']]){
-  const display=box(g,screen,[0,y,z],[w,h,.014],.012);display.rotation.x=-.29;
-  instrumentDisplay(g,m.satinMetal,[0,y-.003,z-.010],[w,h],layout,-.29);
- }
  const console=box(g,carbon,[0,.726,-.11],[.30,.18,.75],.024);console.rotation.x=-.07;
  const redGuard=new T.MeshPhysicalMaterial({color:'#a80e18',roughness:.27,clearcoat:.65});
  const shell=box(g,m.interior,[0,.818,-.015],[.087,.040,.097],.012);shell.rotation.x=-.17;
@@ -49,12 +41,6 @@ export function urusCabin(g,m,carbon,{sidePoint,belt}){
   switchCap.rotation.x=-.42;
  }
  box(g,m.upholstery,[0,.837,-.43],[.25,.08,.34],.029);
- // Flat-bottom steering rim, spokes, separate hub and column.
- const steering=new T.Group();steering.position.set(.40,1.025,.095);steering.rotation.x=-.24;g.add(steering);
- curve(steering,m.upholstery,[[0,-.133,0],[-.102,-.125,0],[-.153,-.058,0],[-.159,.050,0],[-.105,.136,0],[0,.158,0],[.105,.136,0],[.159,.050,0],[.153,-.058,0],[.102,-.125,0],[0,-.133,0]],.014);
- box(steering,m.interior,[0,0,0],[.132,.088,.057],.016);
- for(const s of [-1,1])curve(steering,metal,[[s*.045,.010,.006],[s*.105,.018,.003],[s*.15,.043,0]],.010);
- curve(steering,carbon,[[0,-.031,0],[0,-.090,0],[-.055,-.126,0]],.012);box(steering,m.badge,[0,.003,-.034],[.022,.026,.003],.004);
  for(const s of [-1,1])for(const [z,rear]of [[-.40,false],[-1.30,true]]){
   const sx=s*(rear?.378:.43);
   // Closed rear shell and cushion sides remove the floating sheet appearance

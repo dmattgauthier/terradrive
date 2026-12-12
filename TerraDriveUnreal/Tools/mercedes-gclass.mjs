@@ -6,7 +6,6 @@ import {VehicleView} from '../../TerraDrive-v1.13/dist/src/vehicle-view.js';
 import {portalOpening,panamericana,portalBumper} from './g63-squared.mjs';
 import {classicProjector,classicRadiator,classicBumper} from './six-fascia.mjs';
 import {gClassWheel} from './gclass-rims.mjs';
-import {gClassSteering,instrumentDisplay} from './cabin-controls.mjs';
 import {moldedOptic,opticFace} from './vehicle-optics.mjs';
 import {T,mesh,box,surface,mappedPolygon,line,lerp,smooth,clamp,station} from './body-surface.mjs';
 import {nativeInterior} from './vehicle-cabin.mjs';
@@ -592,19 +591,8 @@ export function buildGClass(view,spec=view.spec,classicCabin=false){
   // detail is bounded and remains independent of any browser canvas font.
   const floorWidth=ev?1.270:squared?1.328:classicCabin?1.360:1.694;
   const cabinTubs=(stepped||classicCabin)?{floorWidth,doorCardRearZ:classicCabin?-1.062:squared?-.884:-.948}:{};
-  nativeInterior.call(view,{...cabinTubs,frontZ:.095,rearZ:-.954,floor:.513,dashY:1.177,dashZ:.545,width:1.48,seatY:.751,roofY:1.910,rearSeatY:.758,dashboard:false,centerConsole:true,doorCards:true});
-  box(g,m.interior,[0,1.135,.518],[1.575,.190,.291],.027);
-  if(!classicCabin){
-    named(box(g,black,[.10,1.296,.451],[1.012,.239,.026],.018),'gclass-modern-widescreen-frame');
-    for(const x of [-.132,.332])box(g,m.screen,[x,1.296,.432],[.427,.196,.004],.012);
-  }
-  for(const x of [-.683,.672]){
-    const vent=ring(g,metal,[x,1.175,.364],.060,.005);vent.rotation.x=.12;
-    disc(g,trim,[x,1.175,.369],.055,.008,32);
-    for(let i=-2;i<=2;i++)box(g,metal,[x+i*.016,1.175,.356],[.003,.086,.005],.001);
-  }
-  tube(g,metal,[-.665,1.082,.363],[-.215,1.082,.363],.017,12);
-  for(const x of [-.664,-.216])tube(g,trim,[x,1.082,.363],[x,1.111,.456],.020,12);
+  nativeInterior.call(view,{...cabinTubs,diamondTrim:classicCabin,frontZ:.095,rearZ:-.954,floor:.513,dashY:1.177,dashZ:.545,width:1.48,seatY:.751,roofY:1.910,rearSeatY:.758,dashboard:false,centerConsole:true,doorCards:true});
+  box(g,m.interior,[0,1.135,.536],[1.575,.190,.241],.027);
   // Frame rails and flat EV shield avoid fictitious exhausts on the G580.
   if(stepped)boxedFrame(g,m);
   else if(!classicCabin){
@@ -615,12 +603,6 @@ export function buildGClass(view,spec=view.spec,classicCabin=false){
   else{box(g,trim,[0,.444,.890],[.520,.227,.920],.042);box(g,metal,[0,.341,.859],[.565,.045,.739],.009);}
   box(g,m.interior,[0,.522,-.580],[floorWidth,.071,2.604],.010);
   fitCoachworkToReference(g);
-  if(!classicCabin){
-    gClassSteering(g,m,gClassCoachworkPoint(.400,1.151,.214),gClassCoachworkPoint(.400,1.124,.411));
-    // Match the fitted screen plane before applying the flat display graphics.
-    instrumentDisplay(g,m.gSatin,gClassCoachworkPoint(.332,1.296,.428),[.427,.151],ev?'energy':'dials');
-    instrumentDisplay(g,m.gSatin,gClassCoachworkPoint(-.132,1.296,.428),[.427,.151],'navigation');
-  }
   view.root.userData.visualModel={type:'Original photo/reference reconstruction, no imported manufacturer CAD',version:32,modelYear:2025,variant:owner,
     selectedEquipment:ev?'20in AMG10spoke wheels, optional Black Panel/LED outline, Design Box':'Optional R20 22in AMG forged multi-spoke wheels / 295/40R22 road tires, stainless covered spare, side exhaust',
     dimensions:GCLASS_LANDMARKS,limitations:['photo-estimated panel curvature and interior','no production UV/normal bake or bespoke LOD authored here','native rendering requires integration verification']};

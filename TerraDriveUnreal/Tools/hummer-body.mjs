@@ -1,7 +1,6 @@
 // Native refinement fork; preserved browser source is unchanged.
 import {panelJoint} from './coachwork-craft.mjs';
 import {floorPressing} from './formed-floor.mjs';
-import {instrumentDisplay} from './cabin-controls.mjs';
 import {hummerSignature,hummerProjector,hummerGate,hummerSides,hummerMirror} from './hummer-trim.mjs';
 /**
  * Original MY24 GMC HUMMER EV SUV exterior, constructed from GMC's dimensioned
@@ -380,9 +379,13 @@ export function buildNativeHummer(view, geometry) {
   // Steep windshield, three independently modeled wipers and central marker trio.
   windowPanel(g,{...m,glass:m.windscreen},[[-.956,1.444,.949],[.956,1.444,.949],[roofHalf-.014,roofTop-.060,.583],[-roofHalf+.014,roofTop-.060,.583]],.034,.046,{bow:.012});
   for(const x of [-.58,0,.58]){
-    line(g,m.black,[x-.110,1.462,.968],[x+.085,1.482,.962],.0055);
-    line(g,m.black,[x+.085,1.482,.962],[x+.226,1.560,.905],.0040);
-    line(g,m.black,[x-.030,1.509,.938],[x+.302,1.596,.879],.0080);
+    const pivot=[x-.205,1.448,.982],joint=[x+.066,1.476,.951];
+    const tip=[x+.102,1.512,.927];
+    line(g,m.black,[x-.205,1.410,.989],pivot,.014);
+    line(g,m.black,pivot,joint,.006);
+    line(g,m.black,joint,tip,.005);
+    line(g,m.black,[x-.135,1.493,.939],[x+.316,1.529,.915],.008);
+    roundedBox(g,m.black,...tip,.047,.023,.022,.006);
   }
   for(const x of [-.222,0,.222]){
     roundedBox(g,m.black,x,roofTop+.009,.383,.051,.027,.059,.010);
@@ -448,26 +451,11 @@ export function buildNativeHummer(view, geometry) {
   roundedBox(g,m.interior,0,.555,.563,1.832,.024,.684,.010);
   roundedBox(g,m.black,0,1.267,.912,1.851,.199,.318,.035);
   roundedBox(g,m.hummerInteriorAccent,0,1.235,.739,1.734,.068,.052,.014);
-  roundedBox(g,m.black,-.196,1.369,.738,.337,.192,.037,.012);
-  roundedBox(g,m.screen,-.196,1.371,.713,.301,.160,.009,.007);
-  roundedBox(g,m.black,.488,1.372,.736,.334,.141,.047,.012);
-  roundedBox(g,m.screen,.488,1.372,.708,.302,.112,.009,.006);
-  instrumentDisplay(g,m.satinMetal,[.488,1.372,.702],[.302,.112],'energy');
-  instrumentDisplay(g,m.satinMetal,[-.196,1.371,.707],[.301,.160],'navigation');
-  for(const x of [-.789,-.477,.194,.808]){
-    roundedBox(g,m.grille,x,1.290,.737,.077,.110,.024,.011);
-    for(let i=0;i<4;i++)roundedBox(g,m.black,x-.024+i*.016,1.290,.721,.006,.086,.010,.002);
-  }
   roundedBox(g,m.black,0,.888,-.024,.333,.234,.791,.031);
   roundedBox(g,m.hummerInteriorAccent,0,1.011,.220,.301,.018,.328,.010);
   roundedBox(g,m.dark,-.063,1.043,.278,.081,.059,.126,.010);
   cylinder(g,m.grille,.071,1.034,.083,.044,.024,'y',24);
   for(const z of [-.132,-.284])cylinder(g,m.dark,0,1.009,z,.060,.012,'y',24);
-  const steering=new THREE.Group();steering.position.set(.488,1.294,.498);steering.rotation.x=-.22;g.add(steering);
-  const ring=new THREE.Mesh(new THREE.TorusGeometry(.154,.017,10,48),m.black);steering.add(ring);
-  roundedBox(steering,m.black,0,0,.006,.148,.096,.043,.020);
-  for(const side of [-1,1])line(steering,m.hummerInteriorAccent,[side*.053,-.023,.012],[side*.132,-.016,.012],.018);
-  line(steering,m.black,[0,-.038,0],[0,-.138,0],.025);
   view.root.userData.visualModel.hummer = {version:HUMMER_MODEL_VERSION,bodySurfaceRevision:8,physicalBonnetVents:true,rolledArchMoldings:true,closedRearGlazingCorners:true,source:'Original mesh from GMC MY24 brochure and reference photographs',
     wheelbase:wb,bodyWidth:2.1971,bodyLength:4.99872,frontAxleZ:frontAxle,rearAxleZ:rearAxle,
     roofPanels:4,wipers:3,roadMatchingSpare:true,batteryUnderfloor:true,independentAxles:2,

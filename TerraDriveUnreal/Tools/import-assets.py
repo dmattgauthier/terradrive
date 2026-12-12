@@ -64,7 +64,7 @@ def material(name, color, roughness=.8, metallic=0, opacity=1,
         5 if instance_tint else 4, color, roughness, metallic, opacity, sky,
         texture.get_path_name() if texture else None,
         alpha.get_path_name() if alpha else None, clip,
-        clearcoat, coat_roughness, emissive, role, 14 if role in ('brake','lens') else 12 if role in ['scan','snowrock'] else 10, normal.get_path_name() if normal else None, rough_map.get_path_name() if rough_map else None
+        clearcoat, coat_roughness, emissive, role, instrument_signature if role=='instruments' else 14 if role in ('brake','lens') else 12 if role in ['scan','snowrock'] else 10, normal.get_path_name() if normal else None, rough_map.get_path_name() if rough_map else None
     ]).encode()).hexdigest()
     if lib.does_asset_exist(dest):
         m = lib.load_asset(dest)
@@ -163,7 +163,32 @@ def material(name, color, roughness=.8, metallic=0, opacity=1,
             raise RuntimeError('Could not connect material attributes: '+name)
     elif not sky:
         m.set_editor_property('shading_model',unreal.MaterialShadingModel.MSM_DEFAULT_LIT)
-    if not sky and (max(emissive)>0 or role in ('brake','reverse')):
+    if role == 'instruments':
+        if not texture or sky or opacity < 1:
+            raise RuntimeError('An instrument face needs a printed opaque surface')
+        # Bind the moving needles and numerals to one slot for the entire
+        # cluster. The source atlas also supplies the printed radio keys.
+        instrument = edit.create_material_expression(m, unreal.MaterialExpressionCustom, -150, 800)
+        instrument.set_editor_property('output_type', unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+        instrument.set_editor_property('code', instrument_code)
+        params = {'Ink': t, 'UV': edit.create_material_expression(
+            m, unreal.MaterialExpressionTextureCoordinate, -500, 700)}
+        for i, key in enumerate(('GaugeA', 'GaugeB', 'RoadSpeed')):
+            scalar = edit.create_material_expression(m, unreal.MaterialExpressionScalarParameter, -500, 840+i*120)
+            scalar.set_editor_property('parameter_name', 'Terra'+key)
+            scalar.set_editor_property('default_value', 0.)
+            params[key] = scalar
+        inputs = []
+        for key in params:
+            item = unreal.CustomInput()
+            item.set_editor_property('input_name', key)
+            inputs.append(item)
+        instrument.set_editor_property('inputs', inputs)
+        for key, expr in params.items():
+            if not edit.connect_material_expressions(expr, 'RGB' if key == 'Ink' else '', instrument, key):
+                raise RuntimeError('Instrument connection failed on '+key)
+        connect(instrument, unreal.MaterialProperty.MP_EMISSIVE_COLOR, 'EmissiveColor')
+    elif not sky and (max(emissive)>0 or role in ('brake','reverse')):
         node=edit.create_material_expression(m,unreal.MaterialExpressionConstant3Vector,-160,500)
         node.set_editor_property('constant',unreal.LinearColor(*emissive,1))
         if role in ('brake','reverse'):
@@ -265,6 +290,9 @@ return 1 + .14*prism.x + .23*prism.y + .15*prism.x*prism.y;
     lib.save_loaded_asset(m)
     return m
 
+with open(os.path.join(root, 'Tools', 'instruments.ush'), encoding='utf8') as cluster:
+    instrument_code = cluster.read()
+instrument_signature = hashlib.sha256(instrument_code.encode()).hexdigest()
 materials = {}
 for d in data['materials']:
     color = [c*t for c, t in zip(d['color'], d.get('vertexTint', [1, 1, 1]))]

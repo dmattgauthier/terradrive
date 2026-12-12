@@ -1,7 +1,6 @@
 // Original contemporary Grave Digger interpretation from Monster Jam photographs.
 // Official class dimensions and tires anchor scale; chassis/body stations are estimates.
 import {T,mesh,box,surface,mappedPolygon,line,curve,lerp,station,roundedContour,panelReturn,newReferenceView,finishMaterial,rod,cylinder,ring,pane,refineReferenceWheel} from './reference-vehicle-kit.mjs';
-import {instrumentDial} from './cabin-controls.mjs';
 import {monsterWheel,monsterTire} from './monster-wheels.mjs';
 import {printedSkin,fourIntoOne,coolingPack,pennant,bellyPlates} from './monster-hardware.mjs';
 import {relief,oval,turned} from './formed-trim.mjs';
@@ -644,15 +643,6 @@ function addCab(g,m) {
     slider.rotation.copy(strap.rotation);
   }
   box(g,m.black,[0,2.730,-.206],[.329,.205,.146],.052);
-  box(g,m.satinMetal,[0,2.426,.514],[.471,.119,.125],.026);
-  for(const [x,angle] of [[-.136,-1.58],[-.054,-.96],[.051,-.23],[.137,.24]]){
-    instrumentDial(g,{face:m.black,bezel:m.satinMetal,marks:m.headliner,center:[x,2.441,.447],radius:.027,angle});
-  }
-  ring(g,m.black,[0,2.466,.365],.183,.016,'z').rotation.x=-.24;
-  rod(g,m.satinMetal,[0,2.325,.618],[0,2.463,.372],.032,12);
-  cylinder(g,m.dark,[0,2.467,.365],.061,.030,'z',24);
-  for(const angle of [.24,2.90,-Math.PI/2])rod(g,m.satinMetal,[0,2.467,.365],
-    [.171*Math.cos(angle),2.467+.171*Math.sin(angle),.365],.013,8);
 }
 
 export function graveDiggerView(spec=GRAVE_DIGGER_SPEC) {

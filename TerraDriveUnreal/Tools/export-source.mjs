@@ -121,7 +121,18 @@ for(let row=0;row<n;row++){
 const vehicles=[];for(const spec of VEHICLES){const {view,parts}=prepareNativeVehicle(spec);
  if(spec.bodyStyle==='earthcruiser')view.root.userData.nativeFidelity.roofDamageTopology=refineExpRoof(view.body);
  const prefix=spec.id.replaceAll('-','_');
+ // Isolate the moving steering assembly. The body retains the column,
+ // gauges and fixed switch stalks. Preserve the analytical hub transform
+ // and export the wheel in shaft coordinates for arbitrary turns.
+ const {wheel,slot,config}=view.cockpit;
+ const {parent}=wheel,center=wheel.position.clone(),tilt=wheel.quaternion.clone();
+ wheel.removeFromParent();
+ wheel.position.set(0,0,0);wheel.quaternion.identity();
  exportObj(prefix+'_body',view.root,true);
+ exportObj(prefix+'_steering',wheel,true);
+ parent.add(wheel);wheel.position.copy(center);wheel.quaternion.copy(tilt);
+ wheel.updateWorldMatrix(true,true);
+ const cockpit={...config,material:matId(slot)};
  exportObj(prefix+'_wheel',view.wheels[0].root,true,1);
  exportObj(prefix+'_tire',parts.tire,true);
  if(parts.rearTire)exportObj(prefix+'_rear_tire',parts.rearTire,true);
@@ -145,7 +156,7 @@ const vehicles=[];for(const spec of VEHICLES){const {view,parts}=prepareNativeVe
  if(!weatherSlots.length)throw Error('Missing exterior finishes on '+prefix);
  const exhaustSlots=bodyMaterials.filter(m=>m.role==='exhaust').map(m=>m.id);
  const rearReservoirSlots=bodyMaterials.filter(m=>m.role==='rearReservoir').map(m=>m.id);
- vehicles.push({...spec,asset:prefix,lamps,weatherSlots,caliperPorts,wheelSeatCM:100*hub,rearSeatCM:100*brakeSpec(spec.id,false).hub,
+ vehicles.push({...spec,asset:prefix,cockpit,lamps,weatherSlots,caliperPorts,wheelSeatCM:100*hub,rearSeatCM:100*brakeSpec(spec.id,false).hub,
    staggeredRims:!!rearRim,journalRadiusCM:100*bore,...(exhaustSlots.length?{exhaustSlots}:{}),
   ...(rearReservoirSlots.length?{rearReservoirSlots}:{}),nativeModel:{...view.root.userData.nativeFidelity,construction:view.root.userData.nativeConstruction,handedRims:true,upgradeTireBeads:true,bodyShape:spec.bodyStyle==='urus'?{...view.root.userData.visualModel,refinement:view.root.userData.bodyRefinement}:view.root.userData.bodyRefinement}});
  view.dispose();console.log('Vehicle exported',spec.name);}

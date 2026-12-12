@@ -1,0 +1,40 @@
+// Atlas coordinates in design units, with top left as origin. The
+// printed face and needle share the same UVs on the damaged mesh too.
+float2 p=UV*float2(1024,512);
+float aa=max(.65,max(fwidth(p.x),fwidth(p.y))*.64);
+float3 rgb=Ink;
+if(p.y<248.0 && (p.x<248.0 || p.x>776.0)){
+    float2 q=p-float2(p.x<512 ? 124 : 900,124);
+    float angle=lerp(-2.304,2.304,saturate(p.x<512 ? GaugeA : GaugeB));
+    float2 v=float2(sin(angle),-cos(angle));
+    float along=dot(q,v);
+    float radial=length(q-v*clamp(along,-14.0,92.0));
+    float w=lerp(3.5,1.2,saturate(along/92.0));
+    float opaque=1.-smoothstep(w-aa,w+aa,radial);
+    rgb=lerp(rgb,float3(1.0,.036,.008),opaque);
+    rgb=lerp(rgb,float3(.036,.047,.071),1.-smoothstep(6.-aa,6.+aa,length(q)));
+}
+if(p.y>74 && p.y<142 && abs(p.x-512)<68){
+    // Seven-segment strokes. Blank the leading places and centre the
+    // remaining one, two or three digits inside the instrument window.
+    float value=clamp(floor(RoadSpeed+.5),0.,999.);
+    float count=value>=100.?3.:value>=10.?2.:1.;
+    float2 q=p-float2(512,108);
+    float col=floor(q.x/39.+count*.5);
+    q.x-=39.*(col+.5-.5*count);
+    if(col>=0 && col<count){
+        float scale=(count-col>2.?100.:count-col>1.?10.:1.);
+        int n=(int)fmod(floor(value/scale),10.);
+        int mask=n==0?63:n==1?6:n==2?91:n==3?79:n==4?102:n==5?109:n==6?125:n==7?7:n==8?127:111;
+        float a=abs(q.y);
+        int horz=a<13.?64:q.y<0.?1:8;
+        int vert=q.x<0.?(q.y<0.?32:16):(q.y<0.?2:4);
+        float h=max(abs(q.x)-10.7,(a<13.?a:abs(a-26.))-2.6);
+        float v=max(abs(abs(q.x)-13.3)-2.6,abs(a-13.)-10.);
+        float strokeDistance=min((mask&horz)!=0?h:40.,(mask&vert)!=0?v:40.);
+        rgb=lerp(rgb,float3(.86,.95,1.),1.-smoothstep(-aa,aa,strokeDistance));
+    }
+}
+// The night coating on the driver controls is dimmer than the screens.
+float backlight=(p.y>378. && p.x>606.)?.16:.57;
+return rgb*backlight;

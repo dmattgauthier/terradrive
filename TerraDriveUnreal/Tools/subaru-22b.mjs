@@ -1,11 +1,11 @@
 // Original 1998 JDM 22B STI. Published anchors: STI heritage spec; photo-fitted panels.
-import {T,mesh,box,surface,mappedPolygon,line,lerp,station,roundedContour,panelReturn,G,newReferenceView,finishMaterial,rod,cylinder,ring,label,pane,refineReferenceWheel} from './reference-vehicle-kit.mjs';
+import {box} from './cabin-fitting.mjs';
+import {T,mesh,surface,mappedPolygon,line,lerp,station,roundedContour,panelReturn,G,newReferenceView,finishMaterial,rod,cylinder,ring,label,pane,refineReferenceWheel} from './reference-vehicle-kit.mjs';
 import {diamondMesh} from './formed-grilles.mjs';
 import {loft,roundRect,relief,turned} from './formed-trim.mjs';
 import {inscription} from './casting.mjs';
 import {stiDashboard,stiBuckets} from './gc8-interior.mjs';
 import {forgedBBS} from './rg334.mjs';
-import {instrumentDial} from './cabin-controls.mjs';
 import {moldedOptic,opticFace} from './vehicle-optics.mjs';
 export const SUBARU_22B_SPEC={id:'subaru-22b-sti',name:'Subaru Impreza 22B STI',brand:'Subaru',year:1998,trim:'2.2 turbo boxer / 5-speed / DCCD AWD',bodyStyle:'subaru22b',color:'#075da8',powertrain:'combustion',fuelCapacityGallons:60/3.785411784,powerHP:206000/745.699872,torqueNm:363,torqueLbFt:363/1.3558179483,mass:1270,curbMass:1270,length:4.365,width:1.770,height:1.390,wheelbase:2.520,track:1.49,trackFront:1.48,trackRear:1.50,frontWeightFraction:.58,cgHeight:.50,clearance:.14,tireSize:'235/40R17',tireRadius:.3099,tireWidth:.235,rearTireWidth:.235,tireType:'road-performance',rimDiameterInches:17,stockPSI:32,stockPSIFront:32,stockPSIRear:30,transmissionType:'manual',transmissionName:'5-speed close-ratio manual (automatic shifting in simulator)',gears:[3.083,2.062,1.545,1.151,.825],reverseRatio:3.416,finalDrive:4.444,lowRatio:1,defaultMode:'AWD',driveModes:['AWD'],frontTorqueFraction:.35,dragCoefficient:.36,features:{frontLocker:false,rearLocker:false,centerLocker:true,swayDisconnect:false,tractionControl:false,abs:false,hillDescent:false},engine:{idleRPM:850,redlineRPM:7900,peakTorqueRPM:3200,peakPowerRPM:6000,curve:[[850,90],[1800,190],[2800,350],[3200,363],[5200,350],[6000,327.86],[7200,252],[7900,205]],curveStatus:'Estimated interpolation through manufacturer output peaks'},droopTravel:0,suspension:{strokeFromUnloaded:true,travel:.18,restLength:.30,springRate:29000,damping:3200,antiRoll:16000,frontType:'independent inverted MacPherson struts',rearType:'independent MacPherson struts',parameterStatus:'Estimated 180 mm unloaded-to-stop stroke. Static spring deflection sets rebound with no free droop. Rates, damping and stroke are estimates.'},notes:['Original two-door 1998 JDM 22B, distinct from later WRX STI sedans. Driver-adjustable centre coupling is simplified as a centre-lock control.','Factory dimensions, 17-inch BBS wheel/tire designation, rated output and curb mass. Panel coordinates, CG, pressure, torque interpolation and suspension coefficients are photo/simulation estimates.'],sources:['https://www.subaru.co.jp/news/archives/98_1_3/3_16_1.html','https://www.sti.jp/brand/heritage/1998/impreza-22b/','https://collectingcars.com/for-sale/1998-subaru-impreza-sti-22b-5']};
 const frontZ=2.1825;
@@ -218,8 +218,9 @@ function addSidePanels(g,m,spec,side) {
       p[0]=side*Math.min(Math.abs(p[0]),halfWidth(z,p[1])-.0026*t);
       return p;
     },side<0).name='22b-arch-lip-return';
-    surface(g,m.dark,72,6,inside,side<0).name='22b-wheelhouse-return';
-    surface(g,m.dark,72,6,(u,t)=>{
+    // Both cross-sections are straight rulings. Keep all 73 stations around the arch.
+    surface(g,m.dark,72,1,inside,side<0).name='22b-wheelhouse-return';
+    surface(g,m.dark,72,1,(u,t)=>{
       const [,y,z]=inside(u,1);
       return [innerWheelhouseX,lerp(sill(z),y,t),z];
     },side>0).name='22b-wheelhouse-inner-wall';
@@ -852,7 +853,7 @@ function addRear(g,m) {
       .name='22b-ruby-shoulder';
     for(let j=0;j<24;j++){
       const u=.012+.564*j/24;
-      const strip=Array.from({length:5},(_,k)=>wrap(u,lerp(.060,clearTop(u)-.013,k/4),.00435));
+      const strip=Array.from({length:3},(_,k)=>wrap(u,lerp(.060,clearTop(u)-.013,k/2),.00435));
       line(g,m.badge,strip,.00069).name='22b-indicator-flute';
     }
     for(const level of [.485,.566,.644,.748,.830]){
@@ -952,17 +953,8 @@ function addInterior(g,m) {
   stiBuckets(g,m,stiScript);
   const driver=-.342;
   box(g,m.black,[driver,.893,.566],[.312,.145,.189],.054);
-  for(const [x,angle] of [[driver-.070,-1.58],[driver+.069,-.99]]){
-    instrumentDial(g,{face:m.white,bezel:m.dark,marks:m.black,needle:m.thread,center:[x,.901,.468],radius:.043,angle});
-  }
-  const center=[driver,.894,.348];
-  ring(g,m.glossBlack,center,.155,.015,'z').rotation.x=-.26;
-  cylinder(g,m.black,center,.068,.032,'z',32).name='22b-steering-hub';
-  rod(g,m.dark,center,[driver,.848,.503],.036,24).name='22b-steering-column';
-  stiDashboard(g,m,driver,stiScript);
-  box(g,m.interior,[0,.580,.058],[.204,.224,.558],.041);
-  rod(g,m.satinMetal,[0,.677,.211],[0,.814,.197],.010,10);
-  cylinder(g,m.glossBlack,[0,.828,.197],.028,.036,'y',24);
+  stiDashboard(g,m);
+  box(g,m.interior,[0,.492,.035],[.196,.235,.581],.032);
   rod(g,m.dark,[0,1.243,.307],screenPoint(true,0,.862),.012,10).name='22b-mirror-stem';
   box(g,m.dark,[0,1.234,.298],[.172,.047,.026],.015);
   box(g,m.satinMetal,[0,1.234,.282],[.148,.031,.006],.009);

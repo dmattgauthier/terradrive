@@ -3,7 +3,6 @@ import {jlGrille,jlBumper,broncoGrille,removableRoof,gateFurniture,spareRack,bro
 import {inscription} from './casting.mjs';
 import {roundRect,relief,loft,scaleLoop} from './formed-trim.mjs';
 import {panelJoint,roundSUVLamp} from './coachwork-craft.mjs';
-import {instrumentDisplay} from './cabin-controls.mjs';
 import {moldedOptic,opticFace,passiveRuby} from './vehicle-optics.mjs';
 export function buildSUV(view, geometry, bronco) {
   const { THREE, UP, X_AXIS, clamp, v3, finish, box, roundedBox, roofCap, cylinder, panel, polygon, surface, interpolate, lowerShell, perforatedFace, recessedOpening, sweptBumper, subdivideBendRegions, roundBodyEnds, roundRoofShoulders, frontSkinProjector, curvedLine, roundedOutline, windowPanel, ellipseRing, profile, line, archPoints, sideText, frontText } = geometry;
@@ -726,7 +725,6 @@ function buildSUVCabin(view,geometry,{bronco,half,belt,top,roofHalf,tail,roofFro
   const screenWidth=bronco?.270:.290,screenHeight=bronco?.168:.122,screenY=belt-(bronco?.059:.005);
   roundedBox(g,m.black,0,screenY,faceZ-.020,screenWidth+.040,screenHeight+.037,.041,.013);
   roundedBox(g,m.screen,0,screenY+.002,faceZ-.043,screenWidth,screenHeight,.005,.006);
-  instrumentDisplay(g,m.satinMetal,[0,screenY+.002,faceZ-.048],[screenWidth,screenHeight],bronco?'navigation':'status');
   const verticalVent=x=>{
     roundedBox(g,m.black,x,belt-.053,faceZ-.022,.069,.178,.039,.014);
     roundedBox(g,m.grille,x,belt-.053,faceZ-.044,.054,.157,.006,.009);
@@ -771,47 +769,6 @@ function buildSUVCabin(view,geometry,{bronco,half,belt,top,roofHalf,tail,roofFro
   curvedLine(g,m.black,[...gloveOutline,gloveOutline[0]].map(([x,y])=>[x,y,.321]),.0024);
   roundedBox(g,m.black,-width*.294,belt-.266,.304,.104,.034,.012,.008);
   roundedBox(g,trim,-width*.294,belt-.260,.295,.071,.012,.012,.005);
-  // The Bronco has an offset analog speedometer and adjacent display; the
-  // Wrangler uses two round gauges around a central information screen.
-  const driverX=width*.27,gaugeY=belt-.028;
-  roundedBox(g,m.black,driverX,gaugeY,faceZ-.022,.297,.137,.082,.026);
-  if(bronco){
-    roundedBox(g,m.screen,driverX-.038,gaugeY,faceZ-.066,.151,.102,.008,.004);
-    instrumentDisplay(g,m.headliner,[driverX-.038,gaugeY,faceZ-.072],[.151,.102],'status');
-  }else{
-    roundedBox(g,m.screen,driverX,gaugeY,faceZ-.066,.071,.086,.008,.005);
-    instrumentDisplay(g,m.headliner,[driverX,gaugeY,faceZ-.072],[.071,.086],'status');
-  }
-  for(const dx of bronco?[.090]:[-.094,.094]){
-    cylinder(g,m.grille,driverX+dx,gaugeY,faceZ-.063,.049,.010,'z',32);
-    cylinder(g,m.black,driverX+dx,gaugeY,faceZ-.070,.044,.008,'z',32);
-    for(let i=0;i<11;i++){
-      const a=(-.72+i*.144)*Math.PI;
-      line(g,m.headliner,[driverX+dx+Math.sin(a)*.036,gaugeY+Math.cos(a)*.036,faceZ-.076],[driverX+dx+Math.sin(a)*.041,gaugeY+Math.cos(a)*.041,faceZ-.076],.0012);
-    }
-    line(g,accent,[driverX+dx,gaugeY,faceZ-.078],[driverX+dx+.025,gaugeY-.022,faceZ-.078],.0017);
-  }
-  const steering=new THREE.Group();steering.position.set(driverX,belt-.055,.111);steering.rotation.x=-.23;g.add(steering);
-  const wheelRim=Array.from({length:81},(_,i)=>{const a=i*Math.PI/40;return [Math.cos(a)*.155,bronco?Math.max(-.135,Math.sin(a)*.155):Math.sin(a)*.155,0];});
-  curvedLine(steering,m.black,wheelRim,.015,true);
-  const spoke=(side)=>{
-    const points=side===0?[[-.027,-.045],[-.030,-.131],[.030,-.131],[.027,-.045]]:
-      [[side*.039,.031],[side*.138,.044],[side*.138,-.015],[side*.046,-.036]];
-    polygon(steering,trim,points.map(([x,y])=>[x,y,-.012]));
-    curvedLine(steering,m.grille,points.slice(0,3).map(([x,y])=>[x,y,-.015]),.003);
-  };
-  for(const side of [-1,0,1])spoke(side);
-  if(bronco)roundedBox(steering,soft,0,-.003,-.022,.115,.118,.052,.029);
-  else{
-    cylinder(steering,m.grille,0,0,-.022,.058,.035,'z',40);
-    cylinder(steering,soft,0,0,-.042,.052,.016,'z',40);
-  }
-  for(const side of [-1,1]){
-    roundedBox(steering,m.black,side*.095,.010,-.022,.039,.035,.016,.007);
-    for(const x of [-.009,.009])for(const y of [-.008,.008])roundedBox(steering,trim,side*.095+x,.010+y,-.032,.010,.009,.003,.001);
-  }
-  line(g,m.black,[driverX+.030,belt-.116,.265],[driverX+.204,belt-.107,.212],.009);
-  line(g,m.black,[driverX-.025,belt-.123,.265],[driverX-.197,belt-.120,.213],.008);
   // Selector, range lever / terrain dial, open cup wells and console grab rail.
   roundedBox(g,soft,0,.827,-.033,.228,.092,.473,.024);
   roundedBox(g,m.grille,.035,.878,.090,.099,.013,.166,.015);

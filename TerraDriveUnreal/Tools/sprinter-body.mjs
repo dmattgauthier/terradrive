@@ -698,35 +698,7 @@ export function buildSprinter(view, geometry) {
       }
     }
     sprinterRear(g,m,tail,rearDoorPlane,rearX);
-    const interiorStart=g.children.length;
     view._interior({frontZ:1.224,rearZ:0.04,floor:0.54,dashY:1.361,dashZ:1.936,width:1.71,seatY:0.99,doorCards:false});
-    // The W906 wheel has a broad padded center and two distinct lower spokes.
-    // Keep the established driving position and column tilt while replacing
-    // the generic three-spoke group. Optional steering-button clusters are
-    // not assumed on the configured base commercial-van wheel.
-    const steeringCenter=v3(1.71*.27,1.373,1.586),oldSteering=g.children.slice(interiorStart).find(child=>child.isGroup&&child.position.distanceTo(steeringCenter)<.00001);
-    if(oldSteering){g.remove(oldSteering);oldSteering.traverse(child=>{if(child.isMesh)child.geometry.dispose();});}
-    const steering=new THREE.Group();steering.position.copy(steeringCenter);steering.rotation.x=-.22;steering.name='sprinter-four-spoke-steering-wheel';g.add(steering);
-    finish(new THREE.Mesh(new THREE.TorusGeometry(.157,.0165,12,60),m.black),steering);
-    const wheelPlate=(points,material)=>{
-      const outline=roundedOutline(points.map(([x,y])=>[x,y,0]),.008,6),shape=new THREE.Shape();outline.forEach(([x,y],i)=>shape[i?'lineTo':'moveTo'](x,y));shape.closePath();
-      return finish(new THREE.Mesh(new THREE.ExtrudeGeometry(shape,{depth:.027,bevelEnabled:true,bevelSize:.003,bevelThickness:.003,bevelSegments:2,steps:1}),material),steering,0,0,-.020);
-    };
-    for(const side of [-1,1]){
-      wheelPlate([[side*.072,.040],[side*.146,.063],[side*.161,.018],[side*.079,-.019]],m.black);
-      wheelPlate([[side*.026,-.061],[side*.061,-.054],[side*.111,-.127],[side*.072,-.147]],m.black);
-      wheelPlate([[side*.042,-.074],[side*.059,-.073],[side*.093,-.125],[side*.078,-.133]],m.interior);
-    }
-    const padOutline=roundedOutline([[-.119,.022,0],[-.083,.057,0],[0,.068,0],[.083,.057,0],[.119,.022,0],[.103,-.036,0],[.052,-.077,0],[0,-.084,0],[-.052,-.077,0],[-.103,-.036,0]],.020,7),padLoop=[...padOutline,padOutline[0]];
-    surface(steering,m.interior,padLoop.length-1,10,(u,v)=>{
-      const q=padLoop[Math.round(u*(padLoop.length-1))];return [q[0]*v,-.006+(q[1]+.006)*v,-.031-.015*(1-v*v)];
-    },true);
-    surface(steering,m.interior,padLoop.length-1,4,(u,v)=>{
-      const q=padLoop[Math.round(u*(padLoop.length-1))];return [q[0]*(1-.04*v),-.006+(q[1]+.006)*(1-.04*v),-.031+.043*v];
-    });
-    finish(new THREE.Mesh(new THREE.TorusGeometry(.024,.0015,8,36),m.chrome),steering,0,-.006,-.047);
-    const wheelStar=new THREE.Shape();for(let i=0;i<6;i++){const a=i*Math.PI/3,rr=i%2?.0047:.022;wheelStar[i?'lineTo':'moveTo'](Math.sin(a)*rr,Math.cos(a)*rr);}wheelStar.closePath();
-    finish(new THREE.Mesh(new THREE.ExtrudeGeometry(wheelStar,{depth:.0017,bevelEnabled:false,steps:1}),m.chrome),steering,0,-.006,-.048);
     // W906 cab cards stop at the front-door shut lines. The generic full-length
     // slab had extended behind the Crew bench and used a horizontal bright
     // handle unlike the shaped commercial-van armrest and pull pocket.
@@ -761,14 +733,6 @@ export function buildSprinter(view, geometry) {
       // passenger sliding-door step remains in its original position.
       roundedBox(g,m.black,side*.856,.568,1.003,.145,.036,.725,.008);
       for(let i=0;i<13;i++)roundedBox(g,m.grille,side*.856,.588,.711+i*.051,.103,.004,.013,.001);
-    }
-    // W906 uses tall rectangular registers, not the round SUV outlets in the
-    // generic cabin. Remove just those four register assemblies before adding
-    // their model-specific housings and horizontal louvres.
-    for(const mesh of g.children.slice(interiorStart)){
-      if(!mesh.isMesh)continue;
-      const p=mesh.position,ventX=[-1.71*.41,-1.71*.23,1.71*.23,1.71*.41].some(x=>Math.abs(p.x-x)<.00001);
-      if(ventX&&p.y>1.36&&p.y<1.410&&p.z>1.735&&p.z<1.780){g.remove(mesh);mesh.geometry.dispose();}
     }
     // The vertical central vents belong to a raised, moulded dash console.
     // Blend that console back into the low passenger tray so its vent backs
@@ -812,7 +776,6 @@ export function buildSprinter(view, geometry) {
     const glovebox=roundedOutline([[-.755,1.073,0],[-.331,1.043,0],[-.322,1.263,0],[-.758,1.268,0]],.018,8);
     curvedLine(g,m.black,[...glovebox,glovebox[0]].map(([x,y])=>{const p=lowerDashPoint(x,y);p[2]-=.0018;return p;}),.0017);
     const gloveHandle=lowerDashPoint(-.548,1.209);roundedBox(g,m.black,gloveHandle[0],gloveHandle[1],gloveHandle[2]-.009,.092,.018,.020,.005);
-    line(g,m.black,[.462,1.370,1.612],[.462,1.312,1.865],.033);
     // Fitted rubber toe-board and floor covering meet beneath the dash. The
     // material remains separate from exterior paint and ends at the cab sill.
     // The front tubs rise through the toe boards either side of the

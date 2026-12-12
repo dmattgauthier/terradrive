@@ -77,15 +77,7 @@ export function stiBuckets(g,m,script){
   }
 }
 
-export function stiDashboard(g,m,driver,script){
-  const rearward=(u,v,d)=>[driver-u,.894+v,.333-.223*v-d];
-  for(const a of [0,Math.PI,-Math.PI/2]){
-    const fore=(u,v,d)=>rearward(u*Math.cos(a)-v*Math.sin(a),u*Math.sin(a)+v*Math.cos(a),d-.014);
-    relief(g,m.interior,'22b-nardi-spoke',fore,roundRect(.096,0,.126,.045,.013),-.014,.008,.123);
-  }
-  turned(g,m.satinMetal,'22b-nardi-bezel',rearward,0,0,[[.039,-.007],[.037,.006],[.034,.008],[.028,.008],[.024,.004]]);
-  relief(g,m.black,'22b-nardi-horn',rearward,oval(0,0,.029),0,.009,.081);
-  script(g,m.thread,(u,v,d)=>rearward(u,v,d+.009),.034,.012,'22b-horn-embroidery');
+export function stiDashboard(g,m){
   const dash=(u,v,d)=>[-u,v,.426-d];
   for(const x of [-.610,-.066,.066,.610]){
     const y=Math.abs(x)>.3?.829:.845;

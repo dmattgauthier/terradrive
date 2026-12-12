@@ -3,7 +3,6 @@
 import {T,box,mesh,surface,mappedPolygon,line,lerp,smooth} from './body-surface.mjs';
 import {sixRim} from './gclass-rims.mjs';
 import {sixGuard} from './six-fascia.mjs';
-import {gClassSteering,instrumentDial,instrumentDisplay} from './cabin-controls.mjs';
 import {bumperCorners,portalCarrier,portalGuard,portalOpening,portalSteps} from './g63-squared.mjs';
 import {gClassView,gClassRim} from './mercedes-gclass.mjs';
 import {refineFactoryTire} from './vehicle-fidelity.mjs';
@@ -230,21 +229,14 @@ export function gClassSixView(spec){
  // Trim the lower sheet directly to the two pickup wing returns.
  clipCabAtZ(g,-.403,o=>o.name.startsWith('gclass-drawn-lower-door-sheet-'));
  clipCabAtZ(g,0,o=>o.name.startsWith('gclass-drawn-lower-door-sheet-'),p=>Math.max(SIX_PICKUP.frontOpening[0][0]-p.z,p.z-SIX_PICKUP.frontOpening.at(-1)[0],p.y-sixOpeningY(p.z)-.074));
- const trim=m.gTrim,metal=m.gSatin;
+ const trim=m.gTrim;
  // Factory front roof spoiler contains two recessed LED units. The housings
  // follow the leading roof edge without inflating the published roof height.
  buildSixRoof(g,m);
  // The 2014 truck predates the full-width digital dashboard. Its two
  // circular analogue instruments and separate central tablet remain visibly
  // distinct through the actual cab glazing.
- named(box(g,trim,[.402,1.435,1.100],[.443,.212,.092],.035),'g63-six-analogue-instrument-binnacle');
- for(const [x,angle] of [[.306,-.87],[.499,-1.47]]){
-  instrumentDial(g,{face:m.gBlackPanel,bezel:metal,marks:m.headliner,needle:metal,center:[x,1.439,1.048],radius:.073,angle});
- }
  named(box(g,trim,[-.045,1.545,1.080],[.315,.180,.038],.014),'g63-six-separate-command-tablet');
- box(g,m.screen,[-.045,1.545,1.057],[.286,.148,.004]);
- instrumentDisplay(g,metal,[-.045,1.545,1.053],[.286,.148],'navigation');
- gClassSteering(g,m,[.400,1.335,.869],[.400,1.326,1.091],true);
  sixWall(g,m);
  buildSixPickup(g,m);
  sixGuard(g,m);

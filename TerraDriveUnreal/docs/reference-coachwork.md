@@ -176,3 +176,32 @@ The [daytime photograph](https://editorial.pxcrush.net/carsales/general/editoria
 ### Urus suspension fit
 
 The [Performante front suspension illustration](https://www.eurospares.co.uk/lamborghini/urus/2023-urus-performante/part-diagrams/407-01-00/suspension-front) separates the two upper links, the cast upright and the fork running from the damper down to one lower link. Compare the [2024 front parts list](https://eurospares.co.uk/lamborghini/urus/2024-urus-performante/part-diagrams/407-01-00/suspension-front) and the [rear arm and toe-link layout](https://eurospares.co.uk/lamborghini/urus/2024-urus-performante/part-diagrams/505-03-00/suspension-rear). The four rendered uprights have separate outer joints and retain the steering link at zero steer. Hard points, bushing sizes and motions are approximations. Both axles use a simplified lower clevis and the original steel coil simulation. They do not solve five rigid links for camber or anti-dive. The native garage checks inspect the moving link ends, bushings, damper pin and seat. The fixed components take part in the cooked tire sweep.
+
+## Inside the vehicles
+
+I used the controls and trim in these photographs to lay out the cabins. Screen artwork, stitch spacing, dial graphics, button groups, steering ratios and viewing positions are original approximations. The 4xe photograph is useful for the shape of the shared Wrangler dashboard. The EXP uses the contemporary NPR base cab as a guide. Rigs, trim and instrumentation vary across Monster Jam teams and events.
+
+| Reference | Details used |
+| --- | --- |
+| [Wrangler](https://aventura.espirituracer.com/archivos/2023/04/jeep-wrangler-rubicon-4xe-2024-17.webp) | Round airbag and open lower bridge, wide central screen, vent below it and high window switches |
+| [Bronco](https://cms-assets.autoscout24.com/uaddx06iwzdz/yyHEVehpKipqJm9Q3CKS8/4c2affaca62093b49ccadac1e4e900fe/Ford-Bronco-2024-interior.jpg?fit=fill&w=1100) | Split binnacle, tall gold-tab vents, metallic lower spoke and switches along the dash top |
+| [Civic Sport](https://images.dealersync.com/2078/Photos/1209237/20250122121928789155_image-15.jpg?_=9d54bb8cd8b2198dbce66ffba64a9e9a900326e6) | Twin gauges, square radio with knobs, continuous honeycomb, three climate dials, paired cupholders |
+| [Sprinter](https://veh-markets.com/uploads/postfotos/2016-sprinter-2500-crew-van-144-in-wb-4wd-normal-roof-new-turbo-3l-v6-24v-4wd-7.jpg) | Four-spoke wheel, silver uprights, double-DIN stack, console-mounted lever and high glovebox |
+| [HUMMER EV](https://cdn.jdpower.com/JDP_2024%20GMC%20Hummer%20EV%20SUV%20X3%20Interior%20Dashboard.jpg) | Block centre pad, squared vents, light map, toggle strip and wide drive console |
+| [Urus Performante](https://www.naplesmotorsports.com/imagetag/4029/8/l/Used-2024-Lamborghini-Urus-Performante-1733249547.jpg) | Yellow seams, flattened lower rim, red centre band, hexagonal hub, twin touchscreens and red starter flap |
+| [NPR gas cab](https://static.cdemo.com/65649365/1024/heavymedium-duty-trucks-new-2024-isuzu-npr-hd-gas-1284191-sleeper-passenger-side-upper-Image.jpg) | Two-spoke padded hub, vertical vents, side switches and central radio |
+| [G 580](https://media.caranddriver.gr/filesystem/images/20250419/engine/mercedes-benz-g580-with-eq-technology-%2842%29_77761_464109_type15035.jpg) | Swept touch controls, round airbag and the blue off-road instrument artwork |
+| [G 63 4×4²](https://www.primemotorz.com/imagetag/2055/39/l/Used-2023-Mercedes-Benz-G-Class-G63-AMG-4X4-SQUARED-AMG-G-63-4x4-Squared-1746565681.jpg) | Twin lower spokes, turbine vents, lock switches, analogue clock and ambient strips |
+| [G 63 6×6](https://barrettjacksoncdn.azureedge.net/staging/carlist/items/Fullsize/Cars/227950/227950_Interior_Web.jpg) | Two-colour wheel, separate analogue cluster and tablet, passenger grab handle and quilted inserts |
+| [Grave Digger](https://images.holley.com/mj19_20190824_00668-edit.jpg) | Three bare spokes, three bolts, green centre mark, shift lights, right-side race display and exposed switches |
+| [22B STi](https://images.collectingcars.com/010199/001IMG-4657.jpg?auto=format%2Ccompress&crop=edges&cs=srgb&fit=fillmax&q=85&w=1263) | Right-hand drive, white dials, short shift lever, rectangular vents, blue inserts and metal pedals |
+
+The close-up of the [electric G’s off-road page](https://www.donanimhaber.com/images/images/galeri/8469/ikonik-model-artik-elektrikli-2025-mercedes-benz-g580-eq-8469-37.jpg) shows the separate axle graphics, compass and horizon.
+
+## Driver view
+
+Press **C** twice from the normal chase view. The first press moves closer, the second moves to the driver's seat and the third returns to chase. Hold the right mouse button to glance across the cabin. The view recentres on release. The two existing controls retain their saved bindings.
+
+The handwheel turns from the central road steering angle used by the vehicle, including speed sensitivity and damage. The speedometer uses longitudinal chassis speed. Combustion cars show the simulated engine speed. The electric dials indicate positive output at the wheels relative to rated motor power. The 22B and the 6×6 use km/h. The other vehicles show mph. Printed centre pages, navigation, switch legends, the clock and secondary instruments are visual references. They do not operate the car or provide live route guidance.
+
+Run `node Tools/validate-cabins.mjs` to check the assembled eye, shaft, grip, horizon and instrument sightlines. `Tools/verify-fidelity.ps1 -Mode Cockpit` drives the actual pawn, samples both instrument parameters, checks steering in both directions and cycles back to the chase boom. The captures show the resting view, acceleration with the normal HUD and both turns.

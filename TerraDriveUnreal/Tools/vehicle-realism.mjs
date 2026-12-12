@@ -9,6 +9,7 @@ import {buildSUV} from './suv-body.mjs';
 import {frontGuard} from './nose-guards.mjs';
 import {nativeGeometry as geo,mergeStaticMeshes} from './vehicle-geometry.mjs';
 import {nativeInterior} from './vehicle-cabin.mjs';
+import {finishCabin} from './cabin-controls.mjs';
 import {nativeFender} from './vehicle-fenders.mjs';
 import {urusView} from './urus-body.mjs';
 import {refineVehicle,refineFactoryWheel} from './vehicle-fidelity.mjs';
@@ -93,5 +94,6 @@ export function prepareNativeVehicle(spec){
  if(!finish||view.materials.paint.userData.automotive!=='paint')throw Error('Missing coachwork finish for '+spec.id);
  view.materials.paint.userData.bodyCoat=finish;
  view.root.userData.nativeFidelity={...view.root.userData.nativeFidelity,surfaceCraftRevision:1,referenceCraftRevision:Math.max(24,view.root.userData.nativeFidelity?.referenceCraftRevision??0)};
+ finishCabin(view,spec);
  return {view,parts};
 }

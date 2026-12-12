@@ -196,9 +196,19 @@ export function inspectAddedReference(view,spec,parts){
   const length=column.geometry.parameters.height;
   const [wheelEnd,dashEnd]=[-length/2,length/2].map(y=>column.localToWorld(new T.Vector3(0,y,0)));
   const columnAxis=dashEnd.clone().sub(wheelEnd).normalize();
-  const seatsInside=(point,part)=>[columnAxis,columnAxis.clone().negate()].every(direction=>
-   new T.Raycaster(point,direction).intersectObject(meshByName(part),false).length>0);
+  // Looking out from inside the solid hits the back of the cap. Test
+  // the mesh independently of whether its finish renders both sides.
+  const probe=new T.MeshBasicMaterial({side:T.DoubleSide});
+  const seatsInside=(point,part)=>{
+   const mesh=meshByName(part),solid=new T.Mesh(mesh.geometry,probe);
+   solid.matrixWorld.copy(mesh.matrixWorld);
+   return [columnAxis,columnAxis.clone().negate()].every(direction=>{
+    const hit=new T.Raycaster(point,direction).intersectObject(solid,false)[0];
+    return hit&&hit.distance>.001&&hit.face.normal.clone().transformDirection(solid.matrixWorld).dot(direction)>0;
+   });
+  };
   const hubSeated=seatsInside(wheelEnd,'22b-steering-hub'),dashSeated=seatsInside(dashEnd,'22b-curved-dash');
+  probe.dispose();
   test('steering column seats inside the hub and dashboard',hubSeated&&dashSeated,{hubSeated,dashSeated,lengthM:length});
   const shelf=meshByName('22b-rear-parcel-shelf');let shelfRays=0,shelfMin=Infinity;
   for(const x of [-.60,-.30,0,.30,.60])for(const z of [-1.42,-1.30,-1.18]){const hit=cast([x,1.5,z],[0,-1,0],[shelf],1)[0];if(hit){shelfRays++;shelfMin=Math.min(shelfMin,view.body.worldToLocal(hit.point.clone()).y);}}
