@@ -120,7 +120,7 @@ bool Attached(ATerraVehicle* V,int& Count){
 }
 
 void Impact(ATerraVehicle* V){
-  const auto* Mesh=V->Body->GetStaticMesh();
+  const auto* Mesh=V->Body->GetStaticMesh().Get();
   const auto Box=Mesh->GetBoundingBox();
   const auto& Positions=Mesh->GetRenderData()->LODResources[0].VertexBuffers.PositionVertexBuffer;
   const FVector Side(Box.GetCenter().X,Box.Min.Y,-20);
