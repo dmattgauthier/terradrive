@@ -1,6 +1,7 @@
 // Native-only factory detail pass. The supplied browser rig remains untouched.
 // References, trim exclusions and measured envelopes: docs/vehicle-model-research.md.
 import {removableSUVWheel,sportAlloy} from './alloy-faces.mjs';
+import {sprinterWheel} from './sprinter-trim.mjs';
 import {inscription} from './casting.mjs';
 import * as THREE from '../../TerraDrive-v1.13/dist/vendor/three.module.js';
 import {nativeGeometry} from './vehicle-geometry.mjs';
@@ -81,6 +82,10 @@ function factoryRim(spec){
       removableSUVWheel(g,{base:rimMaterial,black,silver:alloy},side,w,r,style==='bronco');
       continue;
     }
+    if(style==='van'){
+      sprinterWheel(g,{base:rimMaterial,black,silver:alloy},side,w,r);
+      continue;
+    }
     const face=side*w*.43;
     // The spinning rotor is a separate hub assembly at runtime. Keeping it
     // out of the rim prevents doubled brake discs and rotating calipers.
@@ -97,11 +102,6 @@ function factoryRim(spec){
       }
       const geo=new THREE.ExtrudeGeometry(shape,{depth:.010,bevelEnabled:true,bevelSize:.0023,bevelThickness:.0024,bevelSegments:3,curveSegments:80}),p=geo.attributes.position;
       for(let i=0;i<p.count;i++){const yy=p.getX(i),zz=p.getY(i),rr=Math.hypot(yy,zz)/r;p.setXYZ(i,face+side*(.016-.033*(1-rr*rr)+p.getZ(i)),yy,zz);}geo.computeVertexNormals();mesh(g,geo,rimMaterial);
-    }else if(style==='van'){
-      const shape=new THREE.Shape();shape.absarc(0,0,r*.94,0,Math.PI*2,false);
-      for(let i=0;i<12;i++){const a=i*Math.PI/6,h=new THREE.Path();h.absarc(Math.cos(a)*r*.74,Math.sin(a)*r*.74,r*.091,0,Math.PI*2,true);shape.holes.push(h);}
-      const geo=new THREE.ExtrudeGeometry(shape,{depth:.008,bevelEnabled:true,bevelSize:.002,bevelThickness:.002,bevelSegments:2,curveSegments:64});
-      const p=geo.attributes.position;for(let i=0;i<p.count;i++){const yy=p.getX(i),zz=p.getY(i),rr=Math.hypot(yy,zz)/r;p.setXYZ(i,face+side*(.016+.041*rr*rr+p.getZ(i)),yy,zz);}geo.computeVertexNormals();mesh(g,geo,alloy);
     }else{
       const count=style==='hummer'?8:5;
       for(let i=0;i<count;i++)for(const branch of [-1,1]){
@@ -112,7 +112,7 @@ function factoryRim(spec){
     ring(g,rimMaterial,face,r*.976,.004);ring(g,black,face-side*.01,r*.84,.002);
     ring(g,style==='urus'?rimMaterial:alloy,side*w*.451,r*.973,.0014);
     disc(g,rimMaterial,face+side*.025,r*(style==='hummer'?.42:.30),.025);
-    const lugCount=style==='hummer'?8:style==='van'?6:5;
+    const lugCount=style==='hummer'?8:5;
     for(let i=0;i<lugCount;i++){
       const a=i*Math.PI*2/lugCount,y=Math.cos(a)*r*(style==='hummer'?.33:.228),z=Math.sin(a)*r*(style==='hummer'?.33:.228);
       const seat=mesh(g,new THREE.CylinderGeometry(.0125,.0115,.006,24),black,[face+side*.039,y,z]);seat.rotation.z=Math.PI/2;
@@ -123,10 +123,7 @@ function factoryRim(spec){
       const socket=mesh(g,new THREE.CylinderGeometry(.0038,.0038,.0008,6),black,[face+side*.0575,y,z]);socket.rotation.z=Math.PI/2;
     }
     disc(g,black,face+side*.044,r*.15,.010);
-    if(style==='van'){
-      ring(g,alloy,face+side*.052,r*.115,.0018);
-      for(let i=0;i<3;i++){const a=i*Math.PI*2/3;rod(g,alloy,[face+side*.054,0,0],[face+side*.054,Math.cos(a)*r*.115,Math.sin(a)*r*.115],.002);}
-    }else if(style==='urus'){
+    if(style==='urus'){
       const crest=new THREE.Shape();crest.moveTo(-.011,.010);crest.lineTo(.011,.010);
       crest.quadraticCurveTo(.011,-.004,0,-.014);crest.quadraticCurveTo(-.011,-.004,-.011,.010);
       const badge=mesh(g,new THREE.ShapeGeometry(crest,16),new THREE.MeshStandardMaterial({color:'#a08337',roughness:.31}),[face+side*.051,0,0]);
@@ -216,10 +213,6 @@ export function refineVehicle(view,spec){
     inscription(view.body,decal,'wrangler-rubicon-bonnet-label-'+side,sideSheet,
       'RUBICON',.783,.048,{slant:.085*side,gap:.111,depth:.00081,
         bevel:.00015,border:view.materials.redPaint,line:.00185});
-  }
-  if(spec.bodyStyle==='van'){
-    const label=text(view.body,'SPRINTER',.31,.045,alloy);label.position.set(.57,.947,-3.027);label.rotation.y=Math.PI;
-    const badge=text(view.body,'2500',.15,.033,alloy);badge.position.set(-.66,.949,-3.027);badge.rotation.y=Math.PI;
   }
   if(spec.bodyStyle==='sedan'){
     // Badges are added after the formed rear sheet and body-wide draw. Fit

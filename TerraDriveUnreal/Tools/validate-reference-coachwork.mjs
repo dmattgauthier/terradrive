@@ -101,6 +101,49 @@ function inspect(spec,view,parts){
     check('18-inch black split forks',countNamed('civic-sport-fork',parts.rim)===20&&
       countNamed('flanged-lug',parts.rim)===10&&countNamed('honda-bridge',parts.rim)===2);
   }
+  if(spec.bodyStyle==='van'){
+    check('rosette on the center glass divide',solid(rear(0,1.52))?.material===m.chrome);
+    check('plate remains on the left door',solid(rear(.441,.715))?.material===m.badge&&solid(rear(-.441,.715))?.material===m.paint);
+    for(const s of [-1,1]){
+      optic('free-form H7 '+s,front(s*.794,.993),[.012,.025],m.headlampCore);
+      optic('side reflector '+s,front(s*.910,1.123),[.003,.014],m.amber);
+      optic('upper stop '+s,rear(s*.923,1.48),[.005,.022],m.red);
+      optic('amber beneath clear lens '+s,rear(s*.923,1.315),[.004,.016],m.amber);
+      optic('lower reverse stripe '+s,rear(s*.916,1.078),[.005,.022],m.reverse);
+      optic('non-emissive base '+s,rear(s*.917,.895),[.005,.022],m.redPaint);
+      for(const x of [.818,.885,.933])optic('bumper reflector '+s+' / '+x,rear(s*x,.467),[.0004,.004],m.redPaint);
+      check('no body paint through bumper corner '+s,solid(front(s*.904,.445))?.material===m.black);
+      const pad=solid(rear(s*.639,1.282)),steel=solid(rear(s*.572,1.282));
+      const stand=steel?.point.z-pad?.point.z;
+      check('two door buffers '+s,pad?.material===m.dark&&stand>.025&&stand<.061,{standMm:stand*1000});
+      const web=solid(front(.318*s,1.013)),slot=solid(front(.322*s,1.034));
+      check('perforated slats '+s,web?.material===m.grille&&slot?.material===m.black&&web.point.z-slot.point.z>.024);
+      const draw=solid(side(s,-.40,1.05)).point.x-solid(side(s,-.40,1.167)).point.x;
+      check('formed waist '+s,draw*s>.012&&draw*s<.04,{reliefMm:1000*s*draw});
+      const pane=rear(s*.32,1.83);
+      check('glazing in a real opening '+s,pane[0]?.material?.userData.vehicleGlass&&
+        (solid(pane)?.point.z??2)>-2.54);
+    }
+    check('slider track only on passenger side',solid(side(-1,-1.762,1.304))?.material===m.satinMetal&&
+      solid(side(1,-1.762,1.304))?.material===m.paint);
+    // Sample the dish itself. The port centers must see through the
+    // steel while rays in between must reach a web on the outward side.
+    const rim=parts.rim;
+    rim.updateWorldMatrix(true,true);
+    for(const s of [-1,1]){
+      const reachesSteel=t=>{
+        const r=.687*.2032,p=new T.Vector3(.30*s,r*Math.sin(t),-s*r*Math.cos(t));
+        const ray=new T.Raycaster(rim.localToWorld(p),new T.Vector3(-s,0,0).transformDirection(rim.matrixWorld),0,.288);
+        return ray.intersectObject(rim,true).some(h=>h.object.name==='sprinter-steel-18-port-dish');
+      };
+      let openings=0,webs=0;
+      for(let i=0;i<18;i++){
+        if(!reachesSteel(i*Math.PI/9))openings++;
+        if(reachesSteel((i+.5)*Math.PI/9))webs++;
+      }
+      check('ventilated stamped wheel '+s,openings===18&&webs===18,{openings,webs});
+    }
+  }
   return {vehicle:spec.id,count:checks.length,checks};
 }
 
