@@ -80,7 +80,7 @@ function envelope(spec,axles,axle,side,tire){
   // Unreal's lateral position and yaw both reverse in the authoring
   // coordinate system. A steered rear axle points out of the turn. Its
   // inside steering stop is not available on the other side of the rack.
-  const ratio=({monster:-.65,hummer:-.25,urus:-.12})[spec.bodyStyle]??0;
+  const ratio=spec.rearSteeringRatio??({monster:-.65,urus:-.12})[spec.bodyStyle]??0;
   const front=spec.stockSteeringDegrees*degree,rear=front*ratio;
   const span=axles[0]-(axles.length===3?(axles[1]+axles[2])*.5:axles[1]);
   const curvature=(Math.tan(front)-Math.tan(rear))/span;
@@ -88,8 +88,8 @@ function envelope(spec,axles,axle,side,tire){
   const left=turn(1),right=turn(-1);
   let min=Math.min(left,right),max=Math.max(left,right);
   // Keep the wider symmetric front sweep from the 22B tests. The
-  // Performante rear axle can reverse phase at speed at a smaller lock.
-  if(!axle||spec.bodyStyle==='urus'){
+  // Performante and Hummer rear axles also steer in phase at speed.
+  if(!axle||spec.bodyStyle==='urus'||spec.bodyStyle==='hummer'){
     max=Math.max(max,-min);
     min=-max;
   }

@@ -28,8 +28,12 @@ export function checkStockChassis(vehicles){
       axles++;
     }
     if(!circles[v.id])continue;
-    const front=Math.tan(angle),rear=v.bodyStyle==='hummer'?Math.tan(-.25*angle):0;
+    const front=Math.tan(angle),rear=Math.tan((v.rearSteeringRatio??0)*angle);
     const k=(front-rear)/v.wheelbase;
+    if(v.bodyStyle==='hummer'){
+      const inside=Math.atan(rear/(1-v.trackRear*.5*k))*180/Math.PI;
+      assert.ok(Math.abs(inside+10)<.0001,'ten degrees at the inner rear, not the axle');
+    }
     // Derive the instantaneous center by intersecting the steered wheel
     // normals, and check that both axles pass through that same point.
     const lateral=1/k,longitudinal=-rear*lateral;

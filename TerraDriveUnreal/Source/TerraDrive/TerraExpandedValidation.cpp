@@ -263,6 +263,14 @@ void CheckStockGeometry(ATerraVehicle* V,const FJsonObject& Spec,
     const float Front=FMath::DegreesToRadians(V->TireKitSteeringDegrees);
     const float Rear=V->RearSteering(Front,0);
     const float Span=V->AxleOffsetM(0)-V->AxleOffsetM(1);
+    if(V->VehicleIndex==4){
+      const float Inner=TerraSim::AckermannAngle(Rear,Front,.5f*V->AxleTrackM(1),-Span);
+      const float CrossOver=25.f*.44704f;
+      Check(TEXT("Hummer inner rear stop and automatic four-wheel steering transition"),
+          FMath::Abs(FMath::RadiansToDegrees(Inner)+10.f)<.001f&&
+          V->RearSteering(Front,9)<0&&FMath::IsNearlyZero(V->RearSteering(Front,CrossOver))&&
+          V->RearSteering(Front,13)>0&&V->RearSteering(-Front,22)<0,FMath::RadiansToDegrees(Inner));
+    }
     const float Outside=TerraSim::AckermannAngle(Front,Rear,-.5f*V->AxleTrackM(0),Span);
     const float Run=Span*FMath::Tan(Front)/(FMath::Tan(Front)-FMath::Tan(Rear));
     bool Centerline=false;

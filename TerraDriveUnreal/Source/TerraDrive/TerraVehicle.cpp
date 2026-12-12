@@ -35,7 +35,16 @@ float ATerraVehicle::SteeringSpanM()const{
 float ATerraVehicle::RearSteering(float FrontAngle,float SpeedMps)const{
   const float Magnitude=FMath::Abs(SpeedMps);
   if(Number(TEXT("monsterTruck"),0)>0)return FrontAngle*MonsterRearSteerRatio/(1+Magnitude*.18f);
-  if(VehicleIndex==4)return -FrontAngle*.25f/(1+Magnitude*.15f);
+  if(VehicleIndex==4){
+    // Automatic four-wheel steering crosses neutral at 25 mph. The
+    // catalogue solves the low-speed ratio from both axle paths.
+    constexpr float Crossover=25.f*.44704f;
+    const float Opposite=Number(TEXT("rearSteeringRatio"),-.19417f);
+    const float Factor=Magnitude<=Crossover?
+        Opposite*(1.f-FMath::SmoothStep(0.f,Crossover,Magnitude)):
+        .06f*FMath::SmoothStep(Crossover,Crossover+10.f,Magnitude);
+    return FrontAngle*Factor;
+  }
   if(VehicleIndex==5)return FrontAngle*FMath::Lerp(-.12f,.06f,FMath::Clamp((Magnitude-8)/18,0.f,1.f));
   return 0;
 }

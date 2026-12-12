@@ -15,7 +15,7 @@ const foot=.3048;
 const turns={
   jeep:{diameterM:38.8*foot},bronco:{diameterM:12.13},
   sedan:{diameterM:38.1*foot},van:{diameterM:45.2*foot},
-  hummer:{diameterM:35.4*foot,rearRatio:-.25},
+  hummer:{diameterM:35.4*foot,rearInsideDegrees:10},
   subaru22b:{diameterM:2*5.2,centerline:true}
 };
 
@@ -31,15 +31,24 @@ export function nominalStroke(spec,axle){
 function stockLock(spec,turn){
   const target=.5*(turn.diameterM-(turn.centerline?0:spec.tireWidth));
   const half=axleTrackM(spec,0)*.5;
+  // For opposite steer, the inner rear tire and outside front tire
+  // describe circles about a single instantaneous centre.
+  const rear=Math.tan((turn.rearInsideDegrees??0)*Math.PI/180);
+  const radius=slope=>(spec.wheelbase+axleTrackM(spec,1)*.5*rear)/(slope+rear);
   let lo=0,hi=Math.PI*.25;
   for(let i=0;i<40;i++){
     const a=(hi+lo)*.5;
     const slope=Math.tan(a);
-    const r=spec.wheelbase/(slope-Math.tan(a*(turn.rearRatio??0)));
+    const r=radius(slope);
     if(Math.hypot(r+half,slope*r)>target)lo=a;
     else hi=a;
   }
-  return Number((hi*180/Math.PI).toFixed(6));
+  const output={stockSteeringDegrees:Number((hi*180/Math.PI).toFixed(6))};
+  if(rear){
+    const rack=Math.tan(hi)-spec.wheelbase/radius(Math.tan(hi));
+    output.rearSteeringRatio=Math.atan(rack)/hi;
+  }
+  return output;
 }
 
 export function withStockChassis(spec){
@@ -57,6 +66,6 @@ export function withStockChassis(spec){
     // The size-aware export separates both axles and drops these strokes
     // before enlarging a tire for a garage upgrade.
     stampStockSize:true,
-    stockSteeringDegrees:turn?stockLock(spec,turn):34,
+    ...(turn?stockLock(spec,turn):{stockSteeringDegrees:34}),
     ...(turn?{turningCircle:{...turn}}:{})};
 }
