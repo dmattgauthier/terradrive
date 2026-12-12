@@ -1,5 +1,7 @@
 # Terra Drive native port
 
+The [wheel and ground update](docs/wheel-ground-detail.md) covers tire geometry, mud and snow pickup, wet surfaces and rolling contact on banked climbs. Press **P** with the default controls to compare dry and wet pavement.
+
 The [fleet realism notes](docs/fleet-field-realism.md) show the exterior changes for each vehicle, braking measurements with garage upgrades and the terrain changes.
 
 **Granite fault-line crawl** is a six-gate rock ascent under **Esc → Challenges**.
