@@ -88,10 +88,24 @@ export function mappedPolygon(g,m,contour,map,holes=[],flip=false,steps=10){
 function fixedMappedPolygon(g,m,contour,map,holes=[],flip=false,steps=10){
  const points=[contour,...holes].flat(1),v2=p=>new T.Vector2(...p);
  const triangles=T.ShapeUtils.triangulateShape(contour.map(v2),holes.map(h=>h.map(v2)));
- const p=[],norm=[],uv=[],ix=[];
+ const p=[],norm=[],uv=[],ix=[],boundary=new Map();
+ // Both faces of an internal edge evaluate the same map, normal and
+ // UV at identical integer fractions. Share those indices inside this
+ // sheet only. Do not weld coincident slits or different materials.
+ function edge(a,b,t){
+  if(t===0)return a;
+  if(t===steps)return b;
+  return a<b?a+'/'+b+'/'+t:b+'/'+a+'/'+(steps-t);
+ }
  for(const triangle of triangles){
   const [a,b,c]=triangle.map(i=>points[i]),ids=[];
+  const [A,B,C]=triangle;
   for(let i=0;i<=steps;i++){ids[i]=[];for(let j=0;j<=steps-i;j++){
+   const key=!i?edge(A,C,j):!j?edge(A,B,i):i+j===steps?edge(B,C,j):null;
+   if(key!==null){
+    if(boundary.has(key)){ids[i][j]=boundary.get(key);continue;}
+    boundary.set(key,p.length/3);
+   }
    const q=a.map((v,k)=>v+(b[k]-v)*i/steps+(c[k]-v)*j/steps),v=map(...q);
    const h=.0001,du=new T.Vector3(...map(q[0]+h,q[1])).sub(new T.Vector3(...map(q[0]-h,q[1]))),dv=new T.Vector3(...map(q[0],q[1]+h)).sub(new T.Vector3(...map(q[0],q[1]-h)));
    const n=du.cross(dv).normalize().multiplyScalar(flip?-1:1);ids[i][j]=p.length/3;p.push(...v);norm.push(...n.toArray());uv.push(...q);
