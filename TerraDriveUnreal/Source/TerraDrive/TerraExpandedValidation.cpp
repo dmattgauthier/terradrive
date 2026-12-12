@@ -493,10 +493,11 @@ void CheckStaleTireCatalog(ATerraVehicle* V,const FString& Path,const FJsonObjec
 // against the resting vehicle frame, including chassis slip and yaw.
 bool TickRearRacks(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bool,float)> Check,TFunctionRef<void(const TCHAR*)> Capture){
   using Mode=TerraSim::RearMode;
-  enum class Step { Start,Rest,Tap,Release,Front,Straight,Hold,Align,Drive,Stop,RestMonster,TapMonster,Right,Turn,Center,Left,Leave,Done };
+  enum class Step { Start,Rest,Tap,Release,Front,Straight,Hold,Align,Drive,Stop,RestMonster,TapMonster,Right,Turn,Center,Left,Power,Leave,Done };
   static Step Phase=Step::Start;
   static float Age=0;
   static FVector Origin,Forward,Right;
+  static float PeakSlip=0,PeakSpeed=0,NextTrace=0;
   static TWeakObjectPtr<ACameraActor> View;
   if(Phase==Step::Done)return true;
   auto FrameAxles=[&](bool Monster){
@@ -528,6 +529,7 @@ bool TickRearRacks(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bo
     V->TestBrake=1;
   };
   auto BeginRun=[&](float Throttle){
+    PeakSlip=PeakSpeed=NextTrace=0;
     Origin=V->GetActorLocation();
     Forward=V->GetActorForwardVector().GetSafeNormal2D();
     Right=FVector::CrossProduct(FVector::UpVector,Forward);
@@ -584,18 +586,49 @@ bool TickRearRacks(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bo
     Check(TEXT("Grave Digger switch turns the rear alone against the desired turn"),
         ModeNow==Mode::Independent&&FMath::Abs(Front())<.001f&&Rear()<-.12f,Rear());
     Capture(TEXT("expanded-rack-switch.png"));
-    BeginRun(.20f);Next(Step::Turn);
-  }else if(Phase==Step::Turn&&(FVector::Dist2D(V->GetActorLocation(),Origin)>=180||Age>=5)){
-    // Compare at a short travelled chord. A timed throttle pulse mixed the
-    // steering test with launch torque and sometimes travelled under a metre.
+    BeginRun(.145f);Next(Step::Turn);
+  }else if(Phase==Step::Turn||Phase==Step::Power){
+    const bool Crawl=Phase==Step::Turn;
+    const float Sign=Crawl?1.f:-1.f;
+    const float Speed=V->Chassis->GetPhysicsLinearVelocity().Size2D()*.01;
+    if(Crawl)V->TestThrottle=FMath::Clamp(.06f+(.47f-Speed)*.36f,0.f,.145f);
     const double Travel=FVector::Dist2D(V->GetActorLocation(),Origin);
-    const double Arc=Travel*.01*FMath::Tan(-Rear())/FMath::Max(1.f,V->SpecValue(TEXT("wheelbase")));
-    const double Yaw=V->GetActorForwardVector().Dot(Right);
-    UE_LOG(LogTemp,Display,TEXT("TERRA_RACK_HYDRAULIC travelCm=%.3f yawDegrees=%.4f frontRad=%.6f rearRad=%.6f approxDegrees=%.4f"),
-        Travel,FMath::RadiansToDegrees(FMath::Asin(Yaw)),Front(),Rear(),FMath::RadiansToDegrees(Arc));
-    Check(TEXT("independent rear switch yaws the nose right with zero front input"),
+    const double Yaw=FMath::Atan2(V->GetActorForwardVector().Dot(Right),V->GetActorForwardVector().Dot(Forward));
+    float Slip=0,Side=0;
+    for(int I=0;I<4;++I){
+      Slip=FMath::Max(Slip,FMath::Abs(V->WheelState[I].Slip));
+      Side=FMath::Max(Side,FMath::Abs(V->WheelState[I].LateralSpeed));
+    }
+    PeakSlip=FMath::Max(PeakSlip,Slip);PeakSpeed=FMath::Max(PeakSpeed,Speed);
+    if(Age>=NextTrace){
+      UE_LOG(LogTemp,Display,TEXT("TERRA_REAR_PATH crawl=%d t=%.3f travelCm=%.2f speed=%.3f ")
+        TEXT("yaw=%.3f pedal=%.3f longSlip=%.4f sideMPS=%.4f"),int(Crawl),Age,Travel,Speed,
+        FMath::RadiansToDegrees(Yaw),V->Throttle,Slip,Side);
+      NextTrace+=.25f;
+    }
+    // Compare the crawl over a fixed chord. The two rear contact normals
+    // intersect on the extended front axle, so use the mean cotangent,
+    // then include the longitudinal offset to the measured body centre.
+    if(Travel<(Crawl?180.:600.)&&Age<8)return false;
+    const double WB=V->SpecValue(TEXT("wheelbase"));
+    auto Cot=[](float A){return 1./FMath::Max(.001,FMath::Abs(FMath::Tan(double(A))));};
+    const double Radius=WB*.5*(Cot(V->WheelState[2].Angle)+Cot(V->WheelState[3].Angle));
+    const double BodyRadius=FMath::Sqrt(Radius*Radius+FMath::Square(double(V->AxleOffsetM(0))));
+    const double Arc=2*FMath::Asin(FMath::Clamp(Travel*.005/FMath::Max(.01,BodyRadius),0.,1.));
+    UE_LOG(LogTemp,Display,TEXT("TERRA_RACK_HYDRAULIC travelCm=%.3f yawDegrees=%.4f frontRad=%.6f rearRad=%.6f ")
+      TEXT("rollingDegrees=%.4f peakMps=%.3f peakSlip=%.4f"),
+      Travel,FMath::RadiansToDegrees(Yaw),Front(),Rear(),Sign*FMath::RadiansToDegrees(Arc),PeakSpeed,PeakSlip);
+    if(Crawl){
+      Check(TEXT("independent rear switch yaws the nose right with zero front input"),
         Yaw>.02&&Travel>100&&FMath::Abs(Front())<.001f&&Yaw>Arc*.45&&Yaw<Arc*1.45,Yaw);
-    V->TestRearToggle=V->TestThrottle=0;V->TestBrake=1;Next(Step::Center);
+      Check(TEXT("steering arc measured at a crawl"),Travel>=180&&PeakSpeed<.85f&&PeakSlip<.3f,PeakSpeed);
+    }else{
+      // Under power tire forces and transient slip set the curvature.
+      Check(TEXT("opposite rear switch steers left under power"),
+        Yaw<-.08&&Travel>=600&&FMath::Abs(Front())<.001f&&Rear()>.12f&&V->GetActorUpVector().Z>.9,Yaw);
+    }
+    V->TestRearToggle=V->TestThrottle=0;V->TestBrake=1;
+    Next(Crawl?Step::Center:Step::Leave);
   }else if(Phase==Step::Center&&Age>=3.4f){
     Check(TEXT("unloaded hydraulic switch returns the rear rack to center"),
         ModeNow==Mode::Independent&&FMath::Abs(Rear())<.001f,Rear());
@@ -604,8 +637,8 @@ bool TickRearRacks(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bo
   }else if(Phase==Step::Left&&Age>=1.45f){
     Check(TEXT("opposite switch reverses the rear angle independently"),Rear()>.12f&&FMath::Abs(Front())<.001f,Rear());
     Capture(TEXT("expanded-rack-return.png"));
-    Next(Step::Leave);
-  }else if(Phase==Step::Leave&&Age>=.25f){
+    BeginRun(.20f);Next(Step::Power);
+  }else if(Phase==Step::Leave&&Age>=1.5f){
     if(auto* PC=Cast<APlayerController>(V->GetController())){
       PC->SetViewTarget(V);
       if(auto* HUD=PC->GetHUD())HUD->bShowHUD=true;

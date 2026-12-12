@@ -756,11 +756,11 @@ void ATerraVehicle::Simulate(float Dt) {
   if (Tracks && FMath::Abs(Speed) > 12)
     TotalTorque = 0;
   if (LowRange) TotalTorque *= FMath::Clamp(8.f-FMath::Abs(Speed),0.f,1.f);
+  const float SteerAngle =
+      Steer * FMath::DegreesToRadians(TireKitSteeringDegrees) / (1 + FMath::Abs(Speed) * .025f) + DamageSteeringOffset();
   // A lateral slide must not look stationary to the steering selector.
   const float RackSpeed=FVector::VectorPlaneProject(Velocity,Up).Size();
   UpdateRearRack(Dt,RackSpeed);
-  const float SteerAngle =
-      Steer * FMath::DegreesToRadians(TireKitSteeringDegrees) / (1 + FMath::Abs(Speed) * .025f) + DamageSteeringOffset();
   RackRadians=SteerAngle;
   const float RearSteerAngle=RearSteering(SteerAngle,RackSpeed);
   float TotalLoad = 0;
