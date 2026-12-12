@@ -72,7 +72,7 @@ void ATerraVehicle::UpdateSpray(float Dt) {
       FHitResult Hit;FCollisionQueryParams Query;Query.bTraceComplex=true;
       const FBox Bounds=Body->Bounds.GetBox().ExpandBy(P.Radius);
       if(P.Age>.12f&&FMath::LineBoxIntersection(Bounds,FrameStart,P.P,P.P-FrameStart)&&Body->LineTraceComponent(Hit,FrameStart,P.P,Query)){
-        CoatAtImpact(P,Hit.ImpactPoint);
+        CoatAtImpact(P,Hit.ImpactPoint,Hit.ImpactNormal);
         Dead=true;
       }
       Query.AddIgnoredActor(this);

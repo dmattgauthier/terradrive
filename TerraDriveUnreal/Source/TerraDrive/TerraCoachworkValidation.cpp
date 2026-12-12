@@ -261,7 +261,11 @@ bool Tick(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bool,float)
     if(State.Pose==Soil){
       Spray(V,true,2,83);
       const auto L=V->PanelFilm(false),R=V->PanelFilm(true);
-      Check(Label+TEXT("loaded left wheels leave wet mud on that side"),L.R>.11f&&L.A>.04f&&R.R<L.R*.4f&&L.B==0,L.R-R.R);
+      const auto LS=V->PanelFilm(false,true),RS=V->PanelFilm(true,true);
+      UE_LOG(LogTemp,Display,TEXT("TERRA_COAT car=%d left=%.5f right=%.5f wet=%.5f sumLeft=%.4f sumRight=%.4f"),
+        State.Car,L.R,R.R,L.A,LS.R,RS.R);
+      Check(Label+TEXT("loaded left wheels leave wet mud on that side"),
+        L.R>.11f&&L.A>.04f&&R.R<L.R*.4f&&L.B==0&&LS.R>1&&RS.R<LS.R*.025f,L.R-R.R);
       int Count=0;
       const bool Bound=Attached(V,Count);
       Check(Label+TEXT("only nominated opaque exterior materials carry the layer"),Bound,Count);

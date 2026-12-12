@@ -78,29 +78,39 @@ void ATerraVehicle::CoatFromWheel(int I,const FTerraParcel& P,float Fan,float Re
   const FVector Local=Transform.InverseTransformPosition(World);
   if(Local.ContainsNaN())return;
   auto& Film=WeatherState();
-  // Fine mist leaves a wide, weak trace. A strike by a simulated clump
-  // adds a smaller high-density spot independently below.
-  const float Gain=FMath::Clamp(.036f*P.Radius,.017f,.084f);
-  Film.Deposits.Land(Film.Bounds,Local.X,Local.Y,Local.Z,Payload,Gain,Path.Spread*128,Path.Spread*83);
+  // Keep concentrated wheel throw, wind-carried mist and true particle
+  // strikes separate. A single parcel should not saturate a whole door.
+  const float Gain=FMath::Clamp(.010f*P.Radius,.004f,.031f);
+  Film.Deposits.Land(Film.Bounds,Local.X,Local.Y,Local.Z,Payload,Gain,Path.Spread*88,Path.Spread*64);
+  const auto Mist=SideMist(Radius,W.Omega*Radius,W.LongSpeed,Fan,Release);
+  if(Mist.Gain>0){
+    const FVector Edge=W.Center+Axis*(I%2?1.:-1.)*TireSectionWidth(I)*42.;
+    const FVector Drift=Transform.InverseTransformPosition(Edge+100.*(Forward*Mist.Along+Normal*Mist.Above));
+    Film.Deposits.Land(Film.Bounds,Drift.X,Drift.Y,Drift.Z,Payload,Gain*Mist.Gain,Mist.Length*100,Mist.Height*100);
+  }
 }
 
-void ATerraVehicle::CoatAtImpact(const FTerraParcel& P,const FVector& Point){
+void ATerraVehicle::CoatAtImpact(const FTerraParcel& P,const FVector& Point,const FVector& Normal){
   if(!FApp::CanEverRender()||!Body->GetStaticMesh())return;
   const auto Payload=TerraBodyFilm::Composition(P.Surface,P.Kind,Terrain->Rain);
   if(TerraBodyFilm::Grid::Maximum(Payload)==0)return;
   const FVector Local=Body->GetComponentTransform().InverseTransformPosition(Point);
   if(Local.ContainsNaN())return;
   auto& Film=WeatherState();
-  Film.Deposits.Land(Film.Bounds,Local.X,Local.Y,Local.Z,Payload,.5f,5.f+P.Radius*3.f,3.f+P.Radius*2.f);
+  const FVector N=Body->GetComponentTransform().InverseTransformVectorNoScale(Normal);
+  const float Exposure=TerraBodyFilm::ExteriorExposure(Film.Bounds,Local.X,Local.Y,N.X,N.Y,N.Z);
+  const float Load=FMath::Min(.32f,.16f*P.Radius)*Exposure;
+  Film.Deposits.Land(Film.Bounds,Local.X,Local.Y,Local.Z,Payload,Load,2.f+P.Radius*1.7f,1.5f+P.Radius);
 }
 
-FLinearColor ATerraVehicle::PanelFilm(bool Right) const {
+FLinearColor ATerraVehicle::PanelFilm(bool Right,bool Total) const {
   using namespace TerraBodyFilm;
   FLinearColor Coverage=FLinearColor::Transparent;
   if(BodyWeather){
     const int First=Right?Columns/2:0;
     for(const auto& Row:BodyWeather->Deposits.Cells)for(int I=First;I<First+Columns/2;++I){
       const auto& P=Row[I];
+      if(Total){Coverage+=FLinearColor(P.Mud,P.Dust,P.Snow,P.Water);continue;}
       Coverage.R=FMath::Max(Coverage.R,P.Mud);Coverage.G=FMath::Max(Coverage.G,P.Dust);
       Coverage.B=FMath::Max(Coverage.B,P.Snow);Coverage.A=FMath::Max(Coverage.A,P.Water);
     }

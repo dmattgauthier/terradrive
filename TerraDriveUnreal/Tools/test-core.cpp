@@ -63,6 +63,26 @@ int main(){
         const float t=.42f*1.70f/13,k=.45f,vel=13*std::sin(.97f+.38f*.25f);
         const double height=-.42*std::cos(.97+.38*.25)+(vel+9.81/k)*(1-std::exp(-double(k)*t))/k-9.81*t/k;
         check(std::abs(f.Above-height)<.00002,"flight height follows gravity and linear drag in metres");
+        check(ExteriorExposure(b,18,-5,1,0,0)==0&&ExteriorExposure(b,-40,91,0,0,-1)==0&&
+            ExteriorExposure(b,-12,-101,0,1,0)==0,"floor and inward hits cannot appear on the paint");
+        check(ExteriorExposure(b,24,-101,0,-1,0)>.99f&&ExteriorExposure(b,-210,-8,-1,0,0)>.99f&&
+            ExteriorExposure(b,24,101,0,1,0)>.99f,"outboard strikes register on both flanks and the tail");
+        const auto mist=SideMist(.42f,13,6,.22f,.92f),back=SideMist(.42f,-13,-6,.22f,.92f);
+        check(mist.Gain>0&&std::abs(back.Along+mist.Along)<1e-6f&&back.Above==mist.Above&&mist.Along<f.Along,
+            "fine spray follows behind the main throw in forward and reverse");
+        const auto still=SideMist(.42f,13,0,.22f,.92f);
+        check(still.Length<mist.Length&&still.Along>mist.Along&&SideMist(.42f,.30f,6,.22f,.92f).Gain==0,
+            "airflow extends the mist and a stopped wheel cannot emit it");
+        for(int i=0;i<180;i++){
+            const float fan=(i%19-9)/9.f,release=.5f+.9f*(i%11)/10.f;
+            const auto near=TrailingArc(.42f,14,6,.65f,fan,release);
+            const auto fine=SideMist(.42f,14,6,fan,release);
+            g->Land(b,161+near.Along*100,-101,near.Above*100-28,clay,.014f,near.Spread*88,near.Spread*64);
+            g->Land(b,161+fine.Along*100,-101,fine.Above*100-28,clay,.014f*fine.Gain,fine.Length*100,fine.Height*100);
+        }
+        float spread=0,overspray=0;
+        for(const auto& row:g->Cells)for(int i=0;i<Columns;i++)(i<Columns/2?spread:overspray)+=row[i].Mud;
+        check(spread>10&&overspray==0&&g->Peak<.95f,"wet front tread leaves a graded trace down one rocker");
     }
     {
         using TerraSim::TransmissionWheelSpeed;

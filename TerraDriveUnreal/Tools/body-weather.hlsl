@@ -25,30 +25,42 @@ struct FilmNoise {
     }
 };
 FilmNoise f;
-float2 p = float2(Local.x + Local.y*.87,Local.z+Local.y*.21-Local.x*.12);
+// Small, stretched flecks overlap a much broader wet film. Keep their
+// direction fixed on the panel, including when the next gear is reverse.
+// Both oblique and nearly vertical runs occur in a single wheel wake.
+float2 p=float2(Local.x+.87*Local.y,Local.z+.18*Local.y);
 float footprint=max(length(ddx(Local)),length(ddy(Local)));
 float close=1-smoothstep(.18,.83,footprint);
-float mid=1-smoothstep(.55,2.6,footprint);
-float clump=f.noise(p*.097+29.);
-float grit=lerp(.5,f.noise(p*.46),mid);
-float speck=lerp(.5,f.noise(p*1.65+10.2),close);
-float pigment=.42*clump+.36*grit+.22*speck;
-float density=1-exp2(-4.8*max(max(coat.r,coat.b),coat.g*.7));
-float threshold=.30+.62*pigment;
-float aa=.035+min(.24,.17*footprint);
-float fleck=smoothstep(threshold-aa,threshold+aa,density);
-float body=saturate(density*(.44+.39*(1.-grit))+.68*fleck);
-float wet=1-exp2(-3.6*coat.a);
+float mid=1-smoothstep(.56,2.6,footprint);
+float wide=1-smoothstep(2.0,6.5,footprint);
+float2 wake=float2(-.86*p.x+.51*p.y,.51*p.x+.86*p.y);
+float clump=lerp(.5,f.noise(wake*float2(.066,.113)+29.),wide);
+float grit=lerp(.5,f.noise(p*.51),mid);
+float speck=lerp(.5,f.noise(p*1.85+10.2),close);
+float runnel=f.noise(float2(p.x*.94,p.y*.041+6.));
+float spray=lerp(.5,f.noise(wake*float2(.29,1.28)+5.6),mid);
+float finer=lerp(.5,f.noise(float2(.71*p.x+.70*p.y,.70*p.x-.71*p.y)*float2(.61,2.23)+13.),close);
+float pigment=.21*clump+.32*grit+.24*speck+.23*spray;
+float density=1-exp2(-3.4*max(max(coat.r,coat.b),coat.g*.67));
+float wet=1-exp2(-4.1*coat.a);
+float aa=.047+min(.29,.18*footprint);
+float scatter=.31*spray+.16*finer+.23*grit+.20*speck+.10*clump;
+float threshold=.735-.34*density;
+float fleck=smoothstep(threshold-aa,threshold+aa,scatter);
+float drift=lerp(.5,runnel,mid);
+float drops=smoothstep(.73-aa,.80+aa,.66*spray+.34*clump);
 float beads=close*smoothstep(.72,.88,speck+.21*(grit-.5));
-float runnel=f.noise(float2(p.x*.92,p.y*.037+6.));
-float rainFilm=rain*shell*(.10+.37*beads+.13*smoothstep(.68,.89,runnel)*mid);
-float3 dust=float3(.385,.262,.147)*(.59+.64*pigment);
-float3 mud=lerp(float3(.163,.082,.042),float3(.062,.028,.013),max(wet,rain))*(.58+.85*pigment);
+float body=saturate(density*(.26+.19*clump)+
+  saturate(density*5.7)*(.56*fleck+.28*drops+.19*smoothstep(.57,.81,drift)*wet));
+float rainFilm=rain*shell*(.047+.34*beads+.18*smoothstep(.69,.89,drift));
+float3 dust=float3(.42,.31,.195)*(.50+.83*pigment);
+float3 mud=lerp(float3(.225,.142,.080),float3(.061,.033,.017),max(wet,rain))*(.49+1.1*pigment);
 float3 snow=float3(.77,.818,.846)*(.77+.35*grit);
 float3 soil=lerp(dust,mud,saturate(coat.r*1.5/(.01+coat.r+coat.g)));
 soil=lerp(soil,snow,saturate(coat.b*1.4/(.013+coat.r+coat.g+coat.b)));
-float film=saturate(rainFilm+.21*wet);
+float film=saturate(rainFilm+.12*wet);
 CoatOpacity=saturate(body*.94+film*(1.-body));
-CoatRoughness=lerp(.105,lerp(.88,.35,max(rain,wet)),body);
-CoatNormal=normalize(float3(grit-.5,speck-.5,1.)*float3(.31*body+.43*beads*rain,.34*body+.43*beads*rain,1.));
-return lerp(float3(.021,.029,.039),soil,saturate(body*5.));
+CoatRoughness=lerp(.105,lerp(.88,.36,max(rain,wet)),body);
+float ridge=body*.46+.37*beads*rain;
+CoatNormal=normalize(float3((grit-.5)*ridge,(.44*speck+.56*spray-.5)*ridge,1.));
+return lerp(float3(.021,.029,.039),soil,saturate(body*6.));

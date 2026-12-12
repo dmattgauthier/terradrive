@@ -50,6 +50,30 @@ inline Arc TrailingArc(float radiusM,float treadMPS,float roadMPS,float drag,flo
     radiusM*(.24f+.19f*release)+v*q*.14f};
 }
 
+// An underfloor strike must not wrap through the chassis and project a
+// second stain on the far door. Weight only outward, near-skin hits.
+inline float ExteriorExposure(const Body& b,float x,float y,float nx,float ny,float nz){
+  if(!std::isfinite(x+y+nx+ny+nz))return 0;
+  const float a=(x-b.CenterX)/b.HalfLength,d=(y-b.CenterY)/b.HalfWidth;
+  const float shell=std::clamp((std::max(std::abs(a),std::abs(d))-.64f)/.19f,0.f,1.f);
+  const float facing=a*nx+d*ny+.30f*std::max(0.f,nz);
+  return shell*std::clamp((facing-.04f)*1.85f,0.f,1.f);
+}
+
+// Deposit a separate fan of fine spray carried along the rocker. The
+// trailing distance increases with road speed. Keep the small high
+// velocity droplets separate from the ballistic clump contacts.
+struct Mist {float Along,Above,Length,Height,Gain;};
+inline Mist SideMist(float radius,float tread,float speed,float fan,float release){
+  if(!(radius>0)||!std::isfinite(tread+speed+fan+release)||std::abs(tread)<.35f)return {};
+  const float wake=std::clamp(std::abs(speed),0.f,25.f);
+  const float aft=radius*(1.15f+1.05f*release)+(.08f+.042f*fan)*wake;
+  const float k=std::clamp((std::abs(tread)-1.5f)/10.f,0.f,1.f);
+  const float height=radius*(.19f+.56f*fan+.45f*(1.f-release)+k*.46f);
+  return {std::copysign(aft,-tread),height,
+          (.95f+release*.42f)*radius+.04f*wake,.57f*radius+.08f*radius*fan,.29f*k};
+}
+
 inline void Add(Deposit& p,const Deposit& source,float amount){
   const float a=std::clamp(amount,0.f,1.f);
   const float w=source.Water*a;

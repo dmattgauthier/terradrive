@@ -107,7 +107,7 @@ public:
   UPROPERTY(Transient) TObjectPtr<UTexture2D> BodyDepositMap;
   void ClearCoachworkWeather();
   // Peak channel coverage on the indicated side, for the native contact test.
-  FLinearColor PanelFilm(bool Right) const;
+  FLinearColor PanelFilm(bool Right,bool Total=false) const;
   void RepairDamage();
   void SetDamageEnabled(bool Enabled,bool Persist=true);
   FString DamageDescription() const;
@@ -308,7 +308,7 @@ private:
   TSharedPtr<FTerraBodyWeather> BodyWeather;
   FTerraBodyWeather& WeatherState();
   void CoatFromWheel(int I,const FTerraParcel& P,float Fan,float Release);
-  void CoatAtImpact(const FTerraParcel& P,const FVector& Point);
+  void CoatAtImpact(const FTerraParcel& P,const FVector& Point,const FVector& Normal);
   void RefreshWeatherPanels();
   void BindWeatherPanels();
   void UpdateCoachworkWeather(float Dt);
