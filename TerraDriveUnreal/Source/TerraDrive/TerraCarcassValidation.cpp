@@ -166,7 +166,11 @@ void CheckPressedGuard(const ATerraVehicle& V,TFunctionRef<void(const FString&,b
     const bool Wagon=V.VehicleIndex==7;
     const double CG=V.SpecValue(TEXT("cgHeight"))*100.;
     TArray<FPlateProbe> Probes;
-    auto Row=[&](double X,double Rise,double Extent){
+    // The guard stations are measured from the axle midpoint in the
+    // model. Actor coordinates are measured from the mass centre.
+    const double MidpointCM=50.*(V.AxleOffsetM(0)+V.AxleOffsetM(1));
+    auto Row=[&](double StationCM,double Rise,double Extent){
+        const double X=StationCM+MidpointCM;
         for(double Y:{-Extent,7.2,Extent}){
             Probes.Add(FPlateProbe{FVector(X,Y,-135),FVector(X,Y,4),Rise});
         }
@@ -214,7 +218,7 @@ void CheckPressedGuard(const ATerraVehicle& V,TFunctionRef<void(const FString&,b
     };
     const float Guard=Error(0,9);
     Check(FString::Printf(TEXT("%s cooked pressing follows the rising nose at nine points"),
-        Wagon?TEXT("G 580"):TEXT("Wrangler")),Guard<1.35f&&V.Body->WasRecentlyRendered(.4f),Guard);
+        Wagon?TEXT("G 580"):TEXT("Wrangler")),Guard<.30f&&V.Body->WasRecentlyRendered(.4f),Guard);
     if(Wagon){
         const float Shield=Error(9,18);
         Check(TEXT("G 580 composite shield spans the battery at the 257 mm datum"),Shield<.10f,Shield);
