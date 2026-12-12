@@ -33,7 +33,16 @@ def load_texture(filename, mask=False):
     texture = lib.load_asset(dest) if lib.does_asset_exist(dest) else None
     if texture is None:
         task = unreal.AssetImportTask()
-        task.filename = os.path.join(root,'Vendor','Environment',filename[7:]) if filename.startswith('native/') else os.path.join(texture_root, filename)
+        if filename.startswith('vehicle/'):
+            task.filename = os.path.join(source, filename)
+            with open(task.filename,'rb') as f:
+                stamp = hashlib.sha256(f.read()).hexdigest()[:16]
+            if not filename.endswith('_'+stamp+'.png'):
+                raise RuntimeError('Mismatched vehicle artwork: ' + filename)
+        elif filename.startswith('native/'):
+            task.filename = os.path.join(root,'Vendor','Environment',filename[7:])
+        else:
+            task.filename = os.path.join(texture_root, filename)
         task.destination_path = '/Game/Textures'
         task.automated = True
         task.save = True

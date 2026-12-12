@@ -16,6 +16,22 @@ const data=JSON.parse(fs.readFileSync(path.join(root,'SourceAssets/import.json')
 assert.equal(data.nativeRevision,'boulders-mud-park-21');
 assert.ok(data.vehicles.every(v=>v.nativeModel.referenceCraftRevision===24));
 assert.equal(new Set(data.materials.map(m=>m.id)).size,data.materials.length,'stable material IDs stay unique');
+// All four prints are generated from original artwork during export. Check
+// the names against the bytes to catch stale artwork on incremental cooks.
+const truck=data.vehicles.find(v=>v.id==='grave-digger');
+const painted=data.assets.find(a=>a.name===truck.asset+'_body');
+for(const [sheet,w,h] of [['PanelNight',4096,2048],['Crown',2048,2048],['Belly',2048,1024],['Pirate',1024,768]]){
+ const base='vehicle/TD_'+sheet+'_';
+ const slots=data.materials.filter(m=>painted.slots.includes(m.id)&&m.diffuse?.startsWith(base));
+ assert.equal(slots.length,1,'visible print on body '+sheet);
+ const material=slots[0],file=material.diffuse;
+ const png=fs.readFileSync(path.join(root,'SourceAssets',file));
+ assert.equal(file,base+crypto.createHash('sha256').update(png).digest('hex').slice(0,16)+'.png');
+ assert.deepEqual([...png.subarray(0,8)],[137,80,78,71,13,10,26,10]);
+ assert.deepEqual([png.readUInt32BE(16),png.readUInt32BE(20),png[24],png[25]],[w,h,8,2]);
+ assert.equal(material.automotive,'','keep print on the imported material');
+ assert.equal(material.clearcoat>0,sheet!=='Pirate','fabric and paint use distinct finishes');
+}
 // Circularity is tested against a fixed centre/radius, independently of the
 // course generator. Both axial extrema and intermediate profile points matter.
 assert.equal(data.loopFrames.length,25);

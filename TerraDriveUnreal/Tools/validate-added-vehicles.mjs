@@ -224,8 +224,14 @@ export function inspectAddedReference(view,spec,parts){
  }else{
   const exhaust=meshes.filter(o=>o.material.userData.nativeRole==='exhaust');
   const headers=exhaust.filter(o=>o.name==='grave-exhaust-header'&&o.geometry.type==='TubeGeometry').length;
-  const outlets=exhaust.filter(o=>o.name==='grave-exhaust-outlet'&&o.geometry.type==='CylinderGeometry').length;
-  test('all eight exhaust pipes and outlets are tagged for the cooked clearance check',headers===8&&outlets===8&&exhaust.length===16,{headers,outlets});
+  const collectors=exhaust.filter(o=>o.name==='grave-exhaust-collector');
+  const outlets=exhaust.filter(o=>o.name==='grave-exhaust-outlet');
+  const taggedNames=['grave-exhaust-header','grave-exhaust-collector','grave-exhaust-outlet','grave-exhaust-bore','grave-exhaust-bore-edge'];
+  const coverage=meshes.filter(o=>taggedNames.includes(o.name));
+  test('each bank of four exhaust headers feeds a tagged rolled collector, inner wall and bore',
+   headers===8&&collectors.length===2&&outlets.length===2&&coverage.length===16&&exhaust.length===coverage.length&&
+   new Set(exhaust.map(o=>o.material)).size===2&&coverage.every(o=>exhaust.includes(o)),
+   {headers,collectors:collectors.length,outlets:outlets.length,tagged:coverage.length});
   const reservoirs=meshes.filter(o=>o.material.userData.nativeRole==='rearReservoir');
   const reservoirParts=[['monster-rear-reservoir',2],['monster-rear-reservoir-collar',4],
    ['monster-rear-reservoir-mount',2],['monster-rear-reservoir-hose',2]];

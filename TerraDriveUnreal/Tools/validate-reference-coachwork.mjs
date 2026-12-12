@@ -475,6 +475,66 @@ function inspect(spec,view,parts){
     check('two levels in diamond screen',web?.name==='g63-six-open-upper-grille'&&
       surface?.name==='g63-six-radiator'&&web.point.z-surface.point.z>.028,{a:web?.name,b:surface?.name});
   }
+  if(spec.bodyStyle==='monster'){
+    const flank=body.getObjectByName('grave-digger-panel-wagon-side');
+    const roofSheet=body.getObjectByName('grave-digger-domed-wagon-roof');
+    const flag=body.getObjectByName('grave-skull-flag');
+    const plate=body.getObjectByName('monster-contingency-plate');
+    for(const [obj,id] of [[flank,'PanelNight'],[roofSheet,'Crown'],[flag,'Pirate'],[plate,'Belly']]){
+      const uv=obj.geometry.attributes.uv;
+      let high=-Infinity,low=Infinity;
+      for(let i=0;i<uv.count;i++){
+        const a=uv.getX(i),b=uv.getY(i);
+        high=Math.max(high,a,b);low=Math.min(low,a,b);
+      }
+      const print=obj.material.map?.userData.print;
+      check('in-range UVs on '+id,print?.name==='TD_'+id&&typeof print.draw==='function'&&
+        high<=1.000001&&low>=-1e-6&&high-low>.72,{low,high});
+    }
+    flag.geometry.computeBoundingBox();
+    check('one gathered black flag with both hems',countNamed('grave-skull-flag')===1&&
+      countNamed('grave-stitched-hem')===2&&flag.geometry.boundingBox.max.x-flag.geometry.boundingBox.min.x>.22);
+    for(const s of [-1,1]){
+      const face=front(s*.849,2.181),center=solid(face);
+      const inner=solid(front(s*.881,2.18)),outer=solid(front(s*.913,2.179)),trim=solid(front(s*.939,2.18));
+      check('bright core, red annulus and silver trim '+s,center?.name==='monster-focus'&&
+        inner?.name==='monster-constant-red-headlight'&&outer?.name==='monster-sealed-beam'&&
+        trim?.name==='monster-sealed-trim'&&center.point.z-outer.point.z>.012&&
+        center.material.emissiveIntensity>inner.material.emissiveIntensity&&inner.material.emissiveIntensity>outer.material.emissiveIntensity,
+        {center:center?.name,inner:inner?.name,outer:outer?.name,trim:trim?.name});
+      const engine=solid(rear(s*.193,1.919)),fan=solid(rear(s*.193+.105,1.967));
+      check('visible motor and cooling blades through open rear '+s,engine?.name==='grave-cooling-center'&&
+        fan?.name==='grave-cooling-fan-blade'&&fan.point.z-engine.point.z>.024,{first:engine?.name,second:fan?.name});
+      const skull=solid(side(s,-.795,2.719));
+      check('unobstructed skull with correct height on panel '+s,skull?.name===flank.name&&
+        skull.material===flank.material&&skull.point.x*s>.90,{hit:skull?.name});
+      const belly=solid(side(s,.578,1.231)),tip=solid(side(s,-.177,1.067));
+      check('green plate behind collector '+s,belly?.name===plate.name&&tip?.name==='grave-exhaust-collector'&&
+        s*(tip.point.x-belly.point.x)>.16,{belly:belly?.name,tip:tip?.name});
+      const forward=new T.Vector3(s*.358,-.421,.837).normalize();
+      const base=new T.Vector3(s*.741,1.148,-.328).addScaledVector(forward,.355);
+      const bore=solid(probe(base.toArray(),forward.negate().toArray()));
+      check('deep uncapped exhaust at exit '+s,bore?.name==='grave-exhaust-bore'&&bore.distance>.302,
+        {hit:bore?.name,depth:bore?.distance});
+      // The billboard and lettering must be outside the window. A chassis
+      // cross-brace through the usable aperture would fail either ray.
+      for(const z of [-.085,-.047]){
+        check('open side between hoop and sill '+s+'/'+z,!side(s,z,2.699).some(h=>s*h.point.x>.45));
+      }
+      const ring=new T.Raycaster(new T.Vector3(s,0,.291),new T.Vector3(-s,0,0),0,.71)
+        .intersectObject(parts.rim,true)[0];
+      const dish=new T.Raycaster(new T.Vector3(s,0,.17),new T.Vector3(-s,0,0),0,.98)
+        .intersectObject(parts.rim,true)[0];
+      check('bright bead and recessed inner bowl '+s,ring?.object.name.startsWith('monster-')&&
+        dish?.object.name==='monster-hub-dish'&&dish.distance-ring.distance>.34,
+        {first:ring?.object.name,second:dish?.object.name,recessM:dish?.distance-ring?.distance});
+    }
+    const lip=solid(front(.006,2.08)),top=solid(roof(.205,-1.637));
+    check('nose shield and painted skull panel exposed',lip?.name==='monster-nose-shield'&&top?.name===roofSheet.name);
+    check('40 bead screws per face',countNamed('monster-ring-fastener',parts.rim)===80);
+    check('four ribs on long and short shoulder supports',countNamed('monster-shoulder-pad',parts.tire)===384);
+    check('white lettering in opposed pairs',countNamed('monster-white-bkt',parts.tire)===4);
+  }
   return {vehicle:spec.id,count:checks.length,checks};
 }
 

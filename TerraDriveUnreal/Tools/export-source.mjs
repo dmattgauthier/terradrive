@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import * as THREE from '../../TerraDrive-v1.13/dist/vendor/three.module.js';
+import {exportPrint} from './paint-raster.mjs';
 import {Terrain} from './native-terrain.mjs';
 import {buildGardenGeology} from './garden-geology.mjs';
 import {VEHICLES} from './native-vehicles.mjs';
@@ -56,6 +57,7 @@ const automotiveRoles=new Set(['paint','carbon','black','rubber','metal','satinM
 function matId(m){
  if(m.userData.automotive&&!automotiveRoles.has(m.userData.automotive))throw new Error('Unmapped automotive finish: '+m.userData.automotive);
  if(matIds.has(m.uuid))return matIds.get(m.uuid);
+ if(m.map?.userData?.print&&!m.map.userData.source)m.map.userData.source=exportPrint(out,m.map);
  const record={color:m.color?.toArray()||[1,1,1],roughness:m.roughness??.85,metallic:m.metalness??0,opacity:m.transparent?m.opacity:1,vertexColors:!!m.vertexColors,diffuse:m.map?.userData?.source||null,alpha:m.alphaMap?.userData?.source||null,alphaTest:m.alphaTest||0,clearcoat:m.clearcoat||0,coatRoughness:m.clearcoatRoughness??.15,emissive:m.emissive?.toArray().map(v=>v*(m.emissiveIntensity??1))||[0,0,0],role:m.userData.nativeRole||'',automotive:m.userData.automotive||'',automotiveOwner:m.userData.automotiveOwner||'',normal:m.normalMap?.userData?.source||null,roughMap:m.roughnessMap?.userData?.source||null};
  const available=previousMaterials.get(materialKey(record));
  const id=available?.length?available.shift():'M_'+String(nextMaterial++).padStart(3,'0');
