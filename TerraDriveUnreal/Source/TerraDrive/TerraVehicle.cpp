@@ -295,8 +295,8 @@ void ATerraVehicle::SetTracks(bool Enabled) {
   // ApplyUpgrades restores both axle-specific tire molds when tracks come off.
   if(Tracks){
     const FString Asset=Spec->GetStringField(TEXT("asset"));
-    auto* Track=LoadObject<UStaticMesh>(nullptr,*(TEXT("/Game/Meshes/")+Asset+TEXT("_track")));
-    for(auto W:Wheels)W->SetStaticMesh(Track);
+    auto* TrackPodMesh=LoadObject<UStaticMesh>(nullptr,*(TEXT("/Game/Meshes/")+Asset+TEXT("_track")));
+    for(auto W:Wheels)W->SetStaticMesh(TrackPodMesh);
   }
   Chassis->SetMassOverrideInKg(NAME_None, Mass + (Tracks ? 380 : 0));
   ApplyUpgrades();
