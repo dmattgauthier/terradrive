@@ -1,4 +1,5 @@
 #include "TerraMechanicalValidation.h"
+#include "TerraGaragePoseValidation.h"
 #include "TerraVehicle.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
@@ -406,8 +407,9 @@ bool Tick(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bool,float)
     if(Stage==0){CapabilityChecks(V,Check);TrackTireChecks(V,Check);}
     const float StockMass=V->Mass;
     V->SetUpgrade(TerraSim::Portals,Stage,false);V->ApplyUpgrades();
-    const float GarageHeight=(V->GetActorLocation().Z-V->Terrain->Spawns[1].Z)/100;
-    Check(Label+TEXT("garage body rises by the actual portal clearance"),FMath::Abs(GarageHeight-V->ExpectedRideHeight())<.005f,GarageHeight/0.0254f);
+    const auto Pose=TerraGaragePoseValidation::Inspect(*V,V->Terrain->Spawns[1].Z);
+    Check(Label+TEXT("portal height includes loaded tires resting on the garage floor"),
+      Pose.Carcasses&&FMath::Abs(Pose.BodyErrorCM)<.5&&Pose.MaxTreadErrorCM<.1,Pose.BodyErrorCM*10);
     Check(Label+TEXT("mass includes the added wheel-end gearboxes"),FMath::Abs(V->Mass-StockMass-V->Tuning.HardwareMass)<.05f,V->Mass*2.2046226f);
     Check(Label+TEXT("wheel-end inertia and efficiency match its selected hardware"),V->WheelInertia()>=3&&V->Tuning.DriveEfficiency<=1&&(Stage==0||V->PortalReduction()>1),V->WheelInertia());
     V->SetGarage(false);V->TeleportZone(1);V->TestDriverInput=false;V->TestThrottle=V->TestSteer=0;V->TestBrake=1;
