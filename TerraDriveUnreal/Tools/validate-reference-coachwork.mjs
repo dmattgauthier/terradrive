@@ -588,6 +588,15 @@ function inspect(spec,view,parts){
       check('harness aperture '+s,slot.filter(h=>h.name==='reference-open-window').length===2&&!solid(slot));
       first('closed headrest above aperture '+s,front(s*.36,1.155),'headrest');
     }
+    check('six separate tapered star inlays',countNamed('22b-crest-star')===6);
+    first('large star',front(-.014,.617),'crest-star');
+    first('small star',front(.020,.622),'crest-star');
+    first('pink field',front(.001,.627),'crest-enamel');
+    for(const s of [-1,1]){
+      const h=side(s,-1.91,.714)[0];
+      check('tinted red lens around corner '+s,h?.name==='22b-ruby-shoulder'&&h.material.transparent&&
+        h.material.color.r>.4&&h.material.color.g<.01,{first:h?.name});
+    }
     first('intercooler opening',front(0,.864),'recessed-intercooler-mouth');
     first('thin upper wing',roof(.063,-1.972),'adjustable-rear-wing');
     first('lamp in lower bridge',rear(0,.985),'bridge-stop-light');

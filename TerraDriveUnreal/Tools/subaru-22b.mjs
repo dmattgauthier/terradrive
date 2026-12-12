@@ -679,13 +679,28 @@ function addFront(g,m) {
     const x=1.565*(u-.5),c=1-(2*u-1)**2;
     return nose(x,.171+.024*c+v*.016,-.002-.007*Math.sin(v*Math.PI));
   }).name='22b-lower-spoiler-edge';
-  const pink=finishMaterial('#bf3765','paint',.27);
-  rod(g,m.paint,nose(0,.550,.011),nose(0,.600,.017),.013,16);
-  mappedPolygon(g,m.chrome,oval(0,.612,.044,.028),(x,y)=>nose(x,y,-.004),[],false,5);
-  mappedPolygon(g,pink,oval(0,.612,.039,.024),(x,y)=>nose(x,y,-.006),[],false,5);
-  for(const [x,y,size] of [[-.012,.613,.012],[.009,.620,.006],[.020,.612,.006],[.004,.607,.005],[.019,.602,.004],[.010,.600,.003]]) {
-    mappedPolygon(g,m.satinMetal,[[x-size,y],[x,y+size*.36],[x+size,y],[x,y-size*.36]],
-      (u,v)=>nose(u,v,-.0078),[],false,2);
+  // The GC8 crest sits on a body-colour pad between the grille rails.
+  // The bright web crosses a crowned cloisonne field. Form four tapered
+  // rays per star so they stay distinct from the surrounding chrome lip.
+  const badge=(u,v,d)=>nose(u,.612+v,-d);
+  const silver=finishMaterial('#ebedec','satinMetal',.25,.79);
+  const pink=finishMaterial('#b62959','paint',.24);
+  for(const mat of [pink,silver])mat.userData.automotiveOwner='subaru22b';
+  rod(g,m.paint,nose(0,.546,.013),nose(0,.668,.014),.0117,16);
+  relief(g,m.paint,'22b-crest-plinth',badge,oval(0,0,.048,.031,48),-.011,.003,.072);
+  relief(g,silver,'22b-crest-bezel',badge,oval(0,0,.043,.027,52),.002,.006,.073);
+  const crown=(u,v,d=0)=>badge(u,v,.0063+d+.0012*(1-(u/.0397)**2-(v/.0238)**2));
+  mappedPolygon(g,pink,oval(0,0,.0397,.0238,52),crown,[],false,6).name='22b-crest-enamel';
+  for(const [v,start,end] of [[.005,-.038,.010],[.010,.007,.034],[-.0005,-.003,.039],
+    [-.010,-.016,.030]]){
+    const points=Array.from({length:10},(_,i)=>crown(lerp(start,end,i/9),v,.00039));
+    line(g,silver,points,.00063).name='22b-crest-bridge';
+  }
+  for(const [x,y,r] of [[-.014,.005,.013],[.020,.010,.0055],[.008,-.0005,.0057],
+    [.026,-.0005,.0063],[-.006,-.010,.006],[.014,-.010,.0066]]){
+    const star=[[1,0],[.19,.15],[0,.84],[-.19,.15],[-1,0],[-.19,-.15],[0,-.84],[.19,-.15]];
+    mappedPolygon(g,silver,star.map(([a,b])=>[x+a*r,y+b*r]),(u,v)=>crown(u,v,.00125),[],false,2)
+      .name='22b-crest-star';
   }
   return {front:true,side:outline.side.map(([x,y])=>nose(x,y)),upper:outline.upper.map(([x,y])=>nose(x,y))};
 }
@@ -769,11 +784,15 @@ function addRear(g,m) {
   label(g,m.black,'22B STI',.285,.045,[0,.339,plateZ-.0018],Math.PI).name='22b-rear-plate-characters';
   for(const x of [-.18,.18])cylinder(g,m.satinMetal,[x,.415,plateZ-.0008],.004,.004,'z',12);
 
-  const unlitRed=finishMaterial('#8d0813','paint',.27);
+  const unlitRed=finishMaterial('#ac0916','paint',.26);
+  const redPrism=finishMaterial('#dc1b22','paint',.20);
+  for(const mat of [redPrism,unlitRed])mat.userData.automotiveOwner='subaru22b';
   const tailCover=m.lens.clone();
-  tailCover.color.set('#af1628');
+  tailCover.color.set('#ba071c');
+  tailCover.userData.nativeRole='lens';
   tailCover.opacity=.39;
-  const band=finishMaterial('#b6a699','satinMetal',.289,.56);
+  const band=finishMaterial('#d0cebf','satinMetal',.289,.56);
+  band.userData.automotiveOwner='subaru22b';
   for(const [i,side] of [-1,1].entries()) {
     const rim=lamps[i],lens=inset(rim,.967);
     panelReturn(g,m.glossBlack,rim,lens,tail,.008,true);
@@ -823,8 +842,23 @@ function addRear(g,m) {
       .name='22b-red-corner-return';
     surface(g,band,30,7,(u,t)=>wrap(.592*u,.046+t*.315*Math.sqrt(1-.993*u**3),.0036),side>0)
       .name='22b-clear-corner-return';
-    surface(g,m.lens,32,8,(u,t)=>wrap(u*.993,t,.0049),side>0)
+    // The side has a tapered, ribbed clear indicator inside a red lens.
+    // Do not cover the red return with the blue glass of the headlamps.
+    const clearTop=u=>.046+.315*Math.sqrt(Math.max(0,1-(u/.592)**3));
+    const glass=(u,t)=>wrap(u,t,.0052+.0008*Math.sin(t*Math.PI));
+    surface(g,m.lens,32,16,(u,t)=>glass(.592*u,.046+t*(clearTop(.592*u)-.046)),side>0)
       .name='22b-lens-on-quarter';
+    surface(g,tailCover,45,14,(u,t)=>glass(.993*u,lerp(clearTop(.993*u),.981,t)),side>0)
+      .name='22b-ruby-shoulder';
+    for(let j=0;j<24;j++){
+      const u=.012+.564*j/24;
+      const strip=Array.from({length:5},(_,k)=>wrap(u,lerp(.060,clearTop(u)-.013,k/4),.00435));
+      line(g,m.badge,strip,.00069).name='22b-indicator-flute';
+    }
+    for(const level of [.485,.566,.644,.748,.830]){
+      const strip=Array.from({length:29},(_,i)=>wrap(.967*i/28,level,.00336));
+      line(g,redPrism,strip,.00084).name='22b-ruby-flute';
+    }
     // Carry the optical surfaces over the rounded bumper corner.
     const cornerEdge=[[.609,.791],[.642,.795],[.678,.802],[.720,.784],[.747,.766],[.762,.723]];
     const corner=(u,t,d)=>{
@@ -835,9 +869,10 @@ function addRear(g,m) {
       r[2]-=.004*Math.sin(u*Math.PI);
       return r;
     };
-    surface(g,unlitRed,6,18,(u,t)=>corner(u,t,.003),side<0).name='22b-turn-red';
-    surface(g,band,6,6,(u,t)=>corner(u,.045+t*.315,.004),side<0).name='22b-turn-clear';
-    surface(g,m.lens,6,14,(u,t)=>corner(u,t,.0056),side<0).name='22b-turn-optic';
+    surface(g,unlitRed,6,18,(u,t)=>corner(u,t,.003),side>0).name='22b-turn-red';
+    surface(g,band,6,6,(u,t)=>corner(u,.045+t*.315,.004),side>0).name='22b-turn-clear';
+    surface(g,m.lens,6,6,(u,t)=>corner(u,.045+t*.315,.0056),side>0).name='22b-turn-optic';
+    surface(g,tailCover,6,10,(u,t)=>corner(u,.36+t*.63,.0056),side>0).name='22b-turn-shoulder';
     line(g,m.glossBlack,Array.from({length:25},(_,j)=>sidePoint(side,lerp(rearZ,-1.568,j/24),.574,.001)),.0022);
     const reveal=[[.376,.573],[.385,.609],[.390,.725],[.397,.753],
       [.421,.774],[.455,.778],[.616,.778],[.617,.919]];
