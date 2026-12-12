@@ -8,6 +8,11 @@ class UInstancedStaticMeshComponent;
 class UStaticMeshComponent;
 class UCapsuleComponent;
 class UMaterialInterface;
+struct FTerraWakeState;
+struct FTerraDisturbance {
+  FVector Position=FVector::ZeroVector,Velocity=FVector::ZeroVector;
+  float Strength=0,HalfWidth=0,WaveSpeed=0;
+};
 struct FTerraSample {
   float Height = 0, Water = 0, Mu = .7f, Rolling = .025f, Softness = .05f,
         MaxSink = .025f, Packing = 0, RutDepth = 0, Displacement = 0,Churn=0;
@@ -91,6 +96,11 @@ public:
   virtual void BeginPlay() override;
   virtual void Tick(float Dt) override;
   FTerraSample Sample(FVector P) const;
+  // Centimetres above world datum, or zero outside the flooded triangles.
+  float StandingLevel(double X,double Y) const;
+  void EnterWater(int32 Index,const FTerraDisturbance& Hit);
+  int32 VisibleWakes() const;
+  int32 ActiveRipples() const;
   bool HasGardenGeology() const {return GardenGeologyLoaded;}
   FTerraSurfaceBlend SurfaceBlend(float X,float Y) const;
   bool HasSurfaceBlend() const { return N>1&&BlendWeights.Num()==N*N*7&&GroundBlendMaterial!=nullptr; }
@@ -186,6 +196,10 @@ private:
   void RebuildGround(FIntPoint Key);
   void UpdateTile(FTerraTile &Tile);
   void LoadScenery();
+  TSharedPtr<FTerraWakeState> WakeState;
+  void BindWater(UInstancedStaticMeshComponent* Surface);
+  void UpdateWakes(float Dt);
+  void ClearWakes();
   TArray<FTerraTireMark> TireMarks;
   FVector LastMark[6];
   bool MarkConnected[6]={},MarksDirty=false;

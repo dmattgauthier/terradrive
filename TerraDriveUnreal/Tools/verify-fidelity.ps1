@@ -107,6 +107,7 @@ try{
  }
  if($SavedBuild){$taskExpected+=9} # One saved-profile check per real-time pose.
  if($QuarrySurvey){$taskExpected+=9}
+ if($Mode -eq 'Transitions'){$taskExpected+=156}
  if($ArtVehicle -ge 0){$taskExpected=11}
  if($Mode -eq 'Rollover'){
   $taskQuick=$RolloverQuickVehicle -ge 0
@@ -178,6 +179,11 @@ try{
   foreach($taskSurface in @('firm-dirt','mud','snow','wet-grass','sand','loose-dirt','driven-mud','driven-snow')){foreach($taskView in @('oblique','profile')){$taskExpectedCaptures+=('native-rut-'+$taskSurface+'-'+$taskView+'.png')}}
  }
  if($Mode -eq 'Transitions'){
+  foreach($car in 0..13){
+   foreach($view in 'still','wake'){$taskExpectedCaptures+=('ford-{0:00}-{1}.png' -f $car,$view)}
+  }
+  $taskExpectedCaptures+=@('ford-entry.png','ford-crossing.png','ford-exit.png')
+  foreach($run in 0..11){$taskExpectedCaptures+=('rain-stop-{0:00}.png' -f $run)}
   foreach($taskPair in @('dirt-asphalt','dirt-mud','dirt-wetland','dirt-rock','dirt-sand','dirt-snow','mud-rock')){foreach($taskView in 0..1){$taskExpectedCaptures+=('native-transition-'+$taskPair+'-view-'+$taskView+'.png')}}
  }
  if($Mode -eq 'RutTransitions'){

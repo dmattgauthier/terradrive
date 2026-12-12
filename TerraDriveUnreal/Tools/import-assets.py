@@ -67,6 +67,7 @@ def material(name, color, roughness=.8, metallic=0, opacity=1,
         m = tools.create_asset(name, '/Game/Materials', unreal.Material, unreal.MaterialFactoryNew())
     m.set_editor_property('two_sided', True)
     m.set_editor_property('blend_mode', unreal.BlendMode.BLEND_OPAQUE)
+    m.set_editor_property('tangent_space_normal', True)
     coated = clearcoat > 0 and opacity >= .95 and not sky
     m.set_editor_property('use_material_attributes', coated)
     attributes = edit.create_material_expression(m, unreal.MaterialExpressionMakeMaterialAttributes, 200, 0) if coated else None
@@ -233,8 +234,13 @@ def material(name, color, roughness=.8, metallic=0, opacity=1,
     return m
 
 materials = {}
+# The former mudwater role retains its original UV fade for old exports.
+standing = runpy.run_path(os.path.join(root, 'Tools', 'standing-water.py'))
 for d in data['materials']:
     color = [c*t for c, t in zip(d['color'], d.get('vertexTint', [1, 1, 1]))]
+    if d.get('role') in ('siltwater','marshwater'):
+        materials[d['id']] = standing['build'](d)
+        continue
     materials[d['id']] = material(d['id'], color, d['roughness'], d['metallic'], d['opacity'],
         texture=load_texture(d.get('diffuse')), alpha=load_texture(d.get('alpha'), True),normal=load_texture(d.get('normal')),rough_map=load_texture(d.get('roughMap'),True),
         clip=d.get('alphaTest') or .38, instance_tint=d.get('instanceTint',False),
