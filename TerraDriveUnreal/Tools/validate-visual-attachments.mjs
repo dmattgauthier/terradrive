@@ -30,11 +30,28 @@ for(const spec of VEHICLES.filter(s=>['sedan','van','urus','earthcruiser'].inclu
  }
  if(spec.bodyStyle==='urus'){
   const louvers=meshes.filter(o=>o.name==='urus-bonnet-vent-recessed-louver'),floors=meshes.filter(o=>o.name==='urus-bonnet-vent-floor'),lips=meshes.filter(o=>o.name==='urus-bonnet-vent-lip');
-  check('two recessed vent floors and eighteen inset blades remain',floors.length===2&&lips.length===2&&louvers.length===18,{floors:floors.length,louvers:louvers.length});
+  // The Performante insert has a solid carbon nose, four broad vanes
+  // and five apertures. Check the exposed floors through each mouth too.
+  check('two recessed vent floors and four diagonal vanes per side',floors.length===2&&lips.length===2&&louvers.length===8,{floors:floors.length,louvers:louvers.length});
   let proud=0,probes=0;
   for(const o of louvers){const p=o.geometry.attributes.position;for(let i=0;i<p.count;i+=9){const q=point(o,new T.Vector3().fromBufferAttribute(p,i)),h=ray(new T.Vector3(q.x,2,q.z),new T.Vector3(0,-1,0),meshes,2)[0];assert.ok(h);const first=view.body.worldToLocal(h.point.clone());proud=Math.max(proud,first.y-q.y);probes++;}}
   check('louvers occupy the actual aperture rather than hiding under intact painted bonnet',probes>40&&proud<.015,{probes,maximumFirstHitOffsetM:proud});
-  for(const x of [-.647,.647]){const h=ray(new T.Vector3(x,1.6,1.6),new T.Vector3(0,-1,0),meshes,1)[0],p=view.body.worldToLocal(h.point.clone());check('cooling slot remains a genuine recess '+x,p.y<1.102&&h.object.material!==view.materials.paint,{heightM:p.y});}
+  // The old x=.647 station now sits on a spar. Require the dark floor
+  // through all ten slots, plus a full-width inclined carbon land between
+  // every pair. Account for the change in hood height along the car.
+  const stations=[[.724,1.130],[.704,1.290],[.692,1.445],[.680,1.600],[.664,1.755]];
+  for(const s of [-1,1])for(const [i,[x,z]] of stations.entries()){
+    const top=(a,b)=>ray(new T.Vector3(s*a,2,b),new T.Vector3(0,-1,0),meshes,2)[0];
+    const gap=top(x,z),rail=top(x+.036,z);
+    const depth=gap.distance-rail.distance;
+    check('visible vent floor '+s+' / '+i,floors.includes(gap.object)&&
+      depth>.022&&depth<.082,{position:[s*x,z],recessM:depth});
+    if(i===4)continue;
+    const inner=top(x-.012,z+.073),outer=top(x+.006,z+.073);
+    check('swept carbon divider '+s+' / '+i,louvers.includes(inner.object)&&
+      outer.object===inner.object&&inner.distance-outer.distance>.001,
+      {crossfallM:inner.distance-outer.distance});
+  }
  }
  if(spec.bodyStyle==='earthcruiser'){
   // Native side supplied by the old common hatch must no longer carry two

@@ -9,7 +9,7 @@ import {VEHICLES as BrowserVehicles} from '../../TerraDrive-v1.13/dist/src/vehic
 import {VehicleView} from '../../TerraDrive-v1.13/dist/src/vehicle-view.js';
 import {nativeGeometry as G,mergeStaticMeshes} from './vehicle-geometry.mjs';
 import {box,mesh,surface,mappedPolygon,polygon,line,curve,station,lerp,clamp} from './body-surface.mjs';
-import {refineFactoryWheel,geometryText} from './vehicle-fidelity.mjs';
+import {refineFactoryTire,geometryText} from './vehicle-fidelity.mjs';
 
 const IN=.0254,LB=.45359237,LBFT=1.3558179483;
 export const EARTHCRUISER_EXP_LANDMARKS=Object.freeze({
@@ -485,9 +485,12 @@ export function buildEarthCruiser(spec=EARTHCRUISER_EXP_SPEC){
 
 /** Use instead of refineVehicle: preserve the original cab and Method wheel. */
 export function refineEarthCruiser(view,spec=view.spec){
-  // Reuse the established native mud carcass/bead compensation, but replace
-  // its generic rim with the EarthCruiser's separately authored truck rim.
-  for(const wheel of view.wheels){refineFactoryWheel(wheel,{...spec,bodyStyle:'jeep'},view.materials);const old=new Set();wheel.rimSpin.traverse(o=>{if(o.geometry)old.add(o.geometry);});wheel.rimSpin.clear();old.forEach(x=>x.dispose());wheel.rimSpin.add(earthCruiserRim(spec));}
+  // Use the established carcass and a separate truck rim.
+  for(const wheel of view.wheels){
+    refineFactoryTire(wheel,spec,view.materials);
+    wheel.rimSpin.clear();wheel.rimSpin.add(earthCruiserRim(spec));
+    wheel.root.userData.factoryWheelRevision=3;
+  }
   for(const [key,mat]of Object.entries(view.materials)){if(!mat?.isMaterial)continue;mat.userData.nativeRole=key==='red'?'brake':key==='reverse'?'reverse':mat.userData.vehicleGlass?'glass':mat.userData.vehicleLampLens?'lens':['paint','whiteShell'].includes(key)?'paint':['rubber','tread'].includes(key)?'rubber':mat.userData.nativeRole||'';}
   Object.assign(view.root.userData.nativeFidelity,{upgradeTireBeads:true,formedCarcass:true,beveledTread:true});
   return{tire:view.wheels[0].tireShape,rim:view.wheels[0].rimSpin};

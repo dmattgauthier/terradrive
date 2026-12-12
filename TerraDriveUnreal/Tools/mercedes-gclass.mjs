@@ -6,7 +6,7 @@ import {gClassSteering,instrumentDisplay} from './cabin-controls.mjs';
 import {moldedOptic,opticFace} from './vehicle-optics.mjs';
 import {T,mesh,box,surface,mappedPolygon,line,lerp,smooth,clamp,station} from './body-surface.mjs';
 import {nativeInterior} from './vehicle-cabin.mjs';
-import {geometryText,refineFactoryWheel} from './vehicle-fidelity.mjs';
+import {geometryText,refineFactoryTire} from './vehicle-fidelity.mjs';
 import {cellularGrille} from './coachwork-craft.mjs';
 
 export const GCLASS_LANDMARKS=Object.freeze({
@@ -772,7 +772,7 @@ export function gClassRim(spec){
 /** Use instead of generic refineVehicle, which assumes an older body roster. */
 export function refineGClass(view,spec){
   for(const wheel of view.wheels){
-    refineFactoryWheel(wheel,spec,view.materials);
+    refineFactoryTire(wheel,spec,view.materials);
     const discarded=new Set();wheel.rimSpin.traverse(o=>{if(o.geometry)discarded.add(o.geometry);});wheel.rimSpin.clear();discarded.forEach(geometry=>geometry.dispose());wheel.rimSpin.add(gClassRim(spec));
     wheel.root.userData.factoryWheelRevision=15;
   }

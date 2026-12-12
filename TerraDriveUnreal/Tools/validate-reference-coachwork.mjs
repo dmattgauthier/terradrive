@@ -200,6 +200,44 @@ function inspect(spec,view,parts){
       check('triangular and elongated windows '+s,openings===12&&webs===12,{openings,webs});
     }
   }
+  if(spec.bodyStyle==='urus'){
+    const bounds=new T.Box3().makeEmpty(),point=new T.Vector3();
+    body.traverse(o=>{
+      if(!o.isMesh||!o.visible||o.material.map?.isCanvasTexture)return;
+      const p=o.geometry.attributes.position,matrix=inverse.clone().multiply(o.matrixWorld);
+      for(let i=0;i<p.count;i++)bounds.expandByPoint(point.fromBufferAttribute(p,i).applyMatrix4(matrix));
+    });
+    const size=bounds.getSize(new T.Vector3());
+    check('finished length including lip',Math.abs(size.z-spec.length)<.003,{lengthM:size.z});
+    check('finished height',Math.abs(bounds.max.y-spec.height)<.003,{heightM:bounds.max.y});
+    check('mirror span',Math.abs(size.x-2.181)<.003,{spanM:size.x});
+    check('right fuel flap only',solid(side(-1,-1.65,1.221))?.name==='urus-tank-door-seal'&&
+      solid(side(1,-1.65,1.221))?.material===m.paint);
+    for(const s of [-1,1]){
+      const guide=front(.713*s,.919);
+      check('open light guide beneath cover '+s,guide[0]?.name==='urus-formed-clear-headlamp-cover'&&
+        solid(guide)?.name==='urus-headlamp-lower-light-guide'&&solid(guide).distance-guide[0].distance>.002);
+      optic('horizontal rear guide '+s,rear(s*.71,1.080),[.004,.014],m.red);
+      optic('upper fork '+s,rear(s*.856,1.102),[.003,.013],m.red);
+      optic('segmented reverse optics '+s,rear(s*.733,1.054),[.004,.013],m.reverse);
+      optic('quarter lens '+s,side(s,-2.235,1.107),[.001,.008],m.red);
+      check('no tail skin over end casting '+s,solid(rear(s*.610,.519))?.name==='urus-aero-shoulder');
+    }
+    const rim=parts.rim;
+    rim.updateWorldMatrix(true,true);
+    for(const s of [-1,1]){
+      const first=(u,t)=>{
+        const r=.2794*u,p=new T.Vector3(.32*s,r*Math.cos(t),s*r*Math.sin(t));
+        return new T.Raycaster(rim.localToWorld(p),new T.Vector3(-s,0,0).transformDirection(rim.matrixWorld),0,.31)
+          .intersectObject(rim,true)[0];
+      };
+      for(let i=0;i<5;i++){
+        const t=i*.4*Math.PI;
+        check('Helianthus web and both open cells '+s+' / '+i,first(.53,t)?.object?.name==='helianthus-spine'&&
+          !first(.604,t+.2*Math.PI)&&!first(.834,t));
+      }
+    }
+  }
   return {vehicle:spec.id,count:checks.length,checks};
 }
 

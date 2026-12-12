@@ -1,5 +1,6 @@
 // Profiles in bead-seat radii. Work from the hub out to the rolled bead.
 // Both faces go on the same rotating rim asset the vehicle rig already uses.
+import {shield} from './performante-detail.mjs';
 import {T} from './body-surface.mjs';
 import {loft,oval,relief,roundRect,turned} from './formed-trim.mjs';
 import {inscription} from './casting.mjs';
@@ -199,4 +200,26 @@ export function hummerWheel(g,m,side,w,r,spare){
   }
   piercedDish(g,m.base,'3x-lightening-ports',bead,holes,.439,.947,.129,
     u=>.394+.023*T.MathUtils.smoothstep(u,.46,.79));
+}
+
+export function helianthus(g,m,side,w,r){
+  // Brochure panel 8, 22-inch glossy black. Five slim, dished Y castings
+  // leave open hexagons between them and smaller triangles at the lip.
+  const cap=wheelHub(g,m,side,w,r,5,.130,0,.120,.305);
+  shield(g,m.black,cap,.038);
+  for(let i=0;i<5;i++){
+    const map=wheelPolar(side,w,r,i*2*Math.PI/5);
+    wheelArm(g,m.base,'helianthus-spine',map,[
+      [.250,-.126,.126,.392],[.327,-.088,.088,.410],[.401,-.049,.049,.429],
+      [.563,-.041,.041,.449],[.686,-.049,.049,.458],[.752,-.068,.068,.455]],.128,.015);
+    for(const s of [-1,1]){
+      const profile=[[.625,.000,.044,.451],[.688,-.016,.057,.458],[.746,-.014,.119,.459],
+        [.817,.136,.249,.452],[.905,.259,.356,.432]];
+      const rows=s>0?profile:profile.map(([u,a,b,h])=>[u,-b,-a,h]);
+      wheelArm(g,m.base,'helianthus-split',map,rows,.131,.020);
+      const crown=[[.332,.019,.052,.416],[.414,.012,.027,.438],[.656,.011,.031,.462],
+        [.710,.013,.049,.466],[.746,.062,.092,.465],[.818,.170,.209,.457],[.904,.287,.325,.442]];
+      wheelArm(g,m.base,'helianthus-raised-facet',map,s>0?crown:crown.map(([u,a,b,h])=>[u,-b,-a,h]),.026,.005);
+    }
+  }
 }

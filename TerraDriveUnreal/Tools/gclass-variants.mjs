@@ -4,7 +4,7 @@ import {T,box,mesh,surface,mappedPolygon,line,lerp,smooth,station} from './body-
 import {cellularGrille,panelJoint} from './coachwork-craft.mjs';
 import {gClassSteering,instrumentDial,instrumentDisplay} from './cabin-controls.mjs';
 import {gClassView,gClassRim} from './mercedes-gclass.mjs';
-import {geometryText,refineFactoryWheel} from './vehicle-fidelity.mjs';
+import {geometryText,refineFactoryTire} from './vehicle-fidelity.mjs';
 import {SIX_PICKUP,sixOpeningY,buildSixPickup,buildSixRoof} from './g63-six-pickup.mjs';
 
 // Selected dimension/axle envelopes. Unlike the retained modern-G donor
@@ -366,7 +366,7 @@ function sixRim(spec){
  g.name='g63-six-hutchinson-style-18in-beadlock';return g;
 }
 export function refineGVariant(view,spec){
- for(const w of view.wheels){refineFactoryWheel(w,spec,view.materials);w.rimSpin.clear();w.rimSpin.add(spec.bodyStyle==='g63six'?sixRim(spec):gClassRim(spec));w.root.userData.factoryWheelRevision=24;}
+ for(const w of view.wheels){refineFactoryTire(w,spec,view.materials);w.rimSpin.clear();w.rimSpin.add(spec.bodyStyle==='g63six'?sixRim(spec):gClassRim(spec));w.root.userData.factoryWheelRevision=24;}
  view.root.userData.nativeFidelity={version:4,referenceCraftRevision:24,splitTireAndRim:true,formedCarcass:true,beveledTread:true,geometryLettering:true,factoryPortalStance:true,wheelCount:spec.bodyStyle==='g63six'?6:4};
  return{tire:view.wheels[0].tireShape,rim:view.wheels[0].rimSpin};
 }

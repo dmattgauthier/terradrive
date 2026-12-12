@@ -145,8 +145,14 @@ export function bodyRefinement(view,spec){
    // Turn the bonnet and lamp brow down into the splitter overhang. Apply
    // one shared profile to the fascia, duct returns and adjoining sheet.
    const browRoll=smooth(z,2.055,2.575)*smooth(y,.775,1.025);
-   dy-=.093*browRoll;
-   dz-=.066*browRoll;
+   // Keep the upper edge above the lamp pods. A large vertical drop
+   // flattened the DRLs into a slit when seen from the garage cameras.
+   dy-=.024*browRoll;
+   dz-=.084*browRoll+.046*gauss(x,0,.56)*smooth(z,2.18,2.56)*smooth(y,.80,.945);
+   // Published length includes the splitter. The shell was already
+   // full-length before adding that lip. Take the overrun out of the
+   // whole front clip ahead of the arch and leave the axle fixed.
+   dz-=.0254*smooth(z,2.02,2.44);
    // The lower valance tucks in toward the rear tyre below the hatch.
    const tailTuck=(1-smooth(z,-2.54,-2.06))*(1-smooth(y,.34,.68));
    dz+=.174*tailTuck*(.70+.30*smooth(ax,.44,.98));

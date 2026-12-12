@@ -1,6 +1,6 @@
 // Native-only factory detail pass. The supplied browser rig remains untouched.
 // References, trim exclusions and measured envelopes: docs/vehicle-model-research.md.
-import {removableSUVWheel,sportAlloy,hummerWheel} from './alloy-faces.mjs';
+import {removableSUVWheel,sportAlloy,hummerWheel,helianthus} from './alloy-faces.mjs';
 import {sprinterWheel} from './sprinter-trim.mjs';
 import {inscription} from './casting.mjs';
 import * as THREE from '../../TerraDrive-v1.13/dist/vendor/three.module.js';
@@ -14,7 +14,6 @@ const decal=new THREE.MeshStandardMaterial({color:'#242523',roughness:.62});
 const castMetal=new THREE.MeshStandardMaterial({color:'#444d50',metalness:.64,roughness:.52});
 function mesh(g,geo,mat,p=[0,0,0]){const m=new THREE.Mesh(geo,mat);m.position.set(...p);g.add(m);return m;}
 function rod(g,mat,a,b,r=.006){const av=new THREE.Vector3(...a),bv=new THREE.Vector3(...b),d=bv.clone().sub(av);const m=mesh(g,new THREE.CylinderGeometry(r,r,d.length(),12),mat,av.clone().add(bv).multiplyScalar(.5).toArray());m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());return m;}
-function disc(g,mat,x,r,depth){const m=mesh(g,new THREE.CylinderGeometry(r,r,depth,64),mat,[x,0,0]);m.rotation.z=Math.PI/2;return m;}
 function ring(g,mat,x,r,tube){const m=mesh(g,new THREE.TorusGeometry(r,tube,8,80),mat,[x,0,0]);m.rotation.y=Math.PI/2;return m;}
 const letters={
  A:[[0,0],[.5,1],[1,0],null,[.23,.43],[.77,.43]],B:[[0,0],[0,1],[.65,1],[.9,.8],[.65,.53],[0,.53],null,[.65,.53],[1,.28],[.7,0],[0,0]],
@@ -44,69 +43,24 @@ function text(g,value,width,height,material){
 
 function factoryRim(spec,spare){
   const g=new THREE.Group(),style=spec.bodyStyle,rimInches=Number(spec.tireSize.match(/R(\d+)/)[1]),r=rimInches*.0254*.5,w=spec.tireWidth;
-  const rimMaterial=style==='urus'?new THREE.MeshPhysicalMaterial({color:'#9ba2a5',metalness:.86,roughness:.29,clearcoat:.35,clearcoatRoughness:.18}):style==='sedan'?new THREE.MeshPhysicalMaterial({color:'#171c21',metalness:.58,roughness:.20,clearcoat:1,clearcoatRoughness:.10}):style==='van'?alloy.clone():graphite.clone();
-  rimMaterial.userData.automotive=['urus','sedan'].includes(style)?'wheel':'metal';rimMaterial.userData.automotiveOwner=style;
-  if(style==='urus'){rimMaterial.color.set('#20252a');rimMaterial.userData.automotive='wheel';}
+  const rimMaterial=style==='sedan'?new THREE.MeshPhysicalMaterial({color:'#171c21',metalness:.58,roughness:.20,clearcoat:1,clearcoatRoughness:.10}):
+    style==='urus'?new THREE.MeshPhysicalMaterial({color:'#1a1e22',metalness:.77,roughness:.20,clearcoat:.94,clearcoatRoughness:.11}):
+    style==='van'?alloy.clone():graphite.clone();
+  rimMaterial.userData.automotive=['urus','sedan'].includes(style)?'wheel':'metal';
+  rimMaterial.userData.automotiveOwner=style;
   // Closed, thin cast barrel: two bead seats, safety humps and a dropped
   // central well. The former solid swept disc hid the brake and wheel depth.
   const barrelProfile=[[.960,-.455],[.997,-.445],[1.004,-.417],[.976,-.389],[.955,-.381],[.949,-.344],[.929,-.326],[.925,-.142],[.861,-.098],[.857,.098],[.925,.142],[.929,.326],[.949,.344],[.955,.381],[.976,.389],[1.004,.417],[.997,.445],[.960,.455],[.944,.429],[.938,.376],[.913,.331],[.909,.151],[.841,.109],[.841,-.109],[.909,-.151],[.913,-.331],[.938,-.376],[.944,-.429],[.960,-.455]];
   const barrel=mesh(g,new THREE.LatheGeometry(barrelProfile.map(([rad,depth])=>new THREE.Vector2(rad*r,depth*w)),96),rimMaterial);barrel.geometry.computeVertexNormals();barrel.rotation.z=Math.PI/2;barrel.name='mechanical13-closed-drop-centre-barrel';
+  // The spinning rotor remains a separate hub assembly at runtime.
+  const finish={base:rimMaterial,black,silver:alloy};
   for(const side of [-1,1]){
-    if(style==='sedan'){
-      sportAlloy(g,{base:rimMaterial,black,silver:alloy},side,w,r);
-      continue;
-    }
-    if(style==='jeep'||style==='bronco'){
-      removableSUVWheel(g,{base:rimMaterial,black,silver:alloy},side,w,r,style==='bronco');
-      continue;
-    }
-    if(style==='van'){
-      sprinterWheel(g,{base:rimMaterial,black,silver:alloy},side,w,r);
-      continue;
-    }
-    if(style==='hummer'){
-      hummerWheel(g,{base:rimMaterial,black,silver:alloy},side,w,r,spare);
-      continue;
-    }
-    const face=side*w*.43;
-    // The spinning rotor is a separate hub assembly at runtime. Keeping it
-    // out of the rim prevents doubled brake discs and rotating calipers.
-    if(style==='urus'){
-      // Optional 22-inch Helianthus Shiny Black: five rounded hexagonal
-      // openings, five outer triangular reliefs and a dished web (brochure p. 8).
-      const shape=new THREE.Shape();shape.absarc(0,0,r*.963,0,Math.PI*2,false);
-      for(let i=0;i<5;i++){
-        const hole=new THREE.Path(),a=i*Math.PI*2/5+Math.PI/5;
-        const contour=[[.319,0],[.532,-.515],[.812,-.525],[.928,-.290],[.928,.290],[.812,.525],[.532,.515]];
-        contour.forEach(([rad,angle],j)=>hole[j?'lineTo':'moveTo'](Math.cos(a+angle)*r*rad,Math.sin(a+angle)*r*rad));hole.closePath();shape.holes.push(hole);
-        const relief=new THREE.Path(),b=i*Math.PI*2/5;
-        [[.690,0],[.923,-.142],[.923,.142]].forEach(([rad,angle],j)=>relief[j?'lineTo':'moveTo'](Math.cos(b+angle)*r*rad,Math.sin(b+angle)*r*rad));relief.closePath();shape.holes.push(relief);
-      }
-      const geo=new THREE.ExtrudeGeometry(shape,{depth:.010,bevelEnabled:true,bevelSize:.0023,bevelThickness:.0024,bevelSegments:3,curveSegments:80}),p=geo.attributes.position;
-      for(let i=0;i<p.count;i++){const yy=p.getX(i),zz=p.getY(i),rr=Math.hypot(yy,zz)/r;p.setXYZ(i,face+side*(.016-.033*(1-rr*rr)+p.getZ(i)),yy,zz);}geo.computeVertexNormals();mesh(g,geo,rimMaterial);
-    }
-    ring(g,rimMaterial,face,r*.976,.004);ring(g,black,face-side*.01,r*.84,.002);
-    ring(g,rimMaterial,side*w*.451,r*.973,.0014);
-    disc(g,rimMaterial,face+side*.025,r*.30,.025);
-    const lugCount=5;
-    for(let i=0;i<lugCount;i++){
-      const a=i*Math.PI*2/lugCount,y=Math.cos(a)*r*.228,z=Math.sin(a)*r*.228;
-      const seat=mesh(g,new THREE.CylinderGeometry(.0125,.0115,.006,24),black,[face+side*.039,y,z]);seat.rotation.z=Math.PI/2;
-      const washer=mesh(g,new THREE.CylinderGeometry(.0105,.0115,.004,24),alloy,[face+side*.042,y,z]);washer.rotation.z=Math.PI/2;
-      const bolt=mesh(g,new THREE.CylinderGeometry(.008,.0088,.016,6),alloy,[face+side*.049,y,z]);bolt.rotation.z=Math.PI/2;
-      // A dark inset in each hex head makes the fastener legible at oblique
-      // garage angles rather than looking like a six-sided silver cylinder.
-      const socket=mesh(g,new THREE.CylinderGeometry(.0038,.0038,.0008,6),black,[face+side*.0575,y,z]);socket.rotation.z=Math.PI/2;
-    }
-    disc(g,black,face+side*.044,r*.15,.010);
-    if(style==='urus'){
-      const crest=new THREE.Shape();crest.moveTo(-.011,.010);crest.lineTo(.011,.010);
-      crest.quadraticCurveTo(.011,-.004,0,-.014);crest.quadraticCurveTo(-.011,-.004,-.011,.010);
-      const badge=mesh(g,new THREE.ShapeGeometry(crest,16),new THREE.MeshStandardMaterial({color:'#a08337',roughness:.31}),[face+side*.051,0,0]);
-      badge.rotation.y=side*Math.PI/2;
-    }
-    const valve=mesh(g,new THREE.CylinderGeometry(.0037,.0046,.025,10),black,[face+side*.016,r*.80,r*.23]);valve.rotation.z=Math.PI/2;
-    const valveCap=mesh(g,new THREE.CylinderGeometry(.0046,.0046,.007,8),graphite,[face+side*.031,r*.80,r*.23]);valveCap.rotation.z=Math.PI/2;
+    if(style==='sedan')sportAlloy(g,finish,side,w,r);
+    else if(style==='jeep'||style==='bronco')removableSUVWheel(g,finish,side,w,r,style==='bronco');
+    else if(style==='van')sprinterWheel(g,finish,side,w,r);
+    else if(style==='hummer')hummerWheel(g,finish,side,w,r,spare);
+    else if(style==='urus')helianthus(g,finish,side,w,r);
+    else throw new RangeError('Unknown factory wheel '+style);
   }g.userData.runningGearRevision=13;return g;
 }
 
@@ -143,8 +97,11 @@ function factoryTire(spec,materials){
   }
   return group;
 }
-export function refineFactoryWheel(wheel,spec,materials,spare=false){
+export function refineFactoryTire(wheel,spec,materials){
   wheel.tireSpin.clear();wheel.tireSpin.add(factoryTire(spec,materials));
+}
+export function refineFactoryWheel(wheel,spec,materials,spare=false){
+  refineFactoryTire(wheel,spec,materials);
   wheel.rimSpin.clear();wheel.rimSpin.add(factoryRim(spec,spare));
   wheel.root.userData.factoryWheelRevision=3;
 }
