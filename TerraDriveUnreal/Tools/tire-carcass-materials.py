@@ -181,25 +181,47 @@ def resolve_slot_ids(mesh, asset):
     # may add a namespace or a slot suffix, or reorder sections entirely.
     # Treat each numeric token as one ID before consulting the manifest.
     expected = set(asset['slots'])
+    slots = mesh.get_editor_property('static_materials')
+    active = None
     result = []
-    for index, slot in enumerate(mesh.get_editor_property('static_materials')):
+    for index, slot in enumerate(slots):
         imported = str(slot.get_editor_property('imported_material_slot_name'))
+        if asset['name'].startswith('scan_native_') and imported == 'Terrain_rock':
+            # close-rocks.py owns the new faces used to cap the scan.
+            result.append(None)
+            continue
         tokens = set(re.findall(r'M_[0-9]+', imported))
         if not tokens:
             tokens = set(re.findall(r'M_[0-9]+', str(slot.get_editor_property('material_slot_name'))))
-        if not tokens and len(expected) == 1:
+        if not tokens and len(expected) == 1 and imported in ('', 'Default', 'None'):
             tokens = expected
         if len(tokens) != 1 or not tokens.issubset(expected):
-            raise RuntimeError('Unexpected material slot %s on %s at %d' % (imported, asset['name'], index))
+            # A reimport can retain disused material slots. Only skip a
+            # legacy one if *no* section in any LOD addresses it.
+            if active is None:
+                reader = unreal.get_default_object(unreal.StaticMeshEditorSubsystem)
+                active = {reader.get_lod_material_slot(mesh, lod, section)
+                          for lod in range(mesh.get_num_lods())
+                          for section in range(mesh.get_num_sections(lod))}
+                if not active or min(active) < 0 or max(active) >= len(slots):
+                    raise RuntimeError('Cannot read live sections on ' + asset['name'])
+            if index in active:
+                raise RuntimeError('Unexpected active material slot %s on %s at %d' %
+                                   (imported, asset['name'], index))
+            result.append(None)
+            continue
         result.append(next(iter(tokens)))
-    if not result:
-        raise RuntimeError('Empty material table on ' + asset['name'])
+    missing = expected.difference(result)
+    if not result or missing:
+        raise RuntimeError('Missing material IDs on %s %s' % (asset['name'], sorted(missing)))
     return result
 
 
 def bind_mesh_materials(mesh, asset, finishes):
     changed = False
     for index, material_id in enumerate(resolve_slot_ids(mesh, asset)):
+        if material_id is None:
+            continue
         material = finishes[material_id]
         if mesh.get_material(index) != material:
             mesh.set_material(index, material)

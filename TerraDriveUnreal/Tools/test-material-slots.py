@@ -8,7 +8,10 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-with patch.dict(sys.modules, unreal=SimpleNamespace(MaterialEditingLibrary=None, EditorAssetLibrary=None)):
+reader = SimpleNamespace(get_lod_material_slot=lambda mesh, lod, section: mesh.lods[lod][section])
+editor = SimpleNamespace(MaterialEditingLibrary=None, EditorAssetLibrary=None, StaticMeshEditorSubsystem=None,
+                         get_default_object=lambda _: reader)
+with patch.dict(sys.modules, unreal=editor):
     bind = runpy.run_path(str(ROOT / 'Tools' / 'tire-carcass-materials.py'))['bind_mesh_materials']
 
 
@@ -16,6 +19,13 @@ class Mesh:
     def __init__(self, keys):
         self.slots = [SimpleNamespace(get_editor_property=lambda name, key=k: key) for k in keys]
         self.materials = [None] * len(keys)
+        self.lods = [list(range(len(keys)))]
+
+    def get_num_lods(self):
+        return len(self.lods)
+
+    def get_num_sections(self, lod):
+        return len(self.lods[lod])
 
     def get_editor_property(self, name):
         assert name == 'static_materials'
@@ -52,6 +62,27 @@ class Assignments(unittest.TestCase):
         mesh = Mesh(['Default'])
         self.assertTrue(bind(mesh, {'name': 'pin', 'slots': ['M_000']}, {'M_000': 1}))
         self.assertEqual(mesh.materials, [1])
+
+    def test_old_rim_slot_must_be_unused_on_every_lod(self):
+        asset = {'name': 'rim', 'slots': ['M_762', 'M_029', 'M_761']}
+        finishes = {k: k for k in asset['slots']}
+        mesh = Mesh(['M_762', 'M_761', 'M_030', 'M_029'])
+        mesh.lods = [[0, 1, 3, 0, 0], [3, 0]]
+        self.assertTrue(bind(mesh, asset, finishes))
+        self.assertEqual(mesh.materials, ['M_762', 'M_761', None, 'M_029'])
+        mesh.lods[1].append(2)
+        with self.assertRaises(RuntimeError):
+            bind(mesh, asset, finishes)
+
+    def test_scan_closure_keeps_its_own_material(self):
+        mesh = Mesh(['M_461', 'Terrain_rock'])
+        mesh.materials[1] = 'cap'
+        self.assertTrue(bind(mesh, {'name': 'scan_native_boulder_02', 'slots': ['M_461']}, {'M_461': 'stone'}))
+        self.assertEqual(mesh.materials, ['stone', 'cap'])
+
+    def test_missing_active_appearance(self):
+        with self.assertRaises(RuntimeError):
+            bind(Mesh(['M_103']), {'name': 'van', 'slots': ['M_103', 'M_1033']}, {'M_103': 'glass'})
 
     def test_exported_catalogue(self):
         path = ROOT / 'SourceAssets' / 'import.json'
