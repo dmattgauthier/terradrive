@@ -30,6 +30,9 @@ automotive_overrides = {
     'brakeSteel': {'Roughness Min': .31, 'Roughness Max': .47, 'Normal Intensity': .20},
     'wood': {'Roughness Min': .40, 'Roughness Max': .60, 'Clear Coat Amount': .15},
 }
+import runpy
+cabin_finish = runpy.run_path(os.path.join(root, 'Tools', 'cabin-finishes.py'))['cabin_finish']
+
 automotive_instances = {}
 automotive_bindings = []
 for record in data['materials']:
@@ -38,7 +41,8 @@ for record in data['materials']:
         continue
     if role not in automotive_parents:
         raise RuntimeError('Unknown automotive finish: ' + role)
-    parent_path = '/Game/AutomotiveMaterials/Materials/' + automotive_parents[role]
+    cabin_parent, cabin_scalars = cabin_finish(record)
+    parent_path = '/Game/AutomotiveMaterials/Materials/' + (cabin_parent or automotive_parents[role])
     if not lib.does_asset_exist(parent_path):
         raise RuntimeError('Missing Epic Automotive Materials: add the acquired pack to TerraDrive through Epic Launcher/Fab. Required: ' + parent_path)
     # Key by source material too: chrome, radiator slats and plate backing
@@ -63,6 +67,7 @@ for record in data['materials']:
             if edit.get_material_instance_static_switch_parameter_value(instance, parameter):
                 raise RuntimeError('Could not disable automotive switch: ' + parameter)
     values = {'Dust Intensity': 0., 'Fingerprints Intensity': 0., 'Stains Intensity': 0.}
+    values.update(cabin_scalars)
     values.update(automotive_overrides.get(role, {}))
     for parameter, value in values.items():
         if parameter in scalars:
