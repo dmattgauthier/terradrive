@@ -146,6 +146,8 @@ function inspect(spec,view,parts){
     // Cut the finished body, including the plate fasteners, eyes and camera.
     const [wheelbase,frontEnd,rearEnd,step]=ford?[2.94894,.822,1.067,.818]:[3.008,.7416,1.0363,.830];
     const box=new T.Box3().setFromObject(body,true).translate(body.getWorldPosition(new T.Vector3()).negate());
+    const span=box.max.x-box.min.x;
+    check('open mirror span matches the fitted housings',Math.abs(span-(ford?2.189:2.004))<.002,{span});
     const leading=box.max.z-wheelbase*.5,carrier=-box.min.z-wheelbase*.5;
     check('wheelbase and complete front overhang',Math.abs(spec.wheelbase-wheelbase)<.001&&
       Math.abs(leading-frontEnd)<.001,{wheelbase:spec.wheelbase,millimetres:1000*leading});
@@ -157,8 +159,19 @@ function inspect(spec,view,parts){
     const tail=spec.bodyRearEndM-wheelbase*spec.frontWeightFraction;
     check('bumper collisions measured from the mass centre',
       Math.abs(leading-nose)<.001&&Math.abs(bumper-tail)<.001,{nose,tail});
+    for(const sign of [-1,1]){
+      const paths=ford?[[.854,1.336],[.850,1.480],[.833,1.661]]:
+        [[.809,1.320],[.787,1.474],[.767,1.635]];
+      const edges=paths.map(([x,y])=>solid(rear(sign*x,y)));
+      check('molded rear corner closes the header and weather seal '+sign,
+        // The exporter batches the formed corners with the hardtop.
+        edges.every((hit,i)=>hit?.material===m.hardtop&&
+          Math.abs(hit.point.z+(ford?[2.077,2.072,2.036]:[2.115,2.121,2.116])[i])<.005&&
+          hit.normal.z<-.12&&sign*hit.normal.x>.12),
+        {edges:edges.map(hit=>[hit?.name,hit?.normal.z,hit?.point.z])});
+    }
     const registers=ford?[-.462,-.385,-.308,-.231,-.154,-.077,0,.077,.154,.231,.308,.385,.462]:
-      [-.412,-.278,-.139,0,.139,.278,.412];
+      [-.3502,-.2363,-.11815,0,.11815,.2363,.3502];
     for(const x of registers){
       // Both rays hit the finished assembly. The slot floor must be black
       // and well behind its web. Paint across either opening is a failure.
@@ -168,14 +181,14 @@ function inspect(spec,view,parts){
         relief>(ford?.018:.028)&&relief<.045,{reliefMm:1000*relief,floor:floor?.name,rib:rib?.name});
     }
     for(const s of [-1,1]){
-      optic('round headlight '+s,front(s*(ford?.638:.613),ford?1.033:1.049),[.004,.030],ford?m.white:m.headlampCore);
+      optic('round headlight '+s,front(s*(ford?.638:.526),ford?1.033:1.049),[.004,.030],ford?m.white:m.headlampCore);
       optic('reverse chambers '+s,rear(s*(ford?.775:.734),ford?1.119:1.043),[.002,.012],m.reverse);
       optic('stop lamp '+s,rear(s*(ford?.835:.734),ford?1.117:1.100),[.002,.016],m.red);
       const ridge=solid(roof(s*(ford?.531:.544),-.89)),trough=solid(roof(s*.478,-.89));
       const height=ridge?.point.y-trough?.point.y;
       check('pressed roof flutes '+s,ridge?.material===m.hardtop&&height>.005&&height<.016,{heightMm:height*1000});
       if(!ford){
-        optic('fender corner '+s,front(s*.945,.935),[.001,.008],m.amber);
+        optic('fender corner '+s,front(s*.938,.935),[.001,.008],m.amber);
         const catchFace=solid(side(s,1.970,1.114)),mount=solid(side(s,1.906,1.114));
         check('bonnet clamp at leading corner '+s,catchFace?.material===m.grille&&
           mount?.material===m.paint&&catchFace.point.x*s>mount.point.x*s+.012);
@@ -750,7 +763,7 @@ function inspect(spec,view,parts){
           pipe?.name==='g63-recessed-pipe'&&pipe.distance-edge.distance>.064,
           {outer:edge?.name,pipe:pipe?.name,depthMm:1000*(pipe?.distance-edge?.distance)});
       }
-      for(const axle of [-1.445,1.445]){
+      for(const axle of [-1.436,1.436]){
         const flags=[];
         for(const dz of [-.42,-.30,0,.30,.42]){
           const probe=solid(side(s,axle+dz,Math.abs(dz)>.40?.79:1.013));
@@ -846,6 +859,16 @@ function inspect(spec,view,parts){
       surface?.name==='g63-six-radiator'&&web.point.z-surface.point.z>.028,{a:web?.name,b:surface?.name});
   }
   if(spec.bodyStyle==='monster'){
+    for(const s of [-1,1]){
+      // Sample across each cap, avoiding the shared fan vertex in its center.
+      const points=[[-.016,.003],[.015,-.004],[.005,.018],[-.003,-.017]];
+      const lit=(x,material,z)=>points.every(([u,v])=>{
+        const h=solid(rear(s*(x+u),1.605+v));
+        return h?.material===material&&Math.abs(h.point.z-z)<.001;
+      });
+      check('rear lenses remain visible inside the uprights '+s,
+        lit(.398,m.red,-2.151)&&lit(.300,m.reverse,-2.172));
+    }
     const flank=body.getObjectByName('grave-digger-panel-wagon-side');
     const roofSheet=body.getObjectByName('grave-digger-domed-wagon-roof');
     const flag=body.getObjectByName('grave-skull-flag');

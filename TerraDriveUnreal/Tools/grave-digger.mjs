@@ -471,9 +471,15 @@ function addPowertrain(g,m) {
     curve(g,m.dark,[[side*.284,1.456,-1.826],[side*.370,1.442,-1.600],
       [side*.337,1.362,-1.298],[side*.261,1.405,-1.028]],.027);
     combustionParts(g,hoseStart);
-    cylinder(g,m.satinMetal,[side*.513,1.581,-2.154],.054,.048,'z',24);
-    cylinder(g,m.red,[side*.513,1.581,-2.184],.043,.014,'z',28);
-    cylinder(g,m.reverse,[side*.358,1.587,-2.173],.027,.016,'z',22);
+    // Both hydraulic locks can be selected independently. Keep the two
+    // lenses and their backing strap inside the rear upper frame rail.
+    const stopX=side*.398,backX=side*.300,y=1.605;
+    box(g,m.dark,[side*.346,y,-2.074],[.177,.070,.036],.014).name='grave-tail-lamp-bracket';
+    cylinder(g,m.satinMetal,[stopX,y,-2.114],.054,.048,'z',32);
+    cylinder(g,m.red,[stopX,y,-2.144],.043,.014,'z',32);
+    ring(g,m.black,[stopX,y,-2.139],.046,.0025,'z');
+    cylinder(g,m.black,[backX,y,-2.124],.033,.070,'z',24);
+    cylinder(g,m.reverse,[backX,y,-2.165],.027,.014,'z',24);
   }
 }
 

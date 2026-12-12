@@ -84,7 +84,8 @@ function chassisPoses(spec,fit,axle,side){
  const poses=[];
  for(let wheels=0;wheels<=3;wheels++){
   const track=axleTrackM(spec,axle)+fit.trackExtraM+wheels*.035;
-  const maxAngle=Math.atan(Math.abs(Math.tan(axleSteer))/Math.max(.35,1-track*.5*Math.abs(curvature)));
+  const automatic=Math.atan(Math.abs(Math.tan(axleSteer))/Math.max(.35,1-track*.5*Math.abs(curvature)));
+  const maxAngle=axle&&spec.bodyStyle==='hummer'?Math.max(automatic,11*deg):automatic;
   const angleCount=Math.max(1,Math.ceil(maxAngle/(2*deg)));
   for(let step=-angleCount;step<=angleCount;step++){
    const a=maxAngle*step/angleCount;

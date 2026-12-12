@@ -125,7 +125,18 @@ bool StockWheelClears(const ATerraVehicle* V,int WheelIndex,const TArray<FBodyTr
   const float LateralOffset=Center.Y*.01f,SignedSpan=Front?Span:-Span;
   const float Left=TerraSim::AckermannAngle(-AxleLock,-OtherLock,LateralOffset,SignedSpan);
   const float Right=TerraSim::AckermannAngle(AxleLock,OtherLock,LateralOffset,SignedSpan);
-  const float MinAngle=FMath::Min(Left,Right),MaxAngle=FMath::Max(Left,Right);
+  float MinAngle=FMath::Min(Left,Right),MaxAngle=FMath::Max(Left,Right);
+  if(V->VehicleIndex==10){
+    // Check all four corners of the two independent steering ranges.
+    for(const float Sign:{-1.f,1.f}){
+      const float Alternate=TerraSim::AckermannAngle(Sign*AxleLock,-Sign*OtherLock,LateralOffset,SignedSpan);
+      MinAngle=FMath::Min(MinAngle,Alternate);MaxAngle=FMath::Max(MaxAngle,Alternate);
+    }
+  }else if(V->VehicleIndex==4||V->VehicleIndex==5){
+    // At small lock or higher speed both axles can steer together.
+    MaxAngle=FMath::Max(MaxAngle,-MinAngle);
+    MinAngle=-MaxAngle;
+  }
   const int Steps=FMath::CeilToInt(FMath::RadiansToDegrees(MaxAngle-MinAngle));
   const double Step=Steps?(MaxAngle-MinAngle)/Steps:0;
   const double Reach=FMath::Sqrt(FMath::Square(Radius)+FMath::Square(HalfWidth));
@@ -262,7 +273,13 @@ void CheckStockGeometry(ATerraVehicle* V,const FJsonObject& Spec,
   if(Spec.TryGetObjectField(TEXT("turningCircle"),Turn)){
     const float Front=FMath::DegreesToRadians(V->TireKitSteeringDegrees);
     const float Rear=V->RearSteering(Front,0);
-    const float Span=V->AxleOffsetM(0)-V->AxleOffsetM(1);
+    const float Span=V->SteeringSpanM();
+    if(V->VehicleIndex==5){
+      const float Inner=TerraSim::AckermannAngle(Rear,Front,.5f*V->AxleTrackM(1),-Span);
+      Check(TEXT("Performante inner rear rack at 3 degrees then in phase at speed"),
+          FMath::Abs(FMath::RadiansToDegrees(Inner)+3.f)<.001f&&
+          V->RearSteering(Front,4)<0&&V->RearSteering(Front,27)>0,FMath::RadiansToDegrees(Inner));
+    }
     if(V->VehicleIndex==4){
       const float Inner=TerraSim::AckermannAngle(Rear,Front,.5f*V->AxleTrackM(1),-Span);
       const float CrossOver=25.f*.44704f;
@@ -275,7 +292,32 @@ void CheckStockGeometry(ATerraVehicle* V,const FJsonObject& Spec,
     const float Run=Span*FMath::Tan(Front)/(FMath::Tan(Front)-FMath::Tan(Rear));
     bool Centerline=false;
     (*Turn)->TryGetBoolField(TEXT("centerline"),Centerline);
-    const double Diameter=2.*Run/FMath::Sin(Outside)+(Centerline?0.:Spec.GetNumberField(TEXT("tireWidth")));
+    double Diameter=2.*Run/FMath::Sin(Outside)+(Centerline?0.:Spec.GetNumberField(TEXT("tireWidth")));
+    bool Wall=false,Inside=false;
+    (*Turn)->TryGetBoolField(TEXT("wall"),Wall);
+    (*Turn)->TryGetBoolField(TEXT("inside"),Inside);
+    const double Lateral=Run/FMath::Tan(Front);
+    if(Inside){
+      Diameter=2.*Lateral-V->AxleTrackM(1)-Spec.GetNumberField(TEXT("tireWidth"));
+    }else if(Wall){
+      // Include both corners and both mirrors. Reconstruct the pivot from
+      // the installed rack, without consulting the source support point.
+      const UStaticMesh* Mesh=V->Body->GetStaticMesh();
+      const auto* Render=Mesh&&Mesh->bAllowCPUAccess?Mesh->GetRenderData():nullptr;
+      double LeftSq=0,RightSq=0;
+      if(Render&&Render->LODResources.IsValidIndex(0)){
+        const auto& Buffer=Render->LODResources[0].VertexBuffers.PositionVertexBuffer;
+        const auto BodyToActor=V->Body->GetComponentTransform().GetRelativeTransform(V->GetActorTransform());
+        for(uint32 I=0;I<Buffer.GetNumVertices();++I){
+          const auto P=BodyToActor.TransformPosition(FVector(Buffer.VertexPosition(I)))*.01;
+          const double Along=FMath::Square(P.X-V->AxleOffsetM(1));
+          LeftSq=FMath::Max(LeftSq,Along+FMath::Square(P.Y+Lateral));
+          RightSq=FMath::Max(RightSq,Along+FMath::Square(P.Y-Lateral));
+        }
+      }
+      Diameter=2.*FMath::Sqrt(LeftSq);
+      Worst=FMath::Max(Worst,FMath::Abs(2.*FMath::Sqrt(RightSq)-(*Turn)->GetNumberField(TEXT("diameterM"))));
+    }
     Worst=FMath::Max(Worst,FMath::Abs(Diameter-(*Turn)->GetNumberField(TEXT("diameterM"))));
     UE_LOG(LogTemp,Display,TEXT("TERRA_STEERING_GEOMETRY vehicle=%d lockDeg=%.4f outerDeg=%.4f diameterM=%.4f"),
         V->VehicleIndex,V->TireKitSteeringDegrees,FMath::RadiansToDegrees(Outside),Diameter);
@@ -294,7 +336,8 @@ void CheckTireFitments(ATerraVehicle* V,const FJsonObject& Spec,
   Check(TEXT("body-derived fit table covers every offered tire diameter"),Metadata,Largest);
   bool Ordered=true,Bounded=true,RequiresSuspension=true,RejectsDowngrade=true,Separated=true;
   bool Probes=TerraTireProbeValidation::Load(),RimPreserved=Rim!=nullptr,IndependentCompound=true;
-  bool Stance=true;
+  bool Stance=true,LockValid=true;
+  const float RackStop=V->TireKitSteeringDegrees;
   float PreviousDiameter=0,WorstRiseError=0;
   for(int Size=0;Size<=Largest;++Size){
     V->ResetUpgrades(false);
@@ -317,6 +360,8 @@ void CheckTireFitments(ATerraVehicle* V,const FJsonObject& Spec,
       Ordered&=Fit.IsValid()&&Fit->GetIntegerField(TEXT("stage"))==Size&&
         Fit->TryGetNumberField(TEXT("diameterInches"),Expected);
       RequiresSuspension&=Fit.IsValid()&&Fit->GetIntegerField(TEXT("minimumSuspensionStage"))==Required;
+      LockValid&=Fit.IsValid()&&FMath::IsNearlyEqual(V->TireKitSteeringDegrees,
+          FMath::Min(RackStop,float(Fit->GetNumberField(TEXT("maximumSteeringDegrees")))),.001f);
       Bounded&=Diameter>Stock&&Diameter<=50.01f&&FMath::IsNearlyEqual(Diameter,float(FMath::RoundToInt(Diameter)),.02f);
     }
     Ordered&=V->UpgradeStage(TerraSim::TireSize)==Size&&Diameter>PreviousDiameter&&FMath::IsNearlyEqual(Diameter,float(Expected),.02f);
@@ -348,6 +393,8 @@ void CheckTireFitments(ATerraVehicle* V,const FJsonObject& Spec,
     }
     V->SetUpgrade(TerraSim::Tires,0,false);
   }
+  Check(TEXT("fitted steering stays within both the original rack and wheelhouse stop"),
+      LockValid&&RackStop>18&&RackStop<45,RackStop);
   Check(TEXT("available tire diameters are ordered and match their fitted measurements"),Ordered,PreviousDiameter);
   Check(TEXT("upsized tires are whole-inch options capped at 50 inches"),Bounded,PreviousDiameter);
   Check(TEXT("larger tires require the minimum suspension with no automatic upgrade"),RequiresSuspension,Largest);
@@ -441,8 +488,100 @@ void CheckStaleTireCatalog(ATerraVehicle* V,const FString& Path,const FJsonObjec
     LegacyWritten&&V->LoadGarage(LegacyPath)&&V->Builds[0].Stage[TerraSim::TireSize]==Fits.Num()&&
     V->Builds[0].Stage[TerraSim::Suspension]==Fits.Last()->AsObject()->GetIntegerField(TEXT("minimumSuspensionStage")),50);
 }
+// Use the same controls and tire forces as a player. Only the initial
+// position on the paved approach is imposed. Measure subsequent motion
+// against the resting vehicle frame, including chassis slip and yaw.
+bool TickRearRacks(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bool,float)> Check,TFunctionRef<void(const TCHAR*)> Capture){
+  using Mode=TerraSim::RearMode;
+  enum class Step { Start,Rest,Tap,Front,Straight,Hold,Align,Drive,Stop,RestMonster,TapMonster,Right,Turn,Center,Left,Done };
+  static Step Phase=Step::Start;
+  static float Age=0;
+  static FVector Origin,Forward,Right;
+  if(Phase==Step::Done)return true;
+  Age+=Dt;
+  auto Next=[&](Step P){Phase=P;Age=0;};
+  auto Place=[&](int Index){
+    V->SetGarage(false);V->SelectVehicle(Index,false);V->ResetUpgrades(false);
+    V->TeleportZone(1);V->SetNearCamera(true);V->TestMarkCamera=true;
+    FVector P(-18000,10600,0);
+    P.Z=V->Terrain->Height(P.X,P.Y)+V->ExpectedRideHeight()*100+7;
+    V->SetActorLocationAndRotation(P,FRotator::ZeroRotator,false,nullptr,ETeleportType::TeleportPhysics);
+    V->TestDriverInput=V->TestRearMode=false;
+    V->TestThrottle=V->TestSteer=V->TestRearToggle=0;
+    V->TestBrake=1;
+  };
+  auto BeginRun=[&](float Throttle){
+    Origin=V->GetActorLocation();
+    Forward=V->GetActorForwardVector().GetSafeNormal2D();
+    Right=FVector::CrossProduct(FVector::UpVector,Forward);
+    V->TestBrake=0;V->TestThrottle=Throttle;
+  };
+  auto Front=[&](){return (V->WheelState[0].Angle+V->WheelState[1].Angle)*.5f;};
+  auto Rear=[&](){return (V->WheelState[2].Angle+V->WheelState[3].Angle)*.5f;};
+  const Mode ModeNow=V->RearRack.Mode;
+  if(Phase==Step::Start){
+    Place(4);Next(Step::Rest);
+  }else if(Phase==Step::Rest&&Age>=2){
+    V->TestRearMode=true;Next(Step::Tap);
+  }else if(Phase==Step::Tap&&Age>=.2f){
+    V->TestRearMode=false;V->TestSteer=.55f;Next(Step::Front);
+  }else if(Phase==Step::Front&&Age>=1){
+    Check(TEXT("HUMMER short press leaves both rear tires straight with front lock"),
+        ModeNow==Mode::FrontOnly&&Front()>.25f&&FMath::Abs(V->WheelState[2].Angle)+FMath::Abs(V->WheelState[3].Angle)<.0001f,Front());
+    Capture(TEXT("expanded-rack-front.png"));
+    V->TestSteer=0;Next(Step::Straight);
+  }else if(Phase==Step::Straight&&Age>=1.25f){
+    V->TestRearMode=true;Next(Step::Hold);
+  }else if(Phase==Step::Hold&&Age>=6.25f){
+    Check(TEXT("HUMMER sustained hold engages diagonal drive from front only"),ModeNow==Mode::Crab,V->RearRack.Hold);
+    V->TestRearMode=false;V->TestSteer=.18f;Next(Step::Align);
+  }else if(Phase==Step::Align&&Age>=1.2f){
+    float Spread=0;
+    for(int I=0;I<4;++I)Spread=FMath::Max(Spread,FMath::Abs(V->WheelState[I].Angle-Front()));
+    Check(TEXT("all four tire headings agree below the rear stop"),ModeNow==Mode::Crab&&Front()>.085f&&Spread<.0001f,Spread);
+    Capture(TEXT("expanded-rack-crab.png"));
+    BeginRun(.16f);Next(Step::Drive);
+  }else if(Phase==Step::Drive&&Age>=3.5f){
+    const FVector Travel=V->GetActorLocation()-Origin;
+    const double Ahead=Travel.Dot(Forward),Across=Travel.Dot(Right);
+    Check(TEXT("crab motion translates to the right on the paved approach"),
+        Ahead>200&&Across>.045*Ahead&&Across<.19*Ahead,Across);
+    const double CosYaw=V->GetActorForwardVector().GetSafeNormal2D().Dot(Forward);
+    Check(TEXT("diagonal drive preserves the chassis heading"),CosYaw>.995&&ModeNow==Mode::Crab,CosYaw);
+    V->TestThrottle=V->TestSteer=0;V->TestBrake=1;Next(Step::Stop);
+  }else if(Phase==Step::Stop&&Age>=1.5f){
+    Place(10);Next(Step::RestMonster);
+  }else if(Phase==Step::RestMonster&&Age>=2){
+    Check(TEXT("vehicle swap restores ordinary steering"),ModeNow==Mode::Automatic,Rear());
+    V->TestRearMode=true;Next(Step::TapMonster);
+  }else if(Phase==Step::TapMonster&&Age>=.2f){
+    V->TestRearMode=false;V->TestRearToggle=1;Next(Step::Right);
+  }else if(Phase==Step::Right&&Age>=1.45f){
+    Check(TEXT("Grave Digger switch turns the rear alone against the desired turn"),
+        ModeNow==Mode::Independent&&FMath::Abs(Front())<.001f&&Rear()<-.12f,Rear());
+    Capture(TEXT("expanded-rack-switch.png"));
+    BeginRun(.15f);Next(Step::Turn);
+  }else if(Phase==Step::Turn&&Age>=2){
+    const double Yaw=V->GetActorForwardVector().Dot(Right);
+    Check(TEXT("independent rear switch yaws the nose right with zero front input"),
+        Yaw>.02&&FVector::Dist2D(V->GetActorLocation(),Origin)>100&&FMath::Abs(Front())<.001f,Yaw);
+    V->TestRearToggle=V->TestThrottle=0;V->TestBrake=1;Next(Step::Center);
+  }else if(Phase==Step::Center&&Age>=3.4f){
+    Check(TEXT("unloaded hydraulic switch returns the rear rack to center"),
+        ModeNow==Mode::Independent&&FMath::Abs(Rear())<.001f,Rear());
+    V->TestRearToggle=-1;Next(Step::Left);
+  }else if(Phase==Step::Left&&Age>=1.45f){
+    Check(TEXT("opposite switch reverses the rear angle independently"),Rear()>.12f&&FMath::Abs(Front())<.001f,Rear());
+    Capture(TEXT("expanded-rack-return.png"));
+    V->TestRearToggle=0;V->TestMarkCamera=false;V->TeleportZone(1);
+    Check(TEXT("relocation clears the independent switch"),V->RearRack.Mode==Mode::Automatic,V->RearRack.Rocker);
+    Next(Step::Done);
+  }
+  return false;
+}
 }
 bool Tick(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bool,float)> Check,TFunctionRef<void(const TCHAR*)> Capture){
+  if(!TickRearRacks(V,Dt,Check,Capture))return false;
   static int Model=0,Phase=0;static float Time=0,Travel=0;static FVector Previous,BeforeRecovery;static int Gate=0,Route=0;static float Energy=0,Damage=0;
   static TWeakObjectPtr<ACameraActor> GraniteCamera;static int GraniteView=0;
   static FVector GraniteOutside,GraniteInside;static bool GraniteSamplesValid=false;

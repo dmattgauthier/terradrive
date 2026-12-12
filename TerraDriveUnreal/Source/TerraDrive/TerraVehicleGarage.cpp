@@ -348,7 +348,10 @@ void ATerraVehicle::ApplyUpgrades(){
   }
   const bool SectionsChanged=FitPowertrainSections(*Body,*Spec,IsElectric());
   if(BodyChanged||(SectionsChanged&&!PanelImpacts.IsEmpty()))RebuildDamageVisuals();
-  TireKitSteeringDegrees=Fit.Diameter>0?Fit.Steering:Number(TEXT("stockSteeringDegrees"),SteeringLockDegrees);
+  // The fit table describes wheelhouse clearance. A wider opening
+  // cannot add rack travel beyond the vehicle's mechanical stop.
+  const float RackStop=Number(TEXT("stockSteeringDegrees"),SteeringLockDegrees);
+  TireKitSteeringDegrees=Fit.Diameter>0?FMath::Min(RackStop,Fit.Steering):RackStop;
   if(Fit.Diameter>0){
     const float KitRadius=Fit.Diameter*.0127f;
     Tuning.TireRadius=KitRadius/StockRadius;

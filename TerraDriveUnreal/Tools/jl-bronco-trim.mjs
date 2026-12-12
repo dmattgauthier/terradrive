@@ -14,9 +14,12 @@ export function jlGrille(g,m,grillePoint,outline,insert){
   bezel.color.set('#727677');bezel.metalness=.54;bezel.roughness=.36;
   // The outermost columns bow inward where the headlamp bucket intrudes.
   // Shape the opening, the reveal AND the wide grille cells on this contour.
+  // Fit the seven columns to the space between the circular buckets.
+  // Scale the slot and its cells together. The lamp wells stay round.
+  const pitch=.850;
   const bend=(x,y)=>{
     const r=(y-1.051)/.161;
-    return [x-Math.sign(x)*.031*smoothstep(Math.abs(x),.376,.480)*Math.max(0,1-r*r),y];
+    return [pitch*(x-Math.sign(x)*.031*smoothstep(Math.abs(x),.376,.480)*Math.max(0,1-r*r)),y];
   };
   for(let i=-3;i<=3;i++){
     const x=i*.139,y=1.039;
@@ -57,14 +60,14 @@ export function jlGrille(g,m,grillePoint,outline,insert){
     }
   }
   for(const s of [-1,1]){
-    const x=s*.613,y=1.052;
-    holes.push(oval(x,y,.148,.148,72));
+    const x=s*.526,y=1.052;
+    holes.push(oval(x,y,.134,.134,72));
     turned(g,m.grille,'jl-headlight-well',map,x,y,
-      [[.148,0],[.145,.002],[.139,.001],[.130,-.010],[.121,-.026],[.110,-.029]],{n:72});
+      [[.134,0],[.132,.002],[.126,.001],[.118,-.010],[.113,-.026],[.105,-.029]],{n:72});
     for(let i=0;i<10;i++){
       const row=.890+i*.010;
-      const aperture=Math.sqrt(Math.max(0,.152**2-(row+.005-y)**2));
-      for(const [inner,outer] of [[.482,.613-aperture],[.613+aperture,.753]]){
+      const aperture=Math.sqrt(Math.max(0,.137**2-(row+.005-y)**2));
+      for(const [inner,outer] of [[.411,.526-aperture],[.526+aperture,.602+.32*(row-.890)]]){
         if(outer>inner+.004)surface(g,m.grille,5,2,(u,v)=>
           map(s*lerp(inner,outer,u),row+v*.005,.002+.002*Math.sin(v*Math.PI)),s<0);
       }
@@ -75,7 +78,7 @@ export function jlGrille(g,m,grillePoint,outline,insert){
   // Narrow grille strips between the seven protruding bezels.
   for(let i=-2.5;i<3;i++)for(let j=-9;j<=9;j++){
     const y=1.037+j*.013;
-    surface(g,m.grille,1,1,(u,v)=>map(i*.139+(u-.5)*.015,y+.003*v,.002*v+.001));
+    surface(g,m.grille,1,1,(u,v)=>map((i*.139+(u-.5)*.015)*pitch,y+.003*v,.002*v+.001));
   }
 }
 
@@ -181,14 +184,14 @@ export function removableRoof(g,m,bronco,frontZ,tailZ,profile,width){
 export function jlHardware(g,m,side,hoodPoint,skinX){
   // The over-centre latch closes at the front of the wing. Its pivot and
   // clamping lever sit outboard of the black strap and the bonnet joint.
-  const latch=(u,v,d)=>[side*(.770+d),v,1.986-side*u];
+  const latch=(u,v,d)=>[side*(.688+d+.07*side*u),v,1.986-side*u];
   for(const [y,w,h] of [[1.105,.092,.055],[1.189,.063,.034]]){
     relief(g,m.black,'jl-latch-foot',latch,roundRect(0,y,w,h,.011),-.009,.013);
   }
   relief(g,m.dark,'jl-latch-link',latch,roundRect(0,1.149,.033,.078,.009),.008,.028,.16);
   for(const y of [1.112,1.177]){
-    cylinder(g,m.dark,side*.794,y,1.986,.010,.069,'z',18);
-    for(const z of [1.951,2.021])cylinder(g,m.satinMetal,side*.794,y,z,.004,.003,'z',12);
+    cylinder(g,m.dark,side*.712,y,1.986,.010,.069,'z',18);
+    for(const z of [1.951,2.021])cylinder(g,m.satinMetal,side*.712,y,z,.004,.003,'z',12);
   }
   relief(g,m.grille,'jl-latch-lever',latch,roundRect(0,1.128,.045,.061,.011),.027,.035,.13);
   for(const u of [-.030,.030])turned(g,m.satinMetal,'jl-latch-bolt',latch,u,1.098,

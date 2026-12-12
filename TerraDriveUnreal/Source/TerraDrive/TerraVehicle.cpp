@@ -33,7 +33,11 @@ float ATerraVehicle::SteeringSpanM()const{
 
 float ATerraVehicle::RearSteering(float FrontAngle,float SpeedMps)const{
   const float Magnitude=FMath::Abs(SpeedMps);
-  if(Number(TEXT("monsterTruck"),0)>0)return FrontAngle*MonsterRearSteerRatio/(1+Magnitude*.18f);
+  if(Number(TEXT("monsterTruck"),0)>0){
+    if(RearRack.Mode==TerraSim::RearMode::Independent)
+      return RearRack.Rocker*FMath::DegreesToRadians(TireKitSteeringDegrees)*MonsterRearSteerRatio;
+    return FrontAngle*MonsterRearSteerRatio/(1+Magnitude*.18f);
+  }
   if(VehicleIndex==4){
     // Automatic four-wheel steering crosses neutral at 25 mph. The
     // catalogue solves the low-speed ratio from both axle paths.
@@ -42,9 +46,9 @@ float ATerraVehicle::RearSteering(float FrontAngle,float SpeedMps)const{
     const float Factor=Magnitude<=Crossover?
         Opposite*(1.f-FMath::SmoothStep(0.f,Crossover,Magnitude)):
         .06f*FMath::SmoothStep(Crossover,Crossover+10.f,Magnitude);
-    return FrontAngle*Factor;
+    return RearRack.ElectricAngle(FrontAngle,FrontAngle*Factor,Magnitude,SteeringSpanM(),AxleTrackM(1));
   }
-  if(VehicleIndex==5)return FrontAngle*FMath::Lerp(-.12f,.06f,FMath::Clamp((Magnitude-8)/18,0.f,1.f));
+  if(VehicleIndex==5)return FrontAngle*FMath::Lerp(Number(TEXT("rearSteeringRatio"),-.12f),.06f,FMath::Clamp((Magnitude-8)/18,0.f,1.f));
   return 0;
 }
 
@@ -266,6 +270,7 @@ void ATerraVehicle::SelectVehicle(int Index, bool StoreCurrentProfile) {
   Chassis->SetMassOverrideInKg(NAME_None,Mass);
   Chassis->SetCenterOfMass(FVector::ZeroVector);
   RepairDamage();
+  RearRack={};
   Gear = 0;
   Direction = 1;
   ReverseReleaseRequired=false;ReverseHold=0;
@@ -340,6 +345,7 @@ void ATerraVehicle::TeleportZone(int Index) {
                               ETeleportType::TeleportPhysics);
   for (auto &W : WheelState)
     W = FTerraWheel();
+  RearRack={};
   ResetContactTelemetry();
   ReleaseWinch();
   ReverseHold = 0;
@@ -458,6 +464,7 @@ bool ATerraVehicle::RecoverInPlace() {
   SetActorLocationAndRotation(Position,Upright,false,nullptr,ETeleportType::TeleportPhysics);
   Chassis->WakeAllRigidBodies();
   for(auto& W:WheelState)W=FTerraWheel();
+  RearRack={};
   ResetContactTelemetry();Overturned=false;Speed=Throttle=Steer=0;Brake=1;ReverseHold=0;
   ReverseReleaseRequired=false;RequireControlRelease=true;RecoveryBrakeHold=true;SpawnCooldown=.7f;
   ReleaseWinch();PreviousRoutePosition=Position;
@@ -577,7 +584,8 @@ void ATerraVehicle::Input(float Dt) {
   if(Press(A::Recover)){RecoverInPlace();return;}
   if(RequireControlRelease){
     Throttle=Steer=0;Brake=RecoveryBrakeHold?1.f:0.f;Reeling=false;
-    const bool Held=Down(A::Forward)||Down(A::Reverse)||Down(A::SteerLeft)||Down(A::SteerRight)||Down(A::HoldBrake)||Down(A::WinchReel)||
+    const bool Held=(HasRearModes()&&(Down(A::RearMode)||Down(A::TailLeft)||Down(A::TailRight)))||
+      Down(A::Forward)||Down(A::Reverse)||Down(A::SteerLeft)||Down(A::SteerRight)||Down(A::HoldBrake)||Down(A::WinchReel)||
       DownKey(EKeys::Up)||DownKey(EKeys::Down)||DownKey(EKeys::Left)||DownKey(EKeys::Right)||DownKey(EKeys::Gamepad_FaceButton_Bottom)||
       FMath::Abs(PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftX))>.1f||PC->GetInputAnalogKeyState(EKeys::Gamepad_RightTriggerAxis)>.05f||PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftTriggerAxis)>.05f;
     if(Held)return;
@@ -748,10 +756,13 @@ void ATerraVehicle::Simulate(float Dt) {
   if (Tracks && FMath::Abs(Speed) > 12)
     TotalTorque = 0;
   if (LowRange) TotalTorque *= FMath::Clamp(8.f-FMath::Abs(Speed),0.f,1.f);
+  // A lateral slide must not look stationary to the steering selector.
+  const float RackSpeed=FVector::VectorPlaneProject(Velocity,Up).Size();
+  UpdateRearRack(Dt,RackSpeed);
   const float SteerAngle =
       Steer * FMath::DegreesToRadians(TireKitSteeringDegrees) / (1 + FMath::Abs(Speed) * .025f) + DamageSteeringOffset();
   RackRadians=SteerAngle;
-  const float RearSteerAngle=RearSteering(SteerAngle,Speed);
+  const float RearSteerAngle=RearSteering(SteerAngle,RackSpeed);
   float TotalLoad = 0;
   ContactCount = 0;
   LastTireForceN = 0;

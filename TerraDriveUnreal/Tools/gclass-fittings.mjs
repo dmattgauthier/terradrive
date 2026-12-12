@@ -160,10 +160,13 @@ export function gMirror(g,m,s,classic,painted=false){
   const mount=(u,v,d)=>[s*(.896+d),1.251+v,.556-s*u];
   const foot=roundRect(0,0,.163,.090,.022);
   relief(assembly,m.gTrim,'gclass-mirror-plinth',mount,foot,-.019,.046,.11);
-  const pivot=(x,z,d)=>[s*.975+x,1.252+d,.533-z];
+  // Wider 4×4² mirrors clear the carbon arch tips. The pivot foot
+  // remains on the door, and the carrier and its optics move together.
+  const extension=painted?.0494:0;
+  const pivot=(x,z,d)=>[s*(.975+.5*extension)+x*(1+extension/.14),1.252+d,.533-z];
   turned(assembly,m.gTrim,'gclass-folding-arm',pivot,0,0,
     [[.070,-.027],[.070,-.020],[.063,-.011],[.052,.003],[.042,.030],[.042,.045]],{aspect:1.035});
-  const lens=(u,v,d=0)=>[s*.9985-u,1.337+v,.452-d-s*.069*u];
+  const lens=(u,v,d=0)=>[s*(.9985+extension)-u,1.337+v,.452-d-s*.069*u];
   const loop=classic?roundRect(0,0,.188,.166,.034,5):
     Array.from({length:56},(_,i)=>{
       const a=i*Math.PI/28,c=Math.cos(a),t=Math.sin(a);
@@ -186,13 +189,13 @@ export function gMirror(g,m,s,classic,painted=false){
     lens(x,y,-.004-.0027*(x/.09)**2),[],false,6).name='gclass-rear-facing-mirror-glass-'+s;
   const signal=(u,v,d)=>{
     const a=lerp(-.008,1.997,u);
-    return [s*(1.004+(.081+d)*Math.cos(a)),1.328+.013*(v-.5)+.014*(1-u)**2,
+    return [s*(1.004+extension+(.081+d)*Math.cos(a)),1.328+.013*(v-.5)+.014*(1-u)**2,
       .496+(.090+d)*Math.sin(a)];
   };
   surface(assembly,m.gSatin,32,3,(u,v)=>signal(u,v,.006),s>0).name='gclass-mirror-repeat-strip';
   surface(assembly,m.lens,32,3,(u,v)=>signal(u,v,.008),s>0);
   for(let j=0;j<11;j++)line(assembly,m.gTrim,[signal(j*.084,.05,.007),signal(j*.084,.95,.007)],.0011);
-  const base=(x,z,d)=>[s*.996+x,1.275-d,.532+z];
+  const base=(x,z,d)=>[s*(.996+extension)+x,1.275-d,.532+z];
   turned(assembly,m.rubber,'gclass-mirror-camera',base,0,0,[[.016,-.008],[.016,.008],[.012,.015],[.008,.016]],{n:24});
   relief(assembly,m.optic,'gclass-mirror-optic',base,oval(0,0,.009,.009,20),.002,.016,.066);
 }

@@ -1,4 +1,4 @@
-param([ValidateSet('Winch','SixWheel','Art','Coachwork','Cockpit','RainGlass','Orbit','UrusArt','Quarry','Interface','Mechanical','ElectricPressure','Rollover','Ruts','Garden','Transitions','Detail','Movement','RutTransitions','Perimeter','Challenges','RockCrawl','GraniteFit','Carcass','Expanded','Recovery','GraveRecovery','RolloverPerformance')][string]$Mode='SixWheel',[string]$OutputDirectory='',[int]$TimeoutSeconds=1800,[ValidateRange(-1,11)][int]$RolloverQuickVehicle=-1,[string]$PackageDirectory='',[switch]$QuarrySurvey,[ValidateRange(0,11)][int]$PerformanceVehicle=10,[ValidateRange(0,26)][int]$TireSizeStage=0,[switch]$LegacyRolledTires,[switch]$ContactDiagnostics,[ValidateRange(-1,11)][int]$ArtVehicle=-1,[string]$SavedBuild='',[ValidateRange(-1,11)][int]$GraniteVehicle=-1,[ValidateRange(-1,26)][int]$GraniteStage=-1,[switch]$GraniteRender,[switch]$GraniteRigidTires,[string]$GraniteBodyWitnesses='',[switch]$GraniteLedgeLocks,[ValidateRange(0,65)][int]$GranitePSI=0,[switch]$RolloverInPlace)
+param([ValidateSet('Winch','SixWheel','Art','Coachwork','Cockpit','RainGlass','Orbit','UrusArt','Quarry','Interface','Mechanical','ElectricPressure','Rollover','Ruts','Garden','Transitions','Detail','Movement','RutTransitions','Perimeter','Challenges','RockCrawl','GraniteFit','Carcass','Expanded','Recovery','GraveRecovery','RolloverPerformance')][string]$Mode='SixWheel',[string]$OutputDirectory='',[int]$TimeoutSeconds=1800,[ValidateRange(-1,11)][int]$RolloverQuickVehicle=-1,[string]$PackageDirectory='',[switch]$QuarrySurvey,[ValidateRange(0,11)][int]$PerformanceVehicle=10,[ValidateRange(0,26)][int]$TireSizeStage=0,[switch]$LegacyRolledTires,[switch]$ContactDiagnostics,[ValidateRange(-1,11)][int]$ArtVehicle=-1,[string]$SavedBuild='',[ValidateRange(-1,11)][int]$GraniteVehicle=-1,[ValidateRange(-1,26)][int]$GraniteStage=-1,[switch]$GraniteRender,[switch]$GraniteRigidTires,[string]$GraniteBodyWitnesses='',[switch]$GraniteLedgeLocks,[ValidateRange(0,65)][int]$GranitePSI=0,[switch]$RolloverInPlace,[ValidateSet(1152,1280,1440,1600)][int]$CaptureWidth=1600)
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'staged-package-content.ps1')
 if($RolloverQuickVehicle -ge 0 -and $Mode -ne 'Rollover'){throw '-RolloverQuickVehicle requires Rollover mode.'}
@@ -39,7 +39,9 @@ $taskFlags.Recovery='-TerraRecoveryOnly'
 $taskFlags.GraveRecovery='-TerraGraveRecoveryOnly'
 $taskFlags.RolloverPerformance='-TerraRolloverPerformanceOnly'
 $taskQuality=if($Mode -in @('Winch','Art','Coachwork','Cockpit','RainGlass','Orbit','UrusArt','Quarry','Garden','Ruts','Transitions','Detail','RutTransitions','Carcass','Expanded')){2}else{0}
-$taskArguments=@('-unattended','-windowed','-ForceRes','-RenderOffscreen','-ResX=1600','-ResY=900','-NoSound','-NoTrace','-NoTraceServer','-TerraValidate','-TerraCapture','-TerraTestFPS=20',('-TerraGraphicsMode='+$taskQuality),$taskFlags[$Mode],
+if($Mode -eq 'RolloverPerformance' -and $CaptureWidth -ne 1600){throw 'Keep the performance comparison at 1600x900.'}
+$taskHeight=[int]($CaptureWidth*9/16)
+$taskArguments=@('-unattended','-windowed','-ForceRes','-RenderOffscreen',('-ResX='+$CaptureWidth),('-ResY='+$taskHeight),'-NoSound','-NoTrace','-NoTraceServer','-TerraValidate','-TerraCapture','-TerraTestFPS=20',('-TerraGraphicsMode='+$taskQuality),$taskFlags[$Mode],
  ('-TerraReport="'+$taskReport+'"'),('-TerraCaptureDir="'+$taskCaptures+'"'),('-TerraGarage="'+(Join-Path $taskOutput 'garage.json')+'"'),('-TerraGraphics="'+(Join-Path $taskOutput 'graphics.json')+'"'),('-TerraControls="'+(Join-Path $taskOutput 'controls.json')+'"'),('-UserDir="'+(Join-Path $taskOutput 'User')+'"'),('-abslog="'+(Join-Path $taskOutput 'game.log')+'"'),
  '-ini:Engine:[/Script/Engine.Engine]:bUseFixedFrameRate=True','-ini:Engine:[/Script/Engine.Engine]:FixedFrameRate=20.0')
 if($Mode -eq 'RolloverPerformance'){$taskArguments=@($taskArguments|Where-Object {$_ -notlike '-ini:Engine:*'});$taskArguments+=('-TerraPerfVehicle='+$PerformanceVehicle)}
@@ -102,7 +104,7 @@ try{
  if(!(Test-Path -LiteralPath $taskReport) -or (Get-Item -LiteralPath $taskReport).LastWriteTime -lt $taskStart){throw 'No fresh native result'}
  $taskResult=Get-Content -LiteralPath $taskReport -Raw|ConvertFrom-Json;$taskFailed=@($taskResult.tests|Where-Object {!$_.pass})
  $taskReceipt.checks=@($taskResult.tests).Count;$taskReceipt.failed=$taskFailed
- $taskExpected=@{SixWheel=35;Garden=10;Art=132;Coachwork=150;Cockpit=209;RainGlass=101;Winch=288;Orbit=732;UrusArt=7;Quarry=16;Interface=166;ElectricPressure=288;Rollover=685;Ruts=117;Transitions=53;Detail=15;Movement=145;RutTransitions=64;Perimeter=5;Challenges=27;RockCrawl=22;Carcass=33;Expanded=351;Recovery=48;GraveRecovery=34;RolloverPerformance=59}[$Mode]
+ $taskExpected=@{SixWheel=35;Garden=10;Art=132;Coachwork=150;Cockpit=209;RainGlass=101;Winch=288;Orbit=732;UrusArt=7;Quarry=16;Interface=170;ElectricPressure=288;Rollover=685;Ruts=117;Transitions=53;Detail=15;Movement=145;RutTransitions=64;Perimeter=5;Challenges=27;RockCrawl=22;Carcass=33;Expanded=375;Recovery=48;GraveRecovery=34;RolloverPerformance=59}[$Mode]
  if($Mode -eq 'Mechanical'){$taskExpected=& (Join-Path $PSScriptRoot 'mechanical-coverage.ps1') -OutputDirectory $taskOutput -StartTime $taskStart}
  if($GraniteLedgeLocks){$taskExpected=4}
  elseif($Mode -eq 'GraniteFit'){
@@ -219,7 +221,7 @@ try{
   }
  }
  if($Mode -eq 'Art'){$taskArtVehicles=if($ArtVehicle -ge 0){@($ArtVehicle)}else{@(0..11)};foreach($taskVehicle in $taskArtVehicles){foreach($taskView in 0..9){$taskExpectedCaptures+=('native-vehicle-'+$taskVehicle+'-hero-'+$taskView+'.png')}}}
- if($Mode -eq 'Expanded'){$taskExpectedCaptures+=@('native-granite-entry-oblique.png','native-granite-entry-close.png','expanded-tire-garage-2.png','expanded-tire-garage-10.png','expanded-tire-garage-11.png');foreach($taskVehicle in 0..11){$taskExpectedCaptures+=('expanded-largest-tires-'+$taskVehicle+'.png');$taskExpectedCaptures+=('expanded-recovered-'+$taskVehicle+'.png')}}
+ if($Mode -eq 'Expanded'){$taskExpectedCaptures+=@('expanded-rack-front.png','expanded-rack-crab.png','expanded-rack-switch.png','expanded-rack-return.png','native-granite-entry-oblique.png','native-granite-entry-close.png','expanded-tire-garage-2.png','expanded-tire-garage-10.png','expanded-tire-garage-11.png');foreach($taskVehicle in 0..11){$taskExpectedCaptures+=('expanded-largest-tires-'+$taskVehicle+'.png');$taskExpectedCaptures+=('expanded-recovered-'+$taskVehicle+'.png')}}
  if($Mode -eq 'RolloverPerformance'){foreach($taskZone in @(0,2,6)){foreach($taskRoll in @(0,90,180)){$taskExpectedCaptures+=('roll-perf-v'+$PerformanceVehicle+'-z'+$taskZone+'-r'+$taskRoll+'.png')}}}
  if($Mode -eq 'Recovery'){foreach($taskCase in 0..3){foreach($taskPose in @('before','after')){$taskExpectedCaptures+=('native-recovery-'+$taskCase+'-'+$taskPose+'.png')}}}
  if($Mode -eq 'Ruts'){

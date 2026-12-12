@@ -10,14 +10,20 @@ const bumpByStyle={
   g580:[.094,.101],g63:[.126,.132],g63six:[.141,.145]
 };
 
-// Outside front tire sweep at parking speed. Japan's minimum turning
-// radius follows the tire centre. North American curb diameters include
-// the outside of its section. Do not fit wall-to-wall body sweeps here.
+// The reference can be the outside tire edge, outer wheel centre, inside
+// tire, or a wall. The wall point is the horizontal support at the bumper
+// corner, measured from the middle of the two axles. The native test
+// independently sweeps every cooked body vertex on both locks.
 const foot=.3048;
 const turns={
   jeep:{diameterM:38.8*foot},bronco:{diameterM:12.13},
   sedan:{diameterM:38.1*foot},van:{diameterM:45.2*foot},
   hummer:{diameterM:35.4*foot,rearInsideDegrees:10},
+  urus:{diameterM:11.80,rearInsideDegrees:3},
+  earthcruiser:{diameterM:36*foot,inside:true},
+  g580:{diameterM:13.6,wall:true},
+  g63:{diameterM:13.4,wall:true},
+  g63six:{diameterM:14.9},
   subaru22b:{diameterM:2*5.2,centerline:true}
 };
 
@@ -31,12 +37,22 @@ export function nominalStroke(spec,axle){
 }
 
 function stockLock(spec,turn){
+  // Split the scrub of the two fixed tandem axles about their midpoint.
+  const offsets=spec.axleOffsetsM;
+  const span=offsets?.length===3?offsets[0]-(offsets[1]+offsets[2])*.5:spec.wheelbase;
+  if(turn.wall||turn.inside){
+    const r=turn.diameterM*.5;
+    const corner=[.95602,2.26630];
+    const axis=turn.wall?Math.sqrt(r*r-(corner[1]+span*.5)**2)-corner[0]:
+      r+.5*(axleTrackM(spec,1)+(spec.rearTireWidth??spec.tireWidth));
+    return {stockSteeringDegrees:Number((Math.atan(span/axis)*180/Math.PI).toFixed(6))};
+  }
   const target=.5*(turn.diameterM-(turn.centerline?0:spec.tireWidth));
   const half=axleTrackM(spec,0)*.5;
   // For opposite steer, the inner rear tire and outside front tire
   // describe circles about a single instantaneous centre.
   const rear=Math.tan((turn.rearInsideDegrees??0)*Math.PI/180);
-  const radius=slope=>(spec.wheelbase+axleTrackM(spec,1)*.5*rear)/(slope+rear);
+  const radius=slope=>(span+axleTrackM(spec,1)*.5*rear)/(slope+rear);
   let lo=0,hi=Math.PI*.25;
   for(let i=0;i<40;i++){
     const a=(hi+lo)*.5;
@@ -47,7 +63,7 @@ function stockLock(spec,turn){
   }
   const output={stockSteeringDegrees:Number((hi*180/Math.PI).toFixed(6))};
   if(rear){
-    const rack=Math.tan(hi)-spec.wheelbase/radius(Math.tan(hi));
+    const rack=Math.tan(hi)-span/radius(Math.tan(hi));
     output.rearSteeringRatio=Math.atan(rack)/hi;
   }
   return output;

@@ -103,7 +103,8 @@ for(const index of selected.length?selected:VEHICLES.map((s,i)=>i)){
       const r=Math.max(tire.maxRadialM,nominal),w=tire.maxAxialHalfWidthM*ratio;
       for(let level=0;level<=3;level++)for(const side of [-1,1]){
         const x=side*(axleTrackM(spec,axle)+fit.trackExtraM+.035*level)*.5;
-        const lock=Math.atan(Math.abs(Math.tan(axle?rear:front))/Math.max(.35,1-Math.abs(x)*curvature));
+        const automatic=Math.atan(Math.abs(Math.tan(axle?rear:front))/Math.max(.35,1-Math.abs(x)*curvature));
+        const lock=axle&&spec.bodyStyle==='hummer'?Math.max(automatic,10*deg):automatic;
         const steps=Math.ceil(lock/deg),angle=steps?lock/steps:0;
         // Between samples the widest corner can advance
         // by at most the chord at this radius. Include a further 5 mm gap.

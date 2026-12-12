@@ -249,11 +249,12 @@ For a narrow C++ iteration against an already accepted asset cook, `Tools/stage-
 |---|---|
 | W / S or arrows | Drive; keep opposite input held through a full stop for 0.65 seconds to select reverse/forward |
 | A / D or arrows | Progressive steering |
+| G | HUMMER EV SUV with wheels centered at a crawl or stopped. Tap for front steering only, hold six seconds for CrabWalk. Tap again for automatic. |
+| G, then N / M | Grave Digger with wheels centered and stopped. Tap G to select independent rear steering. Hold N for a left turn or M for a right turn. Release to recenter, then tap G at rest for assistance. |
 | Space | Brake and hold; does not select reverse |
 | Right mouse + mouse | Orbit in chase view or look around the cabin. Release to face forward in driver view. |
 | C | Cycle from chase to near, driver's seat and back to chase |
 | 1–9 | Trail, tarmac, rock, mud, marsh, sand, Summit park, snow, Granite Trials |
-
 | J | Cycle challenge routes, including [Perimeter Expedition](docs/perimeter-expedition.md) |
 | V | Open vehicle selection while stopped |
 | T | Equip/remove supported flotation tracks while stopped; select the factory diameter in Tires first |

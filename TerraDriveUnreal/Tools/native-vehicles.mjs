@@ -47,13 +47,18 @@ const StandardG63=makeG(false);
 // Original native portal variants. Dimensions/output are reference quantities;
 // CG, rates, pressures, portal drop and torque distribution are simulator tuning.
 export const G63={...StandardG63,name:'Mercedes-AMG G 63 4x4 squared',year:2023,gClassVariant:'squared',
- trim:'4.0 V8 / factory portal axles / 22-inch wheels',width:2.10,height:2.250,mass:2965,curbMass:2965,
- massStatus:'Estimated operating mass for the portal-axle variant',track:1.78,trackFront:1.78,trackRear:1.78,
+ trim:'4.0 V8 / factory portal axles / 22-inch wheels',width:2.095,height:2.255,length:4.939,
+ wheelbase:2.872,track:1.764,trackFront:1.764,trackRear:1.758,frontWeightFraction:.55,
+ mass:2865,curbMass:2865,massStatus:'Factory 4x4 squared EU kerb mass including the driver.',
+ // The simple boxes stop at the bumpers. The high spare is in the baked hulls.
+ bodyFrontEndM:2.343-.05*2.872,bodyRearEndM:2.292+.05*2.872,topSpeedMPH:210/1.609344,
  tireSize:'325/55R22',tireRadius:.45815,tireWidth:.325,rearTireWidth:.325,tireType:'mud-terrain',rimDiameterInches:22,
  cgHeight:1.03,clearance:.351,factoryPortalLiftM:.21,
  suspension:{...StandardG63.suspension,travel:.26,restLength:.40,springRate:62000,damping:6800},
  notes:[...StandardG63.notes,'Factory 4x4 squared portal stance; upgraded portal stages reinforce/regear the original drop boxes rather than stack another conversion.'],
- sources:[...StandardG63.sources,'https://www.mercedes-amg.com/en/mercedes-amg-g63-4x4-walkaround']};
+ sources:[...StandardG63.sources,'https://www.mercedes-amg.com/en/mercedes-amg-g63-4x4-walkaround',
+   'https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/mercedes-benz/g-klasse/463-facelift-6/333606/',
+   'https://mbpassion.de/2022/06/alle-technischen-details-zum-mercedes-amg-g-63-4x4%C2%B2/']};
 export const G63SIX={...StandardG63,id:'mercedes-amg-g63-6x6',name:'Mercedes-Benz G 63 AMG 6x6',year:2014,
  bodyStyle:'g63six',gClassVariant:'six',color:'#b5b7aa',trim:'5.5 biturbo V8 / three portal axles / five locks',
  powerHP:400000/745.699872,torqueNm:760,torqueLbFt:760/1.3558179483,mass:3850,curbMass:3850,

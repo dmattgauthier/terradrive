@@ -14,38 +14,47 @@ struct WaterOnGlass
             phase >= crossing ? crossing : position >= 2. ? -crossing : -1.;
         return saturate(phase - previous);
     }
-    // Surface tension holds small drops. Larger ones creep down the glass
-    // and leave fine trails. All sizes are measured on the actual pane.
-    float4 Beads(float2 xy, float scale, float footprint, float age, float water,
-                 float time, float slide)
+    // Static drops and two moving populations use different orientations.
+    // Randomly stagger each column and allow gaps in all three layers.
+    float4 Beads(float2 xy, float2 turn, float scale, float footprint, float age,
+                 float water, float time, float slide, float density, float seed)
     {
         float2 pitch = scale*float2(1.,1.+slide*1.9);
-        float2 cells = xy/pitch;
+        float2 q = float2(dot(xy,float2(turn.x,-turn.y)),dot(xy,turn.yx));
+        float2 cells = q/pitch + float2(seed,.347*seed);
+        float col = frac(floor(cells.x)*.618034);
+        cells.y += frac((col+.357)*col*31.17);
         float2 id = floor(cells);
-        float3 hash = frac(id.xyx*float3(.1031,.1030,.0973));
-        hash += dot(hash,hash.yzx+33.33);
-        hash = frac((hash.xxy+hash.yzz)*hash.zyx);
-        float life = frac(time*(.15+.21*hash.z)+hash.x);
-        float newDrop = smoothstep(.0,.07,life)*(1.-smoothstep(.85,1.,life));
+        float4 h = frac(id.xyxy*float4(.1031,.1030,.0973,.1099));
+        h += dot(h,h.wzxy+33.33);
+        h = frac((h.xxyz+h.yzzw)*h.zywx);
+        float life = frac(time*(.15+.21*h.z)+h.x);
+        float fresh = smoothstep(0.,.07,life)*(1.-smoothstep(.85,1.,life));
         float regrowth = smoothstep(.04,.76,age);
-        float active = smoothstep(hash.z*.96,hash.z*.96+.15,water*regrowth);
-        float rise = smoothstep(.20,.86,life);
-        float2 offset = (hash.xy-.5)*float2(.61,.62-slide*.45);
-        offset.y += slide*(rise-.50)*.67;
-        offset.x += slide*.043*sin(13.*life+hash.z*17.);
+        float active = smoothstep(h.w-.055,h.w+.055,water*regrowth*density)*regrowth;
+        float rise = smoothstep(.17,.87,life);
+        float r = (.063+.120*h.z*h.z)*(.66+.34*fresh);
+        float2 extent = float2(1.,1.04+slide*(.29+.35*rise));
+        float2 jitter = float2(.92-2.*r,.88-2.*r-slide*.31);
+        float2 offset = (h.xy-.5)*jitter;
+        offset.y += slide*(rise-.50)*.61;
+        offset.x += slide*.033*sin(13.*life+h.z*17.);
         float2 p = (frac(cells)-.5-offset)*pitch/scale;
-        float r = (.079+.091*hash.y)*(.67+.33*newDrop);
-        float aa = max(.008,.60*footprint/scale);
-        float2 slope = p/float2(1.,1.09+slide*.51);
+        float aa = max(.006,.56*footprint/scale);
+        float2 slope = p/extent;
         float rad = length(slope);
         float drop = 1.-smoothstep(r-aa,r+aa,rad);
-        float stream = (1.-smoothstep(.018,.052+aa,abs(p.x+.018*sin(p.y*14.))))*
+        float stream = (1.-smoothstep(.009,.042+aa,abs(p.x+.021*sin(p.y*14.+h.y*6.))))*
             smoothstep(-.70,-.23,p.y)*(1.-smoothstep(-.10,.0,p.y))*slide*rise;
-        float amp = active*saturate(water*3.)*lerp(.4,1.,newDrop)*
-            (1.-smoothstep(.18,.48,footprint/scale));
-        float glitter = 1.-smoothstep(.12,.45+aa/r,length(slope/r-float2(-.28,.49)));
-        return float4(slope/r*drop*.82+float2(p.x*9.,0.)*stream,
-                      drop+stream*.53,glitter*drop)*amp;
+        float amp = active*saturate(water*3.)*lerp(.30,1.,fresh)*
+            (1.-smoothstep(.17,.48,footprint/scale));
+        // Undo the coordinate rotation before computing the normal and the
+        // highlight. The light should not rotate with the sampling pattern.
+        float2 n = float2(dot(slope,turn),dot(slope,float2(-turn.y,turn.x)))/r;
+        float glitter = 1.-smoothstep(.13,.43+aa/r,length(n-float2(-.28,.49)));
+        float rim = (1.-smoothstep(.04,.29+aa/r,abs(rad/r-.86)))*saturate(-n.y);
+        return float4(n*drop*.82+float2(p.x*9.,0.)*stream,
+                      drop+stream*.53,(glitter+rim*.22)*drop)*amp;
     }
 };
 WaterOnGlass pane;
@@ -53,7 +62,12 @@ float age = min(pane.SincePass(Mask.r,Film.y),min(pane.SincePass(Mask.g,Film.y),
     pane.SincePass(Mask.b,Film.y)));
 float2 xy = UV*Metres;
 float pixel = max(length(ddx(xy)),length(ddy(xy)));
-float4 drops = pane.Beads(xy,.010,pixel,age,Film.z,Film.w,0.)
-    + pane.Beads(xy+.37,.021,pixel,age,Film.z,Film.w,1.);
+// Vary local retention over several centimetres, independently of the
+// sub-millimetre blade mask. Long streaks still follow the pane's fall.
+float2 grain = xy + .0018*sin(xy.yx*float2(74.,63.)+xy*31.);
+float pool = .87 + .12*sin(dot(xy,float2(16.3,36.1))) + .16*sin(dot(xy,float2(48.7,-14.2)));
+float4 drops = pane.Beads(grain,float2(.8,.6),.0087,pixel,age,Film.z,Film.w,0.,.63*pool,3.837)
+    + pane.Beads(xy,float2(.946,-.324),.0149,pixel,age,Film.z,Film.w,.14,.53*pool,14.37)
+    + pane.Beads(xy,float2(1.,0.),.0245,pixel,age,Film.z,Film.w,1.,.64*pool,53.91);
 drops.z = saturate(drops.z + .052*Film.z*smoothstep(.16,.96,age));
 return drops;

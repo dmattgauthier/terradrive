@@ -9,6 +9,7 @@
 #include "../Source/TerraDrive/TerraSoilVariation.h"
 #include "../Source/TerraDrive/TerraBodyFilm.h"
 #include "../Source/TerraDrive/TerraWindscreen.h"
+#include "../Source/TerraDrive/TerraRearSteer.h"
 #include "../Source/TerraDrive/TerraRecoveryLine.h"
 #include <memory>
 #include <array>
@@ -21,6 +22,59 @@
 static int count=0;
 void check(bool value,const char* name){++count;if(!value){std::cerr<<"FAIL "<<name<<'\n';std::exit(1);}}
 int main(){
+    {
+        using TerraSim::RearMode;
+        using TerraSim::RearRack;
+        for(int hz:{20,30,60,120}){
+            const float dt=1.f/hz;
+            RearRack rack;
+            for(int i=0;i<hz*7;++i)rack.Step(dt,-1,0,true,false,true,0);
+            rack.Step(dt,-1,0,true,false,false,0);
+            check(rack.Mode==RearMode::Automatic,"rear mode stays automatic above crawl speed in reverse");
+            rack.Step(dt,0,0,true,false,true,0);
+            rack.Step(dt,0,0,true,false,false,0);
+            check(rack.Mode==RearMode::FrontOnly&&rack.ElectricAngle(.45f,-.1f,2,3.218f,1.863f)==0,
+                "rear rack straight in front-only mode");
+            for(int i=0;i<hz*6-1;++i)rack.Step(dt,0,0,true,false,true,0);
+            check(rack.Mode==RearMode::FrontOnly,"short hold cannot engage diagonal drive");
+            rack.Step(dt,0,0,true,false,true,0);
+            rack.Step(dt,0,0,true,false,false,0);
+            check(rack.Mode==RearMode::Crab,"six second steering hold");
+            for(float front:{-.665f,-.076f,.076f,.665f}){
+                const float rear=rack.ElectricAngle(front,-.19f*front,4,3.218f,1.863f);
+                const float inner=TerraSim::AckermannAngle(rear,front,std::copysign(.9315f,front),-3.218f);
+                check(std::abs(front)<.17f?rear==front:std::abs(std::abs(inner)-RearRack::MaxAngle)<.00001f,
+                    "diagonal to the ten degree inside rear stop in both directions");
+                check(std::abs(rack.ElectricAngle(front,front*.04f,14,3.218f,1.863f)-front*.04f)<.00001f,
+                    "rear follows automatic map above the operating range");
+            }
+            for(int i=0;i<hz*7;++i)rack.Step(dt,12,.1f,true,false,false,0);
+            rack.Step(dt,0,0,true,false,false,0);
+            for(int i=0;i<hz*9;++i)rack.Step(dt,12,.1f,true,false,false,0);
+            check(rack.Mode==RearMode::Crab,"brief overspeed intervals do not accumulate");
+            for(int i=0;i<hz*2;++i)rack.Step(dt,12,.1f,true,false,false,0);
+            check(rack.Mode==RearMode::Automatic,"sustained overspeed exits CrabWalk");
+            rack.Step(dt,0,0,true,false,true,0);
+            rack.Step(dt,0,0,true,false,false,0);
+            rack.Step(dt,4,.66f,true,false,true,0);
+            rack.Step(dt,4,.66f,true,false,false,0);
+            check(rack.Mode==RearMode::FrontOnly&&rack.WaitForCenter,"no rack snap mid-turn");
+            rack.Step(dt,4,0,true,false,false,0);
+            check(rack.Mode==RearMode::Automatic&&!rack.WaitForCenter,"automatic resumes on center");
+            rack.Step(dt,0,0,true,true,true,0);
+            rack.Step(dt,0,0,true,true,false,0);
+            for(int i=0;i<hz*3;++i)rack.Step(dt,1,.1f,true,true,false,-1);
+            check(rack.Mode==RearMode::Independent&&rack.Rocker<-.999f,
+                "independent rocker can turn against the wheel");
+            for(int i=0;i<hz;++i)rack.Step(dt,1,0,true,true,false,0);
+            check(std::abs(rack.Rocker+2.f/3.f)<.0001f,"time to return to center under hydraulic power");
+            for(int i=0;i<hz*3;++i)rack.Step(dt,1,0,true,true,false,0);
+            check(rack.Rocker==0,"rear switch returns to center without overshoot");
+            rack.Step(dt,0,0,false,false,true,1);
+            check(rack.Mode==RearMode::Automatic&&!rack.Pressed,"no rack state carried to another vehicle");
+        }
+    }
+
     {
         using TerraSim::ResolveRecovery;
         using TerraSim::RecoverySpeed;

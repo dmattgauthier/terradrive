@@ -10,7 +10,8 @@ import {panelJoint} from './coachwork-craft.mjs';
 
 const arch=[[0,1.114],[.193,1.114],[.247,1.109],[.290,1.098],[.332,1.075],
   [.365,1.031],[.400,.969],[.551,.629],[.573,.597]];
-export const portalOpening=z=>station(arch,Math.abs(Math.abs(z)-1.445),1);
+export const portalAxleZ=1.436;
+export const portalOpening=z=>station(arch,Math.abs(Math.abs(z)-portalAxleZ),1);
 
 // US clearance lamps run independently of the brakes. Share the front
 // spoiler's swept/tipped tool surface, including both outboard lenses.
@@ -129,7 +130,7 @@ export function portalCarrier(holder,spare,m,carbon,r){
   // The central saddle is bolted to the door below the window. It must
   // contact both skins even with the thick spare lifted away from them.
   relief(holder,black,'g63-squared-spare-foot',back,
-    roundRect(0,-.125,.427,.386,.053),-.225,-.077,.075);
+    roundRect(0,-.125,.427,.386,.053),-.248,-.077,.075);
   const rib=(mat,name,radius,depth,thickness,n=72)=>{
     turned(spare,mat,name,back,0,0,[[radius+.004,depth-thickness],[radius+.004,depth],
       [radius,depth+.002],[radius-.004,depth],[radius-.004,depth-thickness]],{n});
@@ -286,7 +287,7 @@ export function bumperCorners(g,m,s){
     const front=direction>0,high=front?.997:.866;
     const end=(u,v)=>{
       const y=lerp(.682,high,v);
-      const z0=1.445+.628-.442*(y-.614);
+      const z0=portalAxleZ+.628-.442*(y-.614);
       const z=lerp(z0,front?2.136:2.175,u);
       const height=1-(1-v)**5;
       return [s*lerp(1.019,.939,u**.807)-s*.020*(1-height),y,direction*z];

@@ -19,7 +19,7 @@ export function buildSUV(view, geometry, bronco, mirrorFinish) {
     // an open strip under the doors/quarter. Re-forming the continuous shell
     // closes that joint without attaching a separate horizontal trim bar.
     const doorTop=belt+(bronco?.052:0);
-    const stations = [[tail, half - (bronco?.018:.054), bronco?doorTop:1.15], [tail + .23, half, doorTop], [-1.42, half, doorTop], [-.50, half - .008, doorTop], [.50, half, doorTop], [.78, frontHalf, hood - .016], [1.48, frontHalf - .016, hood - .042], [nose - .12, bronco ? frontHalf - .008 : half - .070, 1.185], [nose, half - .027, 1.16]];
+    const stations = [[tail, half - (bronco?.018:.054), bronco?doorTop:1.15], [tail + .23, half, doorTop], [-1.42, half, doorTop], [-.50, half - .008, doorTop], [.50, half, doorTop], [.78, frontHalf, hood - .016], [1.48, bronco?frontHalf-.016:.722, hood - .042], [nose - .12, bronco ? frontHalf - .008 : .685, 1.185], [nose, bronco?half-.027:.674, 1.16]];
     const sideBulge=bronco?.011:.008, shoulder=bronco?.020:.040;
     const bodySkin=lowerShell(g, m.paint, stations, wb, .494, .50, .435, .027, sideBulge, shoulder, {cabin:{rear:tail+.08,front:.575,half:half-.085},matchShoulderCaps:true});
     // Bronco's doors have a shallow upper shoulder and a swept-in lower
@@ -93,7 +93,7 @@ export function buildSUV(view, geometry, bronco, mirrorFinish) {
     // narrowed the back by more than six inches and pinched the whole nose.
     const hoodWidth = bronco ? 1.63 : 1.55, hoodRear=bronco?.700:.748;
     const hoodHalf=v=>{
-      return bronco?hoodWidth/2-v*.008:.775-v*.013+.004*Math.sin(v*Math.PI);
+      return bronco?hoodWidth/2-v*.008:.775-v*.100+.004*Math.sin(v*Math.PI);
     };
     const hoodSample=(u,v)=>{
       const z = THREE.MathUtils.lerp(hoodRear, nose + .030, v), x = u * 2 - 1;
@@ -262,7 +262,37 @@ export function buildSUV(view, geometry, bronco, mirrorFinish) {
       pillar(.607,frontRoof,.045,m.paint);
       pillar(-.441,-.45,bronco?.037:.028,bronco?m.black:m.paint);
       // The removable hardtop's rear quarter is a single molded panel with a real glass aperture.
-      const quarterOuter=[[-1.205,belt+.012],[tail+.012,belt+.012],[tail+.012,top-.052],[-1.24,top-.052]];
+      // Roll the quarter into the lift-glass seal. In a rear view the
+      // old flat ends were two open knife edges with sky between them
+      // and the hatch. Each corner is one continuous exterior section.
+      const edgeZ=tail+(bronco?.078:.064);
+      const corner=(u,v,liner=0)=>{
+        const y=THREE.MathUtils.lerp(belt-(bronco?.007:.054),top-.052,v);
+        const f=clamp((y-belt-.025)/(top-belt-.090),0,1);
+        const shoulder=Math.abs(sideX(y));
+        const end=Math.max(0,.065-Math.min(y-belt-.025,top-.065-y));
+        const reveal=THREE.MathUtils.lerp(half-.043,roofHalf-.034,f)-.012-.072*(1-THREE.MathUtils.smoothstep(.065-end,0,.065));
+        const face=tail+.003+f*.015;
+        const a=u*Math.PI*.5;
+        const x=shoulder-(shoulder-reveal)*(1-Math.sin(a))-liner*Math.sin(a);
+        const z=face+(edgeZ-face)*(1-Math.cos(a))+liner*Math.cos(a);
+        return [side*x,y,z];
+      };
+      const returnPanel=surface(g,roofMaterial,18,32,(u,v)=>corner(u,v),side>0);
+      returnPanel.name='hardtop-formed-rear-corner-'+side;
+      surface(g,m.black,18,32,(u,v)=>corner(u,v,.012),side<0).name='hardtop-corner-liner';
+      for(const v of [0,1]){
+        surface(g,roofMaterial,18,5,(u,t)=>{
+          const p=corner(u,v);
+          if(!v)return corner(u,v,.012*t);
+          const z=p[2],width=roofWidth(z);
+          const x=Math.min(width-.003,Math.abs(p[0]));
+          return [THREE.MathUtils.lerp(p[0],side*x,t),
+            THREE.MathUtils.lerp(p[1],roofProfile(x,width)-.0005,t),z];
+        },(side>0)===!!v).name=v?'hardtop-corner-crown':'hardtop-corner-foot';
+      }
+      const quarterOuter=[[-1.205,belt+.012],[tail+.245,belt+.012],
+        [edgeZ,belt-(bronco?.007:.054)],[edgeZ,top-.052],[-1.24,top-.052]];
       const quarterHole=roundedOutline([[-1.322,belt+.099,0],[tail+.135,belt+.099,0],[tail+.135,top-.154,0],[-1.335,top-.144,0]],.067).map(([z,y])=>[z,y]);
       perforatedFace(g,roofMaterial,quarterOuter,[quarterHole],(z,y)=>[sideX(y),y,z],.06,side>0);
       windowPanel(g,{...m,glass:m.privacyGlass||m.glass},quarterHole.map(([z,y])=>[sideX(y)+side*.003,y,z]),.024,.04);
@@ -304,7 +334,7 @@ export function buildSUV(view, geometry, bronco, mirrorFinish) {
           cylinder(g, m.dark, side * (half + 0.045), y, front + 0.013, 0.010, 0.074, 'y', 10);
         }
       }
-      for (const az of [f, r]) view._fender(side, az, half, bronco);
+      for (const az of [f, r]) view._fender(side, az, half, bronco,skinX);
       if(bronco)roundedBox(g, m.black, side * (half + 0.054), 0.476, -0.07, 0.10, 0.075, 1.92, 0.018);
       else{
         // Rubicon's wheel-to-wheel rail hugs the rocker and rises into capped ends.
@@ -327,22 +357,25 @@ export function buildSUV(view, geometry, bronco, mirrorFinish) {
       // The two molded mirror shells have different silhouettes. A swept cap
       // rounds into the outer rim and leaves the convex glass inside its reveal.
       // Normalizing the outline retains Ford's 2.189 m standard-mirror width.
-      const mirrorX=bronco?2.189/2-.105:half+.188,mirrorY=bronco?1.412:1.414;
+      // The JL cap stands taller than it is wide, with only a small
+      // overhang beyond the black flares. The Ford retains a wide cap.
+      const mirrorHalf=bronco?.105:.083;
+      const mirrorX=(bronco?2.189:2.004)/2-mirrorHalf,mirrorY=bronco?1.412:1.451;
       const mirrorOutline=roundedOutline((bronco?
         [[-1,-.62],[-.69,-1],[.69,-.96],[1,-.69],[1,.75],[.74,1],[-.72,1],[-1,.72]]:
         [[-1,-.61],[-.68,-1],[.68,-.91],[1,-.63],[.97,.71],[.64,1],[-.75,.94],[-1,.56]]
       ).map(([x,y])=>[x,y,0]),.19,6);
-      const extent=Math.max(...mirrorOutline.map(p=>Math.abs(p[0]))),mirrorH=bronco?.090:.103;
+      const extent=Math.max(...mirrorOutline.map(p=>Math.abs(p[0]))),mirrorH=bronco?.090:.100;
       const mirrorPoint=(i,r,depth)=>{
         const [x,y]=mirrorOutline[i%mirrorOutline.length];
-        return [side*(mirrorX+x/extent*.105*r),mirrorY+y*mirrorH*r,.421+depth+.010*x*r];
+        return [side*(mirrorX+x/extent*mirrorHalf*r),mirrorY+y*mirrorH*r,.421+depth+.010*x*r];
       };
       // Flat cast foot, rounded pivot and a short wide support replace the
       // previous single round rod, while keeping the factory door mounting.
       const mirrorFoot=new THREE.Group();mirrorFoot.position.x=side*(half+.020);g.add(mirrorFoot);
       profile(mirrorFoot,m.black,[[.485,1.318],[.615,1.319],[.603,1.357],[.515,1.373]],.064,.007);
-      const arm=new THREE.Mesh(new THREE.SphereGeometry(1,24,12),m.black);arm.scale.set(.100,.031,.055);finish(arm,g,side*(mirrorX-.064),1.351,.532);
-      cylinder(g,m.dark,side*(mirrorX-.013),1.358,.530,.032,.044,'y',20);
+      const arm=new THREE.Mesh(new THREE.SphereGeometry(1,24,12),m.black);arm.scale.set(bronco?.100:.053,.031,.055);finish(arm,g,side*(mirrorX-(bronco?.064:.032)),1.351,.532);
+      cylinder(g,m.dark,side*(mirrorX-.013),bronco?1.358:1.374,.530,.032,bronco?.044:.080,'y',20);
       // Continuous curved shoulder and a rolled rear flange. The old glass
       // ended short of the shell, leaving a gap around the reflective pane.
       const mirrorSurface=(material,steps,section)=>surface(g,material,mirrorOutline.length,steps,(u,v)=>{
@@ -555,12 +588,12 @@ export function buildSUV(view, geometry, bronco, mirrorFinish) {
         return p;
       },'BRONCO',.848,.064,{depth:.007,bevel:.001,gap:.151});
     } else {
-      const outline=roundedOutline([[-.817,.857,0],[.817,.857,0],[.828,1.133,0],[.755,1.216,0],[-.755,1.216,0],[-.828,1.133,0]],.048).map(([x,y])=>[x,y]);
+      const outline=roundedOutline([[-.625,.857,0],[.625,.857,0],[.705,1.072,0],[.697,1.154,0],[.656,1.216,0],[-.656,1.216,0],[-.697,1.154,0],[-.705,1.072,0]],.048).map(([x,y])=>[x,y]);
       // MY24's slimmer grille uses one textured black insert, gray metallic
       // slot bezels and a painted perimeter. The former paint between seven
       // long bright slots incorrectly represented the pre-refresh front.
-      const insert=roundedOutline([[-.778,.876,0],[.778,.876,0],[.795,1.113,0],[.740,1.205,0],[-.740,1.205,0],[-.795,1.113,0]],.038).map(([x,y])=>[x,y]);
-      const grillePoint=(x,y)=>[x,y,nose+.049+.014*(1-(x/.83)**2)];
+      const insert=roundedOutline([[-.598,.876,0],[.598,.876,0],[.678,1.078,0],[.670,1.145,0],[.631,1.205,0],[-.631,1.205,0],[-.670,1.145,0],[-.678,1.078,0]],.038).map(([x,y])=>[x,y]);
+      const grillePoint=(x,y)=>[x,y,nose+.049+.014*(1-(x/.699)**2)];
       jlGrille(g,m,grillePoint,outline,insert);
       relief(g,m.black,'jl-lower-air-dam',(x,y,d)=>[x,y,nose+.013+d],
         roundRect(0,.789,1.272,.086,.025),-.020,.017,.09);
@@ -583,7 +616,7 @@ export function buildSUV(view, geometry, bronco, mirrorFinish) {
     }
     const lampBacking=lampReflector;
     for (const side of [-1, 1]) {
-      roundSUVLamp(g,m,side*(bronco?.638:.613),bronco?1.029:1.052,nose+(bronco?.015:.011),bronco?.127:.120,bronco);
+      roundSUVLamp(g,m,side*(bronco?.638:.526),bronco?1.029:1.052,nose+(bronco?.015:.011),bronco?.127:.115,bronco);
       {
         const lampFirstChild=g.children.length;
         const x=side*(half-.099),y=bronco?1.024:1.043,w=bronco?.180:.218,h=bronco?.360:.226;

@@ -291,6 +291,35 @@ bool Tick(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bool,float)
     Check(TEXT("saved custom bindings reload independently of defaults"),Reloaded&&HintsRestored);
     for(const TCHAR* Kind:{TEXT("unknown"),TEXT("duplicate"),TEXT("missing"),TEXT("fractional")})
       Check(FString::Printf(TEXT("invalid %s control data rejects atomically"),Kind),InvalidControlFixture(V,Kind));
+    // Isolated fixtures only. Old custom mappings can use the new defaults.
+    FString OriginalJson;
+    TSharedPtr<FJsonObject> Root;
+    const bool Read=FFileHelper::LoadFileToString(OriginalJson,*File(TEXT("controls-roundtrip.json")))&&
+        FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(OriginalJson),Root)&&Root.IsValid();
+    const TSharedPtr<FJsonObject>* Map=nullptr;
+    const bool Compatible=Read&&Root->TryGetObjectField(TEXT("bindings"),Map)&&Map&&Map->IsValid()&&(*Map)->Values.Num()==33;
+    Check(TEXT("new controls retain the 33 original version one entries"),Compatible);
+    if(Compatible){
+      Root->RemoveField(TEXT("rearSteering"));
+      (*Map)->SetStringField(TEXT("garage"),TEXT("G"));
+    }
+    TerraControls::Bindings Legacy,Restored;
+    const FString LegacyFile=File(TEXT("controls-legacy.json")),Updated=File(TEXT("controls-extended.json"));
+    const bool LoadedLegacy=Compatible&&WriteObject(LegacyFile,Root)&&Legacy.Load(LegacyFile);
+    Check(TEXT("an existing garage shortcut takes priority over the new steering key"),LoadedLegacy&&
+        Legacy.Key(A::Garage)==EKeys::G&&Legacy.Key(A::RearMode)!=EKeys::G&&Legacy.Key(A::RearMode).IsValid());
+    const bool Extended=LoadedLegacy&&Legacy.Assign(A::TailLeft,EKeys::B,Error)&&Legacy.Save(Updated)&&Restored.Load(Updated);
+    Check(TEXT("rear switch bindings round trip alongside custom driving controls"),Extended&&
+        Restored.Key(A::TailLeft)==EKeys::B&&Restored.Key(A::Garage)==EKeys::G&&Restored.Key(A::RearMode)==Legacy.Key(A::RearMode));
+    FString ExtraJson;
+    const TSharedPtr<FJsonObject>* Extra=nullptr;
+    const bool Parsed=Extended&&FFileHelper::LoadFileToString(ExtraJson,*Updated)&&
+        FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(ExtraJson),Root)&&Root.IsValid()&&
+        Root->TryGetObjectField(TEXT("rearSteering"),Extra)&&Extra&&Extra->IsValid();
+    if(Parsed)(*Extra)->SetStringField(TEXT("rearLeft"),TEXT("G"));
+    const FString BadFile=File(TEXT("controls-collision.json"));
+    Check(TEXT("duplicate rear switch key rejects the entire update"),Parsed&&WriteObject(BadFile,Root)&&
+        !Restored.Load(BadFile)&&Restored.Key(A::TailLeft)==EKeys::B&&Restored.Key(A::Garage)==EKeys::G);
     Next(19);
   }break;
   case 19:if(State.Time>.4f){Capture(TEXT("native-interface-controls-rebound.png"));Next(191);}break;

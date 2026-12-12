@@ -120,7 +120,7 @@ export function refineVehicle(view,spec){
     const lip=hardtopEnds(spec).nose+.030;
     const sideSheet=(u,v,d)=>{
       const z=1.396-side*u,t=(z-.748)/(lip-.748);
-      const half=.775-.013*t+.004*Math.sin(t*Math.PI);
+      const half=.775-.100*t+.004*Math.sin(t*Math.PI);
       return [side*(half+.00495+d),1.216-.041*(z-1.396)+v,z];
     };
     inscription(view.body,decal,'wrangler-rubicon-bonnet-label-'+side,sideSheet,

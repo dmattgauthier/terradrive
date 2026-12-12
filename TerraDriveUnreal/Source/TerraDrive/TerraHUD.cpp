@@ -105,6 +105,7 @@ void ATerraHUD::DrawHUD() {
   }
   LastStatusBottom=Y+H*Fit;
   FString Details=V->VehicleName+TEXT("   /   ")+V->SurfaceName+TEXT("   /   ")+(V->DamageEnabled?FString::Printf(TEXT("Condition %.0f%%"),(1-V->Damage)*100):TEXT("FREE RUN"));
+  if(V->HasRearModes())Details+=TEXT("   /   ")+V->RearRackLabel();
   if(V->DescentAssist)Details+=TEXT("   /   DESCENT [")+V->ControlLabel(A::DescentAssist)+TEXT("]");
   if(V->Tracks)Details+=TEXT("   /   TRACKS [")+V->ControlLabel(A::Tracks)+TEXT("]");
   if(V->WinchAttached)Details+=FString::Printf(TEXT("   /   WINCH %.0f lbf ["),TerraUnits::PoundsForce(V->WinchTension))+V->ControlLabel(A::WinchReel)+TEXT("]");

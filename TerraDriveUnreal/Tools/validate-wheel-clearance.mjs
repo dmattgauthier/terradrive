@@ -87,6 +87,15 @@ function envelope(spec,axles,axle,side,tire){
   const turn=sign=>Math.atan(sign*Math.tan(axle?rear:front)/Math.max(.35,1-x*sign*curvature));
   const left=turn(1),right=turn(-1);
   let min=Math.min(left,right),max=Math.max(left,right);
+  // In independent mode either rack can be at either stop. A rear
+  // tire can turn farther on the outside than with opposite steering.
+  if(spec.bodyStyle==='monster'){
+    const k=(Math.tan(front)+Math.tan(rear))/span;
+    for(const sign of [1,-1]){
+      const same=Math.atan(sign*Math.abs(Math.tan(axle?rear:front))/Math.max(.35,1-x*sign*k));
+      min=Math.min(min,same);max=Math.max(max,same);
+    }
+  }
   // Keep the wider symmetric front sweep from the 22B tests. The
   // Performante and Hummer rear axles also steer in phase at speed.
   if(!axle||spec.bodyStyle==='urus'||spec.bodyStyle==='hummer'){

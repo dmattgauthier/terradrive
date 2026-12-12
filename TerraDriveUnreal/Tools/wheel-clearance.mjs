@@ -49,7 +49,10 @@ function projectedDistance(vertices,axle,low,high){
 export function prepareWheelSweep(view,{x,z,radius,width,low=radius,high=radius}){
   if(!(radius>0&&width>0&&high>=low&&[x,z,low,high,radius,width].every(Number.isFinite)))
     throw new RangeError('Bad wheel envelope');
-  const limit=.12,halfWidth=width*.5,radial=radius+limit;
+  // Keep the radial search generous enough to include the high frame
+  // tubes at independent rear lock on the 66-inch truck. This changes
+  // only the positive distance bound, never the swept tire dimensions.
+  const limit=radius>.75?.46:.12,halfWidth=width*.5,radial=radius+limit;
   const reach=Math.hypot(radial,halfWidth);
   const origin=new T.Matrix4().makeTranslation(-x,0,-z)
     .multiply(view.body.matrixWorld.clone().invert());

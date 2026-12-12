@@ -11,6 +11,7 @@
 #include "TerraCourse.h"
 #include "TerraDriveFeedback.h"
 #include "TerraWindscreen.h"
+#include "TerraRearSteer.h"
 #include "TerraVehicle.generated.h"
 class UBoxComponent;
 class UAudioComponent;
@@ -155,6 +156,10 @@ public:
   float AxleOffsetM(int Axle)const;
   float SteeringSpanM()const;
   float RearSteering(float FrontAngle,float SpeedMps)const;
+  TerraSim::RearRack RearRack;
+  bool HasRearModes()const;
+  void UpdateRearRack(float Dt,float RackSpeed);
+  FString RearRackLabel()const;
   float AxleLoadFraction(int Axle)const;
   // Electric conversions remove the shafts that carry the truck's brakes.
   bool PinionBrakes()const{return VehicleIndex==10&&!IsElectric();}
@@ -204,6 +209,8 @@ public:
   bool AutoTest = false, Initialized = false;
   float TestThrottle = 0, TestSteer = 0, TestBrake = 0;
   bool TestDriverInput=false, TestForward=false, TestReverse=false, TestStop=false;
+  bool TestRearMode=false;
+  float TestRearToggle=0;
   bool TestMarkCamera=false;
   void SetTracks(bool Enabled);
   void SetGarage(bool Open);

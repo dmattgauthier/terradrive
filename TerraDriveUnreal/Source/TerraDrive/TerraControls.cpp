@@ -42,7 +42,10 @@ const Definition& Def(Action A) {
     {TEXT("region6"),TEXT("Region 6"),EKeys::Six,TEXT("")},
     {TEXT("region7"),TEXT("Terrain park challenge"),EKeys::Seven,TEXT("")},
     {TEXT("region8"),TEXT("Region 8"),EKeys::Eight,TEXT("")},
-    {TEXT("region9"),TEXT("Rock challenge"),EKeys::Nine,TEXT("")}
+    {TEXT("region9"),TEXT("Rock challenge"),EKeys::Nine,TEXT("")},
+    {TEXT("rearMode"),TEXT("Rear steering mode"),EKeys::G,TEXT("HUMMER hold 6 s for CrabWalk / Grave Digger tap for switch")},
+    {TEXT("rearLeft"),TEXT("Rear switch, turn left"),EKeys::N,TEXT("Grave Digger with independent rear steering")},
+    {TEXT("rearRight"),TEXT("Rear switch, turn right"),EKeys::M,TEXT("Grave Digger with independent rear steering")}
   };
   static_assert(UE_ARRAY_COUNT(D)==Count,"Every control needs a definition");
   return D[FMath::Clamp(int(A),0,Count-1)];
@@ -98,7 +101,11 @@ bool Bindings::Assign(Action A,FKey K,FString& Error) {
 }
 bool Bindings::Save(const FString& Path)const {
   auto Root=MakeShared<FJsonObject>();Root->SetNumberField(TEXT("version"),1);
-  auto Map=MakeShared<FJsonObject>();for(int I=0;I<Count;++I)Map->SetStringField(Name(Action(I)),Keys[I].ToString());
+  // Retain the complete version-one map for older builds. Only this
+  // optional sibling contains new keys.
+  auto Map=MakeShared<FJsonObject>(),Extra=MakeShared<FJsonObject>();
+  for(int I=0;I<Count;++I)(I<int(Action::RearMode)?Map:Extra)->SetStringField(Name(Action(I)),Keys[I].ToString());
+  Root->SetObjectField(TEXT("rearSteering"),Extra);
   Root->SetObjectField(TEXT("bindings"),Map);FString Json;
   if(!FJsonSerializer::Serialize(Root,TJsonWriterFactory<>::Create(&Json)))return false;
   IFileManager::Get().MakeDirectory(*FPaths::GetPath(Path),true);const FString Temp=Path+TEXT(".tmp");
@@ -109,15 +116,37 @@ bool Bindings::Load(const FString& Path) {
   if(!FFileHelper::LoadFileToString(Json,*Path)||!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json),Root)||!Root.IsValid()||
     !Root->TryGetNumberField(TEXT("version"),Version)||Version!=1)return false;
   const TSharedPtr<FJsonObject>* Map=nullptr;
-  if(!Root->TryGetObjectField(TEXT("bindings"),Map)||!Map||!Map->IsValid()||(*Map)->Values.Num()!=Count)return false;
-  Bindings Loaded;FKey Proposed[Count];
-  for(int I=0;I<Count;++I){FString KeyName;if(!(*Map)->TryGetStringField(Name(Action(I)),KeyName))return false;Proposed[I]=FKey(FName(*KeyName));}
-  // Validate as a whole so saved key swaps do not conflict with default keys.
+  constexpr int LegacyCount=int(Action::RearMode);
+  const TSharedPtr<FJsonObject>* Extra=nullptr;
+  if(!Root->TryGetObjectField(TEXT("bindings"),Map)||!Map||!Map->IsValid()||(*Map)->Values.Num()!=LegacyCount)return false;
+  if(Root->HasField(TEXT("rearSteering"))&&
+      (!Root->TryGetObjectField(TEXT("rearSteering"),Extra)||!Extra||!Extra->IsValid()||(*Extra)->Values.Num()!=Count-LegacyCount))return false;
+  Bindings Loaded;
+  TSet<FKey> Used;
   for(int I=0;I<Count;++I){
-    const FKey K=Proposed[I];const Action A=Action(I);
-    if(!K.IsValid()||K.IsGamepadKey()||K.IsAnalog()||(K.IsMouseButton()&&A!=Action::CameraOrbit)||ReservedForOtherAction(A,K))return false;
-    for(int J=0;J<I;++J)if(Proposed[J]==K)return false;
+    const Action A=Action(I);
+    FKey K=DefaultKey(A);
+    const auto* Group=I<LegacyCount?Map:Extra;
+    if(Group){
+      FString KeyName;
+      if(!(*Group)->TryGetStringField(Name(A),KeyName))return false;
+      K=FKey(FName(*KeyName));
+    }else if(Used.Contains(K)){
+      // A previous custom binding takes precedence over a newly added
+      // default. Prefer an unused letter, then any free number key.
+      const FKey Candidates[]={
+        EKeys::Y,EKeys::B,EKeys::O,EKeys::E,EKeys::H,EKeys::G,EKeys::N,EKeys::M,
+        EKeys::A,EKeys::C,EKeys::D,EKeys::F,EKeys::I,EKeys::J,EKeys::K,EKeys::L,EKeys::P,
+        EKeys::Q,EKeys::R,EKeys::S,EKeys::T,EKeys::U,EKeys::V,EKeys::W,EKeys::X,EKeys::Z,
+        EKeys::Zero,EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine
+      };
+      static_assert(UE_ARRAY_COUNT(Candidates)>=Count);
+      for(const FKey& Candidate:Candidates)if(!Used.Contains(Candidate)){K=Candidate;break;}
+    }
+    if(!K.IsValid()||K.IsGamepadKey()||K.IsAnalog()||(K.IsMouseButton()&&A!=Action::CameraOrbit)||
+       ReservedForOtherAction(A,K)||Used.Contains(K))return false;
     Loaded.Keys[I]=K;
+    Used.Add(K);
   }
   *this=Loaded;return true;
 }

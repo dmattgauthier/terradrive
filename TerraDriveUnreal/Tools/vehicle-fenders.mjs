@@ -3,7 +3,7 @@ import {mappedPolygon} from './body-surface.mjs';
 import {loft,relief,roundRect,scaleLoop} from './formed-trim.mjs';
 import {nativeGeometry as geo} from './vehicle-geometry.mjs';
 const {THREE,v3,surface,polygon,curvedLine,roundedOutline,line}=geo;
-export function nativeFender(side, axle, half, bronco) {
+export function nativeFender(side, axle, half, bronco,skinX) {
     const m = this.materials, g = this.body, front = axle > 0;
     const outline = bronco
       ? [[-.577,.48],[-.551,.704],[-.423,.949],[-.271,1.034],[.265,1.034],[.426,.950],[.555,.709],[.578,.48]]
@@ -11,7 +11,7 @@ export function nativeFender(side, axle, half, bronco) {
         ? [[-.591,.47],[-.548,.687],[-.403,.942],[-.244,1.042],[.285,1.047],[.464,1.025],[.615,.965]]
         : [[-.577,.47],[-.545,.70],[-.409,.948],[-.270,1.031],[.264,1.032],[.418,.941],[.554,.682],[.582,.47]];
     const curve = new THREE.CatmullRomCurve3(outline.map(([z,y]) => v3(0,y,axle+z)), false, 'centripetal');
-    const reach = bronco ? .091 : .130, inner = half - (bronco ? .046 : .073);
+    const reach = bronco ? .091 : .130, inner = half - (bronco ? .046 : front?.190:.073);
     const molding=(u,v,face=false)=>{
       const p=curve.getPoint(u),t=curve.getTangent(u),width=bronco?.063:.052;
       const ny=t.z,nz=-t.y,outer=half+reach-.008*Math.sin(u*Math.PI);
@@ -46,7 +46,7 @@ export function nativeFender(side, axle, half, bronco) {
     if (!bronco && front) {
       // A slight return beneath the fender places the daylight strip in
       // front of the lip, with the amber chamber wrapping onto the side.
-      const lamp=(u,v,d)=>[side*(.873+u),.936+v-.058*u,axle+.651-.018*(u/.094)**2+d];
+      const lamp=(u,v,d)=>[side*(.836+1.38*u),.936+v*1.15-.058*u,axle+.651-.018*(u/.094)**2+d];
       const outline=roundRect(0,0,.192,.071,.016,6);
       const inner=scaleLoop(outline,0,0,.914,.75);
       const ring=(loop,z)=>loop.map(([x,y])=>lamp(x,y,z));
@@ -66,10 +66,12 @@ export function nativeFender(side, axle, half, bronco) {
         roundRect(.011*i,0,.004,.036,.0015,2),.005,.007,.16,side<0);
       // Shaped dark extractor recess behind the front arch, following the
       // actual angled wing panel rather than a free-standing row of rods.
-      const ventX=side*(half-.006),vent=roundedOutline([[axle-.452,1.069,0],[axle-.395,1.048,0],[axle-.476,.888,0],[axle-.544,.913,0]],.016);
-      polygon(g,m.black,vent.map(([z,y])=>[ventX,y,z]));
-      curvedLine(g,m.dark,[...vent,vent[0]].map(([z,y])=>[ventX+side*.003,y,z]),.0033);
-      for(let i=0;i<6;i++)line(g,m.grille,[ventX+side*.002,1.046-i*.023,axle-.447-i*.012],[ventX+side*.002,1.035-i*.023,axle-.413-i*.012],.0025);
+      const vent=roundedOutline([[axle-.452,1.069,0],[axle-.395,1.048,0],[axle-.476,.888,0],[axle-.544,.913,0]],.016);
+      const onWing=(z,y,d)=>[side*(skinX(y,z,side)+d),y,z];
+      mappedPolygon(g,m.black,vent.map(([z,y])=>[z,y]),(z,y)=>onWing(z,y,.0025),[],side>0,4);
+      curvedLine(g,m.dark,[...vent,vent[0]].map(([z,y])=>onWing(z,y,.005)),.0033);
+      for(let i=0;i<6;i++)line(g,m.grille,onWing(axle-.447-i*.012,1.046-i*.023,.005),
+        onWing(axle-.413-i*.012,1.035-i*.023,.005),.0025);
     }
     // The steerable axle needs room inside both frame bends. The rear
     // stays narrower. A return around each edge keeps the dash out of view.

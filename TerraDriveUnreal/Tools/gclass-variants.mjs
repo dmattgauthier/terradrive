@@ -3,7 +3,7 @@
 import {T,box,mesh,surface,mappedPolygon,line,lerp,smooth} from './body-surface.mjs';
 import {sixRim} from './gclass-rims.mjs';
 import {sixGuard} from './six-fascia.mjs';
-import {bumperCorners,portalCarrier,portalGuard,portalMarkers,portalOpening,portalSteps} from './g63-squared.mjs';
+import {bumperCorners,portalCarrier,portalGuard,portalMarkers,portalOpening,portalAxleZ,portalSteps} from './g63-squared.mjs';
 import {gClassView,gClassRim} from './mercedes-gclass.mjs';
 import {refineFactoryTire} from './vehicle-fidelity.mjs';
 import {SIX_PICKUP,sixOpeningY,buildSixPickup,buildSixRoof,sixWall,sixFrame} from './g63-six-pickup.mjs';
@@ -12,7 +12,7 @@ import {SIX_PICKUP,sixOpeningY,buildSixPickup,buildSixRoof,sixWall,sixFrame} fro
 // brochure, an inspectable first-party variant dimension table was not found;
 // these remain reference estimates rather than certified OEM measurements.
 export const G_VARIANTS=Object.freeze({
- squared:{height:2.250,width:2.100,wheelbase:2.890,bodyRise:.271,tireRadius:.45815,rimInches:22},
+ squared:{length:4.939,height:2.255,width:2.095,wheelbase:2*portalAxleZ,bodyRise:.271,tireRadius:.45815,rimInches:22},
  six:SIX_PICKUP
 });
 const named=(o,n)=>{o.name=n;return o;};
@@ -107,14 +107,14 @@ function squaredRoofSpoiler(g,carbon,trim,m){
  const {drl,gSatin:silver}=m;
  const half=.831;
  const pod=x=>smooth(Math.abs(x),.170,.309)*(1-smooth(Math.abs(x),.728,.830));
- const topY=x=>2.240+.022*pod(x)-.006*(x/half)**6;
+ const topY=x=>2.235+.0175*pod(x)-.006*(x/half)**6;
  const leadingZ=x=>.586-.042*(x/half)**6;
  const lowerY=x=>2.164+.011*(x/half)**6;
  const front=(x,y)=>[x,y,leadingZ(x)-.35*(y-topY(x))];
  portalMarkers(g,m,carbon,front);
  const top=(u,v)=>{
   const x=lerp(-half,half,u),z=lerp(.139+.066*(x/half)**4,leadingZ(x),v);
-  const hump=(.014+.005*pod(x))*Math.sin(Math.PI*v);
+  const hump=(.007+.002*pod(x))*Math.sin(Math.PI*v);
   return[x,lerp(2.237,topY(x),v)+hump,z];
  };
  const underside=(u,v)=>{
@@ -164,7 +164,7 @@ function squaredRoofSpoiler(g,carbon,trim,m){
 
 function squaredSpare(g,m,carbon){
  const holder=named(new T.Group(),'g63-squared-rear-wheel-carrier');
- holder.position.set(.078,1.522,-2.399);
+ holder.position.set(.078,1.522,-2.422);
  g.add(holder);
  const spare=named(new T.Group(),'g63-squared-exposed-spare');
  holder.add(spare);
@@ -207,7 +207,7 @@ export function gClassSquaredView(spec){
  squaredSpare(g,m,c);
  portalGuard(g,m);
  for(const s of [-1,1]){
-  for(const axle of [-1.445,1.445])wideArch(g,c,black,s,axle,1.050,'g63-squared-carbon-extension',m.paint);
+  for(const axle of [-portalAxleZ,portalAxleZ])wideArch(g,c,black,s,axle,G_VARIANTS.squared.width*.5,'g63-squared-carbon-extension',m.paint);
   portalSteps(g,m,s);
   bumperCorners(g,m,s);
  }

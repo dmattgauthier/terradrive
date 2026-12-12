@@ -56,7 +56,7 @@ async function bodySamples(name,spec){
 function measureClearance(spec,fit,tire,body,rearMesh=tire){
  const axles=fit.axleOffsetsM;
  const front=fit.maximumSteeringDegrees*deg;
- const rear=front*(spec.bodyStyle==='hummer'?spec.rearSteeringRatio:spec.bodyStyle==='urus'?-.12:0);
+ const rear=front*(spec.rearSteeringRatio??0);
  const span=axles.length===3?axles[0]-(axles[1]+axles[2])*.5:spec.wheelbase;
  const ratio=1.21*Math.sqrt(tire.radiusM/spec.tireRadius);
  const stage=fit.minimumSuspensionStage;
@@ -76,7 +76,10 @@ function measureClearance(spec,fit,tire,body,rearMesh=tire){
    for(let wheels=0;wheels<=3;wheels++){
     const track=((axle?spec.trackRear:spec.trackFront)??spec.track)+fit.trackExtraM+.035*wheels,x=side*track*.5;
     const k=Math.tan(steer),sideRate=(k-Math.tan(other))/(axle?-span:span);
-    const max=Math.atan(Math.abs(k)/Math.max(.35,1-track*.5*Math.abs(sideRate)));
+    const automatic=Math.atan(Math.abs(k)/Math.max(.35,1-track*.5*Math.abs(sideRate)));
+    // Same-direction steering can reach 10° with the shorter front
+    // lock fitted to larger tires. Sweep either sign at every track.
+    const max=axle&&spec.bodyStyle==='hummer'?Math.max(automatic,10*deg):automatic;
     const count=Math.max(1,Math.ceil(max/deg));
     for(let i=-count;i<=count;i++){
      const theta=max*i/count,c=Math.cos(theta),s=Math.sin(theta);
