@@ -43,6 +43,7 @@
 #include "TerraContact.h"
 #include "TerraGraphics.h"
 #include "TerraMomentumValidation.h"
+#include "TerraRoadValidation.h"
 #include "TerraInterfaceValidation.h"
 #include "TerraRutValidation.h"
 #include "TerraRutTransitionValidation.h"
@@ -124,6 +125,21 @@ void ATerraGameMode::Tick(float Dt) {
   auto Check = [&](const FString &Name, bool Pass, float Value=0.f) {
     Results.Add(FString::Printf(TEXT("{\"case\":\"%s\",\"value\":%.4f,\"pass\":%s}"),*Name,Value,Pass?TEXT("true"):TEXT("false")));
   };
+  if(FParse::Param(FCommandLine::Get(),TEXT("TerraCoastOnly"))){
+    if(TerraRoadValidation::CoastTick(V,Dt,Check))FinishValidation();
+    return;
+  }
+  if(FParse::Param(FCommandLine::Get(),TEXT("TerraCircleOnly"))){
+    if(TerraRoadValidation::CircleTick(V,Dt,Check))FinishValidation();
+    return;
+  }
+  const bool StripTest=FParse::Param(FCommandLine::Get(),TEXT("TerraStripOnly"));
+  const bool StreetTest=FParse::Param(FCommandLine::Get(),TEXT("TerraStreetOnly"));
+  const bool RangeTest=FParse::Param(FCommandLine::Get(),TEXT("TerraRangeOnly"));
+  if(StripTest||RangeTest||StreetTest||FParse::Param(FCommandLine::Get(),TEXT("TerraRoadOnly"))){
+    if(TerraRoadValidation::Tick(V,Dt,Check,StripTest||RangeTest,StreetTest,RangeTest))FinishValidation();
+    return;
+  }
   if(FParse::Param(FCommandLine::Get(),TEXT("TerraMomentumOnly"))){
     if(TerraMomentumValidation::Tick(V,Dt,Check))FinishValidation();
     return;
