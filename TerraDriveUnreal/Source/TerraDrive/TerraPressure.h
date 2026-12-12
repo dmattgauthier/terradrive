@@ -19,22 +19,27 @@ inline TireAirHardware ResolveTireAirHardware(int stage) {
     const float speed[]={.22352f,2.2352f,11.176f,17.8816f},mass[]={0,9,16,24};
     return {stage,inflate[stage],deflate[stage],speed[stage],mass[stage]};
 }
+// Retain the 65 psi gameplay limit unless a stock commercial tire is
+// specified above that value. Bound even malformed catalogue data.
+inline float PressureCeiling(float placardPSI) {
+    return std::clamp(PressureDetail::Finite(placardPSI,35),65.f,80.f);
+}
 inline float LoadedRoadPressure(float placardPSI,float currentStaticLoadN,float stockStaticLoadN) {
-    const float stock=std::clamp(PressureDetail::Finite(placardPSI,35),20.f,65.f);
+    const float stock=std::clamp(PressureDetail::Finite(placardPSI,35),20.f,PressureCeiling(placardPSI));
     const float reference=std::max(100.f,PressureDetail::Finite(stockStaticLoadN,5000));
     const float load=std::max(0.f,PressureDetail::Finite(currentStaticLoadN,reference));
     const float relative=std::clamp(load/reference,.65f,1.8f);
-    return std::clamp(stock*std::clamp(std::pow(relative,.8f),.75f,1.5f),20.f,65.f);
+    return std::clamp(stock*std::clamp(std::pow(relative,.8f),.75f,1.5f),20.f,PressureCeiling(placardPSI));
 }
 struct TirePressureBounds {float MinimumPSI=10,MaximumPSI=65,RoadPSI=35;};
 inline TirePressureBounds PressureBounds(float placardPSI,float currentStaticLoadN,float stockStaticLoadN) {
     const float road=LoadedRoadPressure(placardPSI,currentStaticLoadN,stockStaticLoadN);
     // Air-system upgrades do not magically supply beadlocks or a stronger tire.
-    return {std::max(10.f,road*.35f),65.f,road};
+    return {std::max(10.f,road*.35f),PressureCeiling(placardPSI),road};
 }
 inline float ClampTirePressure(float psi,const TirePressureBounds& bounds) {
-    const float lo=std::clamp(PressureDetail::Finite(bounds.MinimumPSI,10),8.f,65.f);
-    const float hi=std::clamp(PressureDetail::Finite(bounds.MaximumPSI,65),lo,65.f);
+    const float lo=std::clamp(PressureDetail::Finite(bounds.MinimumPSI,10),7.25f,65.f);
+    const float hi=std::clamp(PressureDetail::Finite(bounds.MaximumPSI,65),lo,80.f);
     return std::clamp(PressureDetail::Finite(psi,bounds.RoadPSI),lo,hi);
 }
 // Air volume estimate, normalized to the game's 33-inch all-terrain tire.
@@ -71,7 +76,7 @@ inline PressureEffects EvaluateTirePressure(float psi,float placardPSI,float cur
     PressureEffects effects;
     effects.RoadOptimumPSI=LoadedRoadPressure(placardPSI,currentStaticLoadN,stockStaticLoadN);
     if(tracks)return effects;
-    const float pressure=std::clamp(PressureDetail::Finite(psi,effects.RoadOptimumPSI),8.f,90.f);
+    const float pressure=std::clamp(PressureDetail::Finite(psi,effects.RoadOptimumPSI),7.25f,90.f);
     const float ratio=std::clamp(pressure/effects.RoadOptimumPSI,.20f,3.f);
     const float under=std::max(0.f,1-ratio),over=std::max(0.f,ratio-1);
     const float soft=PressureDetail::Unit(softness),speed=std::abs(PressureDetail::Finite(speedMPS));

@@ -33,7 +33,7 @@ const makeG=(electric)=>{
  tireSize:r.tireSize,tireRadius:r.tireRadius,tireWidth:r.tireWidth,tireType:electric?'all-terrain':'road-performance',rimDiameterInches:electric?20:22,stockPSI:38,stockPSIFront:38,stockPSIRear:38,
  pressureStatus:'38 PSI simulator calibration; verify the real vehicle placard for actual tires/load.',cgHeight:r.simulated.cgHeight,frontWeightFraction:r.simulated.frontWeightFraction,clearance:.25,
  electricMotors:electric?4:0,batteryKWh:electric?116:0,electricReduction:12.4,motorMaxRPM:16000,wheelTorqueNm:electric?1164*12.4*.95:0,topSpeedMPH:r.topSpeedMPH,
- powertrain:electric?'electric':'combustion',transmissionName:electric?'Four individual two-speed drive units':'AMG SPEEDSHIFT TCT 9G',gears:electric?[1]:r.forwardRatios,reverseRatio:electric?1:r.reverseRatio,finalDrive:electric?1:3.45,lowRatio:r.lowRangeRatio,
+ powertrain:electric?'electric':'combustion',transmissionType:electric?'electric':'automatic',transmissionName:electric?'Four individual two-speed drive units':'AMG SPEEDSHIFT TCT 9G',gears:electric?[1]:r.forwardRatios,reverseRatio:electric?1:r.reverseRatio,finalDrive:electric?1:3.45,lowRatio:r.lowRangeRatio,
  defaultMode:'AWD',driveModes:['AWD'],frontTorqueFraction:electric?.5:.4,dragCoefficient:.5,
  features:{frontLocker:!electric,rearLocker:!electric,swayDisconnect:false,tractionControl:true,abs:true,hillDescent:true},
  engine:electric?{idleRPM:0,redlineRPM:16000,peakTorqueRPM:0,peakPowerRPM:8000,curve:[[0,1164],[8000,516],[16000,0]]}:{idleRPM:700,redlineRPM:6500,peakTorqueRPM:2500,peakPowerRPM:6000,curve:[[700,250],[1500,600],[2500,850],[3500,850],[6000,684.37],[6500,590]]},
@@ -49,7 +49,7 @@ export const G63={...StandardG63,name:'Mercedes-AMG G 63 4x4 squared',year:2023,
  trim:'4.0 V8 / factory portal axles / 22-inch wheels',width:2.10,height:2.250,mass:2965,curbMass:2965,
  massStatus:'Estimated operating mass for the portal-axle variant',track:1.78,trackFront:1.78,trackRear:1.78,
  tireSize:'325/55R22',tireRadius:.45815,tireWidth:.325,rearTireWidth:.325,tireType:'mud-terrain',rimDiameterInches:22,
- cgHeight:1.03,clearance:.351,factoryPortalLiftM:.21,
+ cgHeight:1.03,clearance:.351,factoryPortalLiftM:.21,finalDrive:4.27,
  suspension:{...StandardG63.suspension,travel:.26,restLength:.40,springRate:62000,damping:6800},
  notes:[...StandardG63.notes,'Factory 4x4 squared portal stance; upgraded portal stages reinforce/regear the original drop boxes rather than stack another conversion.'],
  sources:[...StandardG63.sources,'https://www.mercedes-amg.com/en/mercedes-amg-g63-4x4-walkaround']};
@@ -62,7 +62,9 @@ export const G63SIX={...StandardG63,id:'mercedes-amg-g63-6x6',name:'Mercedes-Ben
  tireSize:'37x12.5R18',tireRadius:.4699,tireWidth:.3175,rearTireWidth:.3175,tireType:'mud-terrain',rimDiameterInches:18,
  stockPSI:32,stockPSIFront:32,stockPSIRear:32,factoryPortalLiftM:.16,factoryTireAirStage:3,
  transmissionName:'AMG SPEEDSHIFT PLUS 7G-TRONIC',gears:[4.377,2.859,1.921,1.368,1,.820,.728],reverseRatio:3.416,
- finalDrive:7.56,lowRatio:2.16,frontTorqueFraction:.30,topSpeedMPH:99.4,defaultMode:'6WD',driveModes:['6WD'],
+ // Transfer 0.87 / 2.158, axle 5.286, outboard hubs 1.267.
+ // Native low range multiplies the road reduction.
+ finalDrive:.87*5.286*1.267,lowRatio:2.158/.87,frontTorqueFraction:.30,topSpeedMPH:99.4,defaultMode:'6WD',driveModes:['6WD'],
  engine:{idleRPM:700,redlineRPM:6000,peakTorqueRPM:2000,peakPowerRPM:5500,curve:[[700,250],[1500,600],[2000,760],[5000,760],[5500,694.5],[6000,600]]},
  suspension:{travel:.28,restLength:.40,springRate:60000,damping:6800,antiRoll:24000,frontType:'solid live portal axle with coils',rearType:'solid live portal axles with coils',parameterStatus:'Three independent axle pairs; simulator rates, not OEM measured wheel rates.'},
  notes:['Three driven portal axles and six tire contacts. Rear switch selects both rear cross-axle locks; center switch selects both longitudinal locks, giving five physical lock states through three controls.',

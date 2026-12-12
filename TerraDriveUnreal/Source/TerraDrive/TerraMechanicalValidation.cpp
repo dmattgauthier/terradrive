@@ -263,7 +263,13 @@ bool Tick(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bool,float)
     const float GarageHeight=(V->GetActorLocation().Z-V->Terrain->Spawns[1].Z)/100;
     Check(Label+TEXT("garage body rises by the actual portal clearance"),FMath::Abs(GarageHeight-V->ExpectedRideHeight())<.005f,GarageHeight/0.0254f);
     Check(Label+TEXT("mass includes the added wheel-end gearboxes"),FMath::Abs(V->Mass-StockMass-V->Tuning.HardwareMass)<.05f,V->Mass*2.2046226f);
-    Check(Label+TEXT("wheel-end inertia and efficiency match its selected hardware"),V->WheelInertia()>=3&&V->Tuning.DriveEfficiency<=1&&(Stage==0||V->PortalReduction()>1),V->WheelInertia());
+    constexpr float PortalInertia[PortalStages]={0,.5f,1.1f,1.8f};
+    const float StockI=V->SpecValue(TEXT("wheelInertia"));
+    const float RearI=V->SpecValue(TEXT("rearWheelInertia"),StockI);
+    Check(Label+TEXT("wheel-end inertia and efficiency match its selected hardware"),
+      StockI>0&&RearI>0&&FMath::IsNearlyEqual(V->WheelInertia(),StockI+PortalInertia[Stage],.001f)&&
+      FMath::IsNearlyEqual(V->WheelInertia(1),RearI+PortalInertia[Stage],.001f)&&
+      V->Tuning.DriveEfficiency<=1&&(Stage==0||V->PortalReduction()>1),V->WheelInertia());
     V->SetGarage(false);V->TeleportZone(1);V->TestDriverInput=false;V->TestThrottle=V->TestSteer=0;V->TestBrake=1;
     State.Time=0;State.Phase=1;return false;
   }

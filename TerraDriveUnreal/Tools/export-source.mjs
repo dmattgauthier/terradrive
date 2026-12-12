@@ -2,6 +2,8 @@
 // development tool only; the packaged game contains native assets and C++.
 import fs from 'node:fs';
 import crypto from 'node:crypto';
+import {withRoadData} from './road-calibration.mjs';
+import {measureFrontal} from './road-projection.mjs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import * as THREE from '../../TerraDrive-v1.13/dist/vendor/three.module.js';
@@ -106,7 +108,10 @@ for(let row=0;row<n;row++){
  }
  if(row%400===0)console.log('Terrain row',row,'/',n);
 }
-const vehicles=[];for(const spec of VEHICLES){const {view,parts}=prepareNativeVehicle(spec);
+const vehicles=[];for(const spec of VEHICLES.map(withRoadData)){const {view,parts}=prepareNativeVehicle(spec);
+ const frontal=measureFrontal(spec,view,parts);
+ spec.stockFrontalAreaM2=frontal.area;
+ spec.stockExposedWheelsM2=frontal.wheels;
  if(spec.bodyStyle==='earthcruiser')view.root.userData.nativeFidelity.roofDamageTopology=refineExpRoof(view.body);
  const prefix=spec.id.replaceAll('-','_');exportObj(prefix+'_body',view.root,true);exportObj(prefix+'_wheel',view.wheels[0].root,true);exportObj(prefix+'_tire',parts.tire,true);exportObj(prefix+'_rim',parts.rim,true);const track=createTrackModule({...spec,tracks:{length:1.35,width:.48}},view.materials);track.track.update({rotation:0});exportObj(prefix+'_track',track.root);
  const bodyMaterials=assets.find(a=>a.name===prefix+'_body').slots.map(id=>mats.find(m=>m.id===id));
@@ -223,4 +228,3 @@ await bakeTireFits(root,manifest);
 fs.copyFileSync(path.join(root,'..','TerraDrive-v1.13','dist','assets','terrain','manifest.json'),path.join(data,'texture-credits.json'));
 publishSourceExport(root,manifest,field);
 console.log('Export complete:',assets.length,'meshes,',placements.length,'instance groups,',trees.length,'trees');
-

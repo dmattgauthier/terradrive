@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('Road','Circle','Strip','Coast','Street','Range')][string]$Mode='Road',
+    [ValidateSet('Road','Circle','Strip','Coast','Street','Range','Lift','Air')][string]$Mode='Road',
     [ValidateSet(20,30,60,120)][int]$Hz=60,
     [string]$PackageDirectory='',
     [string]$OutputDirectory='',
@@ -76,7 +76,7 @@ try{
     $result=Get-Content -LiteralPath $report -Raw|ConvertFrom-Json
     $receipt.checks=@($result.tests).Count
     $receipt.failed=@($result.tests|Where-Object {!$_.pass})
-    $expected=@{Road=120;Circle=72;Strip=120;Coast=108;Street=96;Range=60}[$Mode]
+    $expected=@{Road=120;Circle=72;Strip=120;Coast=108;Street=96;Range=60;Lift=228;Air=20}[$Mode]
     $prefix='TERRA_'+$Mode.ToUpperInvariant()+' '
     $trials=@(Select-String -LiteralPath $log -SimpleMatch $prefix|ForEach-Object {
         $row=[ordered]@{}
@@ -87,7 +87,7 @@ try{
     })
     ConvertTo-Json -InputObject $trials|Set-Content -LiteralPath (Join-Path $out 'trials.json') -Encoding UTF8
     $trials|Export-Csv -LiteralPath (Join-Path $out 'trials.csv') -NoTypeInformation -Encoding UTF8
-    if($game.ExitCode -or $errors.Count -or $result.engine -ne '5.8.3' -or $receipt.failed.Count -or $receipt.checks -ne $expected -or $trials.Count -ne $(if($Mode -eq 'Coast'){36}elseif($Mode -eq 'Range'){12}else{24})){
+    if($game.ExitCode -or $errors.Count -or $result.engine -ne '5.8.3' -or $receipt.failed.Count -or $receipt.checks -ne $expected -or $trials.Count -ne $(if($Mode -eq 'Coast'){36}elseif($Mode -eq 'Range'){12}elseif($Mode -eq 'Lift'){28}elseif($Mode -eq 'Air'){2}else{24})){
         throw "Native $Mode test failed. Inspect $out"
     }
     foreach($t in $trials){
@@ -95,7 +95,21 @@ try{
             throw 'Physics did not run at the requested fixed interval'
         }
     }
-    if($Mode -eq 'Coast'){
+    if($Mode -eq 'Air'){
+        foreach($run in 0,1){
+            if(@($trials|Where-Object {$_.vehicle -eq 9 -and $_.trial -eq $run}).Count -ne 1){throw 'Missing sand pressure trial'}
+        }
+    }elseif($Mode -eq 'Lift'){
+        foreach($i in 0..11){
+            foreach($dir in -1,1){
+                foreach($open in 0,1){
+                    $required=if($open -and $i -ge 2){0}else{1}
+                    $found=@($trials|Where-Object {$_.vehicle -eq $i -and $_.dir -eq $dir -and $_.open -eq $open})
+                    if($found.Count -ne $required){throw 'Missing or duplicate articulation trial'}
+                }
+            }
+        }
+    }elseif($Mode -eq 'Coast'){
         foreach($i in 1,2,4,5,7,8){
             foreach($dir in -1,1){
                 foreach($band in 30,45,60){

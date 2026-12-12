@@ -125,6 +125,14 @@ void ATerraGameMode::Tick(float Dt) {
   auto Check = [&](const FString &Name, bool Pass, float Value=0.f) {
     Results.Add(FString::Printf(TEXT("{\"case\":\"%s\",\"value\":%.4f,\"pass\":%s}"),*Name,Value,Pass?TEXT("true"):TEXT("false")));
   };
+  if(FParse::Param(FCommandLine::Get(),TEXT("TerraAirOnly"))){
+    if(TerraRoadValidation::AirTick(V,Dt,Check))FinishValidation();
+    return;
+  }
+  if(FParse::Param(FCommandLine::Get(),TEXT("TerraLiftOnly"))){
+    if(TerraRoadValidation::LiftTick(V,Dt,Check))FinishValidation();
+    return;
+  }
   if(FParse::Param(FCommandLine::Get(),TEXT("TerraCoastOnly"))){
     if(TerraRoadValidation::CoastTick(V,Dt,Check))FinishValidation();
     return;
@@ -799,8 +807,10 @@ void ATerraGameMode::Tick(float Dt) {
     V->SetUpgrade(TerraSim::Frame,3,false);
     Check(TEXT("upgrade armor becomes visible on the vehicle"),V->Protection->IsVisible());
     Check(TEXT("frame upgrade changes Chaos damping and impact survival"),V->Chassis->GetAngularDamping()>1&&V->ImpactDamage(10000000)<StockImpact*.6f,V->ImpactDamage(10000000));
+    const float OriginalSpin=V->WheelInertia();
     V->SetUpgrade(TerraSim::Wheels,3,false);
-    Check(TEXT("wheel upgrade reduces rotating inertia at the factory diameter"),V->WheelInertia()<1.6f,V->WheelInertia());
+    Check(TEXT("wheel upgrade halves rotating inertia at the factory diameter"),
+      OriginalSpin>0&&FMath::IsNearlyEqual(V->WheelInertia(),OriginalSpin*.5f,.001f),V->WheelInertia());
     const float FactoryDiameter=V->TireDiameter();
     const UStaticMesh* FactoryTire=V->Wheels[0]->GetStaticMesh();
     V->SetUpgrade(TerraSim::Suspension,3,false);

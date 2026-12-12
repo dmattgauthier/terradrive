@@ -124,7 +124,16 @@ bool ATerraVehicle::SaveGarage(const FString &Path) const {
   }
   Root->SetArrayField(TEXT("builds"),Cars);
   TArray<TSharedPtr<FJsonValue>> Air,Charge,Fuel;
-  for(int I=0;I<VehicleCount;++I){Air.Add(MakeShared<FJsonValueNumber>(I==VehicleIndex?PressureTarget:PressureProfiles[I]));Charge.Add(MakeShared<FJsonValueNumber>(I==VehicleIndex?BatterySOC:BatteryProfiles[I]));Fuel.Add(MakeShared<FJsonValueNumber>(I==VehicleIndex?FuelFraction:FuelProfiles[I]));}
+  for(int I=0;I<VehicleCount;++I){
+    float Target=I==VehicleIndex?PressureTarget:PressureProfiles[I];
+    if(I==9&&Target>=TerraSim::ThreeCircuitAir::Sand&&Target<8.f){
+      Root->SetNumberField(TEXT("sixSandPSI"),Target);
+      Target=8.f;
+    }
+    Air.Add(MakeShared<FJsonValueNumber>(Target));
+    Charge.Add(MakeShared<FJsonValueNumber>(I==VehicleIndex?BatterySOC:BatteryProfiles[I]));
+    Fuel.Add(MakeShared<FJsonValueNumber>(I==VehicleIndex?FuelFraction:FuelProfiles[I]));
+  }
   Root->SetArrayField(TEXT("pressureTargets"),Air);Root->SetArrayField(TEXT("batteryCharge"),Charge);
   Root->SetArrayField(TEXT("fuelLevels"),Fuel);
   FString Text; auto Writer=TJsonWriterFactory<>::Create(&Text);
@@ -188,6 +197,15 @@ bool ATerraVehicle::LoadGarage(const FString &Path) {
         (Field==2?Fuel[I]:Field?Charge[I]:Air[I])=N;
       }
     }
+  }
+  // Keep the legacy pressure array readable in older builds (8 PSI
+  // minimum). Only the stock six-wheel beadlocks have a lower setting.
+  if(Version>=8&&Root->HasField(TEXT("sixSandPSI"))){
+    double P=0;
+    if(!Root->HasTypedField<EJson::Number>(TEXT("sixSandPSI"))||
+       !Root->TryGetNumberField(TEXT("sixSandPSI"),P)||!FMath::IsFinite(P)||
+       P<TerraSim::ThreeCircuitAir::Sand-.00001||P>=8||Air[9]!=8)return false;
+    Air[9]=FMath::Max(TerraSim::ThreeCircuitAir::Sand,float(P));
   }
   for(int I=0;I<VehicleCount;++I){Builds[I]=Loaded[I];PressureProfiles[I]=Air[I];BatteryProfiles[I]=Charge[I];FuelProfiles[I]=Fuel[I];}
   LastVehicle=int(Selected);DamageEnabled=LoadedDamageEnabled;EnergyUsageEnabled=LoadedEnergyUsage;
@@ -337,6 +355,12 @@ void ATerraVehicle::ApplyUpgrades(){
   const int RimAt=TireLabel.Find(TEXT("R"));
   TireBeadM=Number(TEXT("rimDiameterInches"),RimAt>=0?FCString::Atof(*TireLabel.Mid(RimAt+1)):18.f)*.0127f*.97f;
   Width=Number(TEXT("tireWidth"),.285f)*Tuning.TireWidth;
+  if(VehicleIndex==9&&!StockSixAir()){
+    AxleAir.Selection=-1;AxleAir.Split=false;
+    Pressure=TerraSim::ClampTirePressure(Pressure,TireAirBounds());
+    PressureTarget=TerraSim::ClampTirePressure(PressureTarget,TireAirBounds());
+    PressureProfiles[VehicleIndex]=PressureTarget;
+  }
   Track=Number(TEXT("track"),1.63f)+Tuning.Track;
   CG=Number(TEXT("cgHeight"),.76f);
   const auto S=Spec->GetObjectField(TEXT("suspension"));
@@ -513,6 +537,7 @@ FString ATerraVehicle::UpgradeEffect(int Part) const{
     if(IsICEConversion()){const auto C=CombustionConfig();return FString::Printf(TEXT("Gasoline V8 / %.0f hp / 8-speed / %+.0f lb conversion mass"),PowerHP(),TerraUnits::Pounds(C.NetMassKg));}
     const auto C=ElectricConfig();return C.Layout==TerraSim::MotorLayout::None?TEXT("Factory combustion drivetrain"):FString::Printf(TEXT("%s %d motors / %.0f hp / %.0f kWh / %+.0f lb conversion mass"),IsFactoryElectric()?TEXT("Factory"):TEXT("Converted"),TerraSim::ElectricMotorCount(C.Layout),PowerHP(),C.BatteryKWh,TerraUnits::Pounds(C.NetMassKg));}
   case TerraSim::TireAir:{
+    if(StockSixAir())return TEXT("Factory CTIS / three circuits / 4 x 20 L / hold Crawl with pressure keys to select axle");
     const int FactoryStage=int(Number(TEXT("factoryTireAirStage"),0));
     const auto H=TerraSim::ResolveTireAirHardware(TireAirHardwareStage());
     const float AddedMass=FMath::Max(0.f,H.MassKg-TerraSim::ResolveTireAirHardware(FactoryStage).MassKg);
