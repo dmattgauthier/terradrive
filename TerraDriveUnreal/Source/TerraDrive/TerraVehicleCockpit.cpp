@@ -43,7 +43,7 @@ void ATerraVehicle::ReadCockpit() {
   const FString Face=Data.GetStringField(TEXT("material"));
   // A reimport can leave old slots in a mesh. Bind all drawn sections
   // using this print to the same instance and skip any unused slots.
-  const auto* Shell=Body->GetStaticMesh();
+  const UStaticMesh* Shell=Body->GetStaticMesh();
   const auto* Render=Shell?Shell->GetRenderData():nullptr;
   if(!Render||Render->LODResources.IsEmpty())return;
   for(const auto& Section:Render->LODResources[0].Sections){

@@ -55,7 +55,7 @@ bool Tick(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bool,float)
     if(Run.Time<1.8f)return false;
     Check(Label+TEXT("near view retained on first cycle"),!V->UsingCockpit()&&
           V->Camera->GetAttachParent()==V->CameraArm&&V->Camera->FieldOfView==64.f,V->CameraArm->TargetArmLength);
-    const auto* Mesh=V->Handwheel->GetStaticMesh();
+    const UStaticMesh* Mesh=V->Handwheel->GetStaticMesh();
     Check(Label+TEXT("correct wheel and rotating frame"),Mesh&&Mesh->GetName()==Spec->GetStringField(TEXT("asset"))+TEXT("_steering")&&
           V->Handwheel->GetRelativeLocation().Equals(Point(TEXT("wheelCM")),.01)&&
           V->Handwheel->GetCollisionEnabled()==ECollisionEnabled::NoCollision,V->Handwheel->GetNumMaterials());
