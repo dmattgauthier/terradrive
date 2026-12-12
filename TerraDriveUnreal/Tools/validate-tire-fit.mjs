@@ -53,9 +53,10 @@ async function bodySamples(name,spec){
  return {sha256,samples:[...cells.values()]};
 }
 
-function measureClearance(spec,fit,tire,body,rear=tire){
+function measureClearance(spec,fit,tire,body,rearMesh=tire){
  const axles=fit.axleOffsetsM;
- const front=fit.maximumSteeringDegrees*deg,rear=front*(spec.bodyStyle==='hummer'?-.25:spec.bodyStyle==='urus'?-.12:0);
+ const front=fit.maximumSteeringDegrees*deg;
+ const rear=front*(spec.bodyStyle==='hummer'?spec.rearSteeringRatio:spec.bodyStyle==='urus'?-.12:0);
  const span=axles.length===3?axles[0]-(axles[1]+axles[2])*.5:spec.wheelbase;
  const ratio=1.21*Math.sqrt(tire.radiusM/spec.tireRadius);
  const stage=fit.minimumSuspensionStage;
@@ -67,7 +68,7 @@ function measureClearance(spec,fit,tire,body,rear=tire){
   const jounce=(axle?spec.suspension.bumpRearM:spec.suspension.bumpFrontM)??.58*baseTravel;
   const compression=Math.min(stop,Math.max(.055,jounce+.0315*stage));
   const y=spec.tireRadius+compression-.035*stage;
-  const mesh=axle?rear:tire;
+  const mesh=axle?rearMesh:tire;
   const r=Math.max(mesh.radiusM,mesh.maxRadialM),halfWidth=mesh.maxAxialHalfWidthM*ratio;
   const reach=r+halfWidth+.08;
   for(const side of [-1,1]){

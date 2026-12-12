@@ -73,6 +73,8 @@ export function outerHalfWidth(spec,fit,axle){
 function chassisPoses(spec,fit,axle,side){
  const span=fit.axleOffsetsM.length===3?fit.axleOffsetsM[0]-(fit.axleOffsetsM[1]+fit.axleOffsetsM[2])*.5:spec.wheelbase;
  const front=(fit.maximumSteeringDegrees+2)*deg;
+ // Allow extra steering margin for oversized Hummer tires. The fit check
+ // independently sweeps the narrower production ratio in the catalogue.
  const rear=front*(spec.bodyStyle==='hummer'?-.25:spec.bodyStyle==='urus'?-.12:0);
  const axleSteer=axle?rear:front,otherSteer=axle?front:rear;
  const curvature=(Math.tan(axleSteer)-Math.tan(otherSteer))/(axle?-span:span);
