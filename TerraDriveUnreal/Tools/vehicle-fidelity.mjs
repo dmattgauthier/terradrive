@@ -6,6 +6,8 @@ import {wheelFace} from './mounted-wheel.mjs';
 import {removableSUVWheel,sportAlloy,hummerWheel,helianthus} from './alloy-faces.mjs';
 import {sprinterWheel} from './sprinter-trim.mjs';
 import {inscription} from './casting.mjs';
+import {rearHeating} from './glass-grid.mjs';
+import {hardtopEnds} from './stock-chassis.mjs';
 
 const alloy=new THREE.MeshPhysicalMaterial({color:'#dce0e1',metalness:.91,roughness:.27,clearcoat:.35,clearcoatRoughness:.18});
 const graphite=new THREE.MeshPhysicalMaterial({color:'#42484d',metalness:.60,roughness:.33,clearcoat:.45,clearcoatRoughness:.16});
@@ -115,8 +117,9 @@ export function refineVehicle(view,spec){
   if(spec.bodyStyle==='jeep')for(const side of [-1,1]){
     // Letter centres and both outlines follow the JL bonnet's rolled side.
     // Fit this after the shoulder draw, so the two strokes remain on top.
+    const lip=hardtopEnds(spec).nose+.030;
     const sideSheet=(u,v,d)=>{
-      const z=1.396-side*u,t=(z-.748)/(2.160-.748);
+      const z=1.396-side*u,t=(z-.748)/(lip-.748);
       const half=.775-.013*t+.004*Math.sin(t*Math.PI);
       return [side*(half+.00495+d),1.216-.041*(z-1.396)+v,z];
     };
@@ -145,23 +148,7 @@ export function refineVehicle(view,spec){
     };
     fit('CIVIC',.404,.187,.027);fit('SPORT',-.415,.153,.024);
   }
-  // Fine heater lines occupy the rear glass, avoiding the absent canvas maps.
-  const rear={jeep:[-2.079,1.32,1.74,.70],bronco:[-2.083,1.34,1.73,.73],van:[-3.029,1.12,1.98,.78],sedan:[-1.44,1.02,1.32,.59],hummer:[-2.52,1.50,1.86,.84]}[spec.bodyStyle];
-  const heater=new THREE.MeshStandardMaterial({color:'#635b45',roughness:.72});
-  view.root.updateMatrixWorld(true);
-  const glassPoint=(x,y)=>{
-    const origin=view.body.localToWorld(new THREE.Vector3(x,y,-spec.length));
-    const hits=new THREE.Raycaster(origin,new THREE.Vector3(0,0,1),0,spec.length*1.25).intersectObject(view.body,true);
-    for(const hit of hits){
-      const materials=Array.isArray(hit.object.material)?hit.object.material:[hit.object.material];
-      const m=materials[hit.face?.materialIndex||0];const p=view.body.worldToLocal(hit.point.clone());
-      if(m?.userData.vehicleGlass&&p.z< -spec.wheelbase*.25){p.z-=.001;return p.toArray();}
-    }return null;
-  };
-  if(rear&&spec.bodyStyle!=='sedan')for(let i=0;i<8;i++){
-    const y=THREE.MathUtils.lerp(rear[1],rear[2],i/7),a=glassPoint(-rear[3],y),b=glassPoint(rear[3],y);
-    if(a&&b&&Math.abs(a[2]-b[2])<.05)rod(view.body,heater,a,b,.0007);
-  }
+  rearHeating(view,spec);
   const wheel=view.wheels[0];refineFactoryWheel(wheel,spec,view.materials);
   view.root.userData.nativeFidelity={version:3,splitTireAndRim:true,factorySpokeProfile:spec.bodyStyle,beveledTread:true,matchingFactorySpare:['jeep','bronco','hummer'].includes(spec.bodyStyle),bodyClearcoat:true,geometryLettering:true};
   return {tire:wheel.tireShape,rim:wheel.rimSpin,rearTire:staggeredRearTire(spec,view.materials)};

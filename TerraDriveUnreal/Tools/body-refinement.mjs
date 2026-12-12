@@ -1,11 +1,12 @@
 // Body-wide continuous surface refinements, applied to seams, glass and trim
 // together. This avoids disconnected patches and leaves all wheel hardpoints.
+import {hardtopEnds} from './stock-chassis.mjs';
 import {T,clamp,smooth} from './body-surface.mjs';
 const gauss=(v,c,w)=>Math.exp(-(((v-c)/w)**2));
 export function bodyRefinement(view,spec){
- const style=spec.bodyStyle, configurations={
-  jeep:{belt:1.19,roof:1.86,half:.833,cabin:[-1.99,.43],door:[-1.1,.57],nose:2.13},
-  bronco:{belt:1.277,roof:1.873,half:.874,cabin:[-2.00,.50],door:[-1.15,.64],nose:2.16},
+ const ends=hardtopEnds(spec),style=spec.bodyStyle, configurations={
+  jeep:{belt:1.19,roof:1.86,half:.833,cabin:[-2.082,.43],door:[-1.1,.57]},
+  bronco:{belt:1.277,roof:1.873,half:.874,cabin:[-2.089,.50],door:[-1.15,.64]},
   sedan:{belt:.977,roof:1.415,half:.887,cabin:[-1.57,1.03],door:[-1.05,.88],nose:2.29},
   van:{belt:1.14,roof:2.446,half:.993,cabin:[-2.89,1.40],door:[-1.46,1.05],nose:2.89},
   hummer:{belt:1.421,roof:1.948,half:1.018,cabin:[-2.33,.79],door:[-1.11,.98],nose:2.20},
@@ -25,19 +26,19 @@ export function bodyRefinement(view,spec){
    // The JL has a distinct upper door pressing, a tucked rocker and a
    // rolled rear corner. Carry its seams and fittings with the same sheet.
    dx+=sign*side*door*(.008*gauss(y,1.10,.065)-.008*gauss(y,.57,.10));
-   dz+=.020*side*gauss(z,-2.07,.17)*gauss(y,.93,.37);
+   dz+=.020*side*gauss(z,ends.tail,.17)*gauss(y,.93,.37);
    // Draw the JL bonnet/cowl shoulder and rear tub around their flat planes;
    // keep the principal upright window/door edges fixed.
    dy+=.012*gauss(x,0,.50)*gauss(z,1.28,.57)*smooth(y,1.16,1.25);
    dx+=sign*.010*side*gauss(z,-1.46,.35)*gauss(y,1.05,.16);
    // Roll the ends of the upright grille into the fender tops and draw
    // the upper Freedom Top corners in behind the rear doors.
-   const grilleCorner=smooth(z,1.95,2.18)*smooth(ax,.47,.85)*smooth(y,.86,1.19);
+   const grilleCorner=smooth(z,ends.nose-.18,ends.nose+.05)*smooth(ax,.47,.85)*smooth(y,.86,1.19);
    dz-=.047*grilleCorner;
    // Keep the outboard edge of the JL bonnet over the lamps. A 21 mm
    // drop here narrowed the drawn lip to 1.43 m at the grille station.
    dy-=.007*grilleCorner;
-   const hardtopTaper=gauss(z,-1.96,.44)*smooth(y,1.31,1.78);
+   const hardtopTaper=gauss(z,ends.tail+.11,.44)*smooth(y,1.31,1.78);
    dx-=sign*.033*side*hardtopTaper;
   }else if(style==='bronco'){
    // Wide flatter bonnet, more tucked upper cabin, gentle door crown.
@@ -50,14 +51,14 @@ export function bodyRefinement(view,spec){
    dx+=sign*side*(.017*gauss(z,-1.47,.40)*gauss(y,1.10,.14)
      +.006*door*gauss(y,1.215,.041)-.008*door*gauss(y,.59,.11));
    dy+=.014*gauss(Math.abs(x),.43,.105)*gauss(z,1.40,.53)*smooth(y,1.16,1.28);
-   dz-=.020*gauss(z,2.16,.14)*smooth(ax,.52,.89)*gauss(y,.85,.25);
+   dz-=.020*gauss(z,ends.nose,.14)*smooth(ax,.52,.89)*gauss(y,.85,.25);
    // Move the entire front header and upper pillars rearward to give the
    // windscreen the rake seen in the side elevation. Close both hardtop
    // ends and their seals through the same deformation.
    const frontHeader=gauss(z,.365,.240)*smooth(y,1.405,1.845);
    dz-=.075*frontHeader;
-   dz+=.052*gauss(z,-2.052,.235)*smooth(y,1.429,1.834);
-   dx-=sign*.024*side*gauss(z,-1.957,.392)*smooth(y,1.43,1.82);
+   dz+=.052*gauss(z,ends.tail+.023,.235)*smooth(y,1.429,1.834);
+   dx-=sign*.024*side*gauss(z,ends.tail+.118,.392)*smooth(y,1.43,1.82);
    dz-=.044*smooth(z,1.93,2.18)*smooth(ax,.51,.87)*smooth(y,.79,1.19);
   }else if(style==='sedan'){
    // Civic's low cowl, gently arched roof and integrated rear haunch.

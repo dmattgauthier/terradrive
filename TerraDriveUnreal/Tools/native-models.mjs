@@ -1,5 +1,6 @@
 // Native additions only. Every mesh is generated from inspectable geometry.
 import * as THREE from '../../TerraDrive-v1.13/dist/vendor/three.module.js';
+import {hardtopEnds} from './stock-chassis.mjs';
 import {inQuarry} from './offroad-courses.mjs';
 import {SIX_PICKUP} from './g63-six-pickup.mjs';
 const hash=(i,s=0)=>{const v=Math.sin(i*127.1+s*311.7)*43758.5453;return v-Math.floor(v);};
@@ -23,7 +24,7 @@ export function vehicleAdditions(spec){
     return {armor,equipment};
   }
   const datum=spec.cgHeight,offset=spec.bodyStyle==='g63six'?0:(.5-spec.frontWeightFraction)*spec.wheelbase;
-  const front=(spec.bodyStyle==='g63six'?2.99:spec.bodyStyle==='earthcruiser'?2.70:['g580','g63'].includes(spec.bodyStyle)?2.332:spec.bodyStyle==='van'?3.03:spec.bodyStyle==='hummer'?spec.length*.47:2.43)+offset;
+  const front=(hardtopEnds(spec)?.front??(spec.bodyStyle==='g63six'?2.99:spec.bodyStyle==='earthcruiser'?2.70:['g580','g63'].includes(spec.bodyStyle)?2.332:spec.bodyStyle==='van'?3.03:spec.bodyStyle==='hummer'?spec.length*.47:2.43))+offset;
   const low=(spec.bodyStyle==='g63six'?.46:spec.bodyStyle==='sedan'?.20:.33)-datum;
   // Folded belly plate, fasteners, tubular rock sliders and three outriggers.
   box(armor,steel,[0,low,-.15+offset],[spec.bodyStyle==='g63six'?1.39:half*1.48,.045,spec.wheelbase*.72]);

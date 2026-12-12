@@ -1,4 +1,5 @@
 // Native-only coachwork fork; browser source remains immutable.
+import {hardtopEnds} from './stock-chassis.mjs';
 import {jlGrille,jlBumper,broncoGrille,removableRoof,gateFurniture,carrierCamera,spareRack,broncoSteel,jlHardware} from './jl-bronco-trim.mjs';
 import {inscription} from './casting.mjs';
 import {roundRect,relief,loft,scaleLoop} from './formed-trim.mjs';
@@ -9,7 +10,8 @@ export function buildSUV(view, geometry, bronco, mirrorFinish) {
 
     const m = view.materials, g = view.body, spec = view.spec, wb = spec.wheelbase, f = wb / 2, r = -wb / 2;
     if(bronco){m.badlandsBadge=m.badge.clone();m.badlandsBadge.color.set('#e7aa35');m.badlandsBadge.metalness=.12;m.badlandsBadge.roughness=.40;}
-    const top = bronco ? 1.873 : 1.86, half = bronco ? 0.874 : 0.833, nose = bronco ? 2.16 : 2.13, tail = bronco ? -2.075 : -2.07;
+    const top = bronco ? 1.873 : 1.86, half = bronco ? 0.874 : 0.833;
+    const {nose,tail,step,face:projection}=hardtopEnds(spec);
     const belt = bronco ? 1.225 : 1.19, hood = bronco ? 1.275 : 1.245, frontRoof = bronco ? 0.36 : 0.31;
     const frontHalf = bronco ? half - .030 : .775;
     // The Bronco's upper door skin meets its frameless glazing. Its previous
@@ -411,7 +413,7 @@ export function buildSUV(view, geometry, bronco, mirrorFinish) {
     buildSUVCabin(view,geometry,{bronco,half,belt,top,roofHalf,tail,roofFront,mirrorFinish});
     // Separate molded bumpers, recessed grille and detailed projector/LED lamp units.
     const bumperHalf=half+(bronco?.084:.106);
-    const broncoBumperPoint=(x,y)=>[x,y,nose+.253-.095*(Math.abs(x)/bumperHalf)**3-.012*((y-.63)/.15)**2];
+    const broncoBumperPoint=(x,y)=>[x,y,nose+projection-.095*(Math.abs(x)/bumperHalf)**3-.012*((y-.63)/.15)**2];
     if(bronco){
       const high=x=>.752-.058*THREE.MathUtils.smoothstep(Math.abs(x),.885,bumperHalf);
       const low=x=>.481+.060*THREE.MathUtils.smoothstep(Math.abs(x),.785,bumperHalf);
@@ -442,8 +444,8 @@ export function buildSUV(view, geometry, bronco, mirrorFinish) {
       }
       broncoSteel(g,m,broncoBumperPoint,hoodPoint);
       // Recessed horizontal reinforcement is visible inside the center mouth.
-      roundedBox(g,m.dark,0,.582,nose+.155,.662,.034,.020,.004);
-      for(const x of [-.212,.212])roundedBox(g,m.dark,x,.611,nose+.170,.029,.142,.037,.004);
+      roundedBox(g,m.dark,0,.582,nose+projection-.098,.662,.034,.020,.004);
+      for(const x of [-.212,.212])roundedBox(g,m.dark,x,.611,nose+projection-.083,.029,.142,.037,.004);
     }else{
       // The molded stock bumper has a nearly flat middle, rolled top edge,
       // recessed fog pods and tucked outer ends. It is not a smooth capsule,
@@ -451,7 +453,7 @@ export function buildSUV(view, geometry, bronco, mirrorFinish) {
       const low=x=>.482+.052*THREE.MathUtils.smoothstep(Math.abs(x),.64,bumperHalf);
       const high=x=>.719+.029*THREE.MathUtils.smoothstep(Math.abs(x),.288,.357)
         -.026*THREE.MathUtils.smoothstep(Math.abs(x),.578,.706);
-      const point=(x,y)=>[x,y,nose+.267-.115*(Math.abs(x)/bumperHalf)**4-.006*((y-.610)/.14)**2];
+      const point=(x,y)=>[x,y,nose+projection-.105*(Math.abs(x)/bumperHalf)**4-.006*((y-.610)/.14)**2];
       const xs=Array.from({length:65},(_,i)=>(i/32-1)*bumperHalf),outline=[...xs.map(x=>[x,low(x)]),...xs.slice().reverse().map(x=>[x,high(x)])];
       const holes=[-1,1].map(side=>roundRect(side*.721,.620,.278,.139,.040,7));
       const face=perforatedFace(g,m.black,outline,holes,point,.030);face.name='wrangler-stock-molded-bumper';
@@ -464,37 +466,40 @@ export function buildSUV(view, geometry, bronco, mirrorFinish) {
         const x=side*bumperHalf,y=THREE.MathUtils.lerp(low(x),high(x),v);
         return [x,y,THREE.MathUtils.lerp(nose-.032,point(x,y)[2],u)];
       },side>0);
-      jlBumper(g,m,point,nose);
+      jlBumper(g,m,point,nose,projection);
     }
     // The rear bumper has a sloping step, tucked-in ends and a deeper center
     // face. Its cross-sections carry around the corners as one molded shape.
     const rearBumperHalf=half+.070,lampReflector=passiveRuby(m.red);
+    // The carrier projects beyond the step. The two reverse sensors sit
+    // on the formed face, outside the central step but inside its ends.
+    const stepZ=at=>tail-step*at;
     sweptBumper(g,m.black,[
-      [-rearBumperHalf,.487,.663,tail+.037,tail-.100],[-.765,.458,.672,tail+.041,tail-.200],
-      [-.49,.438,.649,tail+.052,tail-.239],[0,.436,.643,tail+.054,tail-.245],
-      [.49,.438,.649,tail+.052,tail-.239],[.765,.458,.672,tail+.041,tail-.200],
-      [rearBumperHalf,.487,.663,tail+.037,tail-.100]
+      [-rearBumperHalf,.487,.663,tail+.037,stepZ(.41)],[-.765,.458,.672,tail+.041,stepZ(.82)],
+      [-.49,.438,.649,tail+.052,stepZ(.976)],[0,.436,.643,tail+.054,stepZ(1)],
+      [.49,.438,.649,tail+.052,stepZ(.976)],[.765,.458,.672,tail+.041,stepZ(.82)],
+      [rearBumperHalf,.487,.663,tail+.037,stepZ(.41)]
     ],bronco?.49:.57);
     for(const side of [-1,1]) {
       // Fine molded step ribs follow the top, remaining below the tail gate.
       for(let i=0;i<15;i++) {
-        const x=side*(.473+i*.021),z=tail-.132;
-        line(g,m.dark,[x,.654+Math.max(0,Math.abs(x)-.53)*.040,z-.048],[x,.658+Math.max(0,Math.abs(x)-.53)*.040,z+.040],.0022);
+        const x=side*(.473+i*.021),z=stepZ(.518);
+        line(g,m.dark,[x,.654+Math.max(0,Math.abs(x)-.53)*.040,z-step*.180],[x,.658+Math.max(0,Math.abs(x)-.53)*.040,z+step*.17],.0022);
       }
       if(bronco){
-        for(const [a,b] of [[.313,.242],[.786,.192]]){
+        for(const [a,b] of [[.313,step*.987],[.786,step*.776]]){
           cylinder(g,m.dark,side*a,.539,tail-b,.017,.019,'z',20);
           cylinder(g,m.grille,side*a,.539,tail-b-.010,.011,.003,'z',20);
         }
         continue;
       }
-      const rx=side*.335,rz=tail-.239;
+      const rx=side*.335,rz=stepZ(.976);
       const marker=(x,y,d)=>[x,y,rz-d];
       relief(g,m.dark,'step-reflector-reveal',marker,roundRect(rx,.548,.130,.055,.021),-.021,.008,.08,true);
       relief(g,lampReflector,'passive-step-reflector',marker,roundRect(rx,.548,.099,.032,.013),.006,.012,.1,true);
     }
     // Production North American Wrangler places the plate low on the rear bumper.
-    const plateX=bronco?.625:.599,plateY=.517,plateZ=tail-.251;
+    const plateX=bronco?.625:.599,plateY=.517,plateZ=stepZ(.92);
     roundedBox(g,m.black,plateX,plateY,plateZ,.338,.170,.035,.009);
     roundedBox(g,m.dark,plateX,plateY+.007,plateZ-.021,.302,.132,.008,.004);
     inscription(g,m.badge,'model-plate',(u,v,d)=>[plateX-u,plateY+.005+v,plateZ-.0254-d],
@@ -524,10 +529,8 @@ export function buildSUV(view, geometry, bronco, mirrorFinish) {
           cylinder(g,m.satinMetal,x,.409,z,.011,.012,'y',6);
       }
     }
-    // Angled lower protection panel with folded edges; no floating horizontal slab.
-    surface(g,m.dark,30,10,(u,v)=>[(u*2-1)*THREE.MathUtils.lerp(.52,.66,v),THREE.MathUtils.lerp(.398,.519,v),THREE.MathUtils.lerp(nose-.243,nose+.156,v)]);
-    for(const x of [-.42,0,.42]) curvedLine(g,m.black,[[x,.401,nose-.226],[x,.451,nose-.069],[x,.510,nose+.129]],.005);
-    for(const side of [-1,1]) line(g,m.dark,[side*.52,.398,nose-.243],[side*.66,.519,nose+.156],.012);
+    // The separate folded sheet in nose-guards.mjs mounts to the frame.
+    // A second straight apron here cuts through the turned tires.
     if (bronco) {
       const outline=roundedOutline([[-.839,.835,0],[.839,.835,0],[.839,1.225,0],[-.839,1.225,0]],.072).map(([x,y])=>[x,y]);
       roundedBox(g,m.black,0,1.027,nose+.013,1.653,.382,.022,.020);
@@ -661,9 +664,10 @@ export function buildSUV(view, geometry, bronco, mirrorFinish) {
         roundedBox(g,m.black,p[0],p[1],p[2]-.010,.106,.139,.032,.014);
       } else {
         const x=side*.51;
-        roundedBox(g,m.black,x,.767,nose+.135,.093,.013,.097,.009);
-        const hook=curvedLine(g,m.redPaint,[[x,.763,nose+.116],[x,.795,nose+.152],
-          [x,.807,nose+.206],[x,.790,nose+.244],[x,.765,nose+.267],[x,.742,nose+.273]],.016);
+        roundedBox(g,m.black,x,.767,nose+projection-.093,.093,.013,.098,.009);
+        const hook=curvedLine(g,m.redPaint,[[x,.763,nose+.045],[x,.795,nose+.071],
+          [x,.807,nose+projection-.057],[x,.790,nose+projection-.023],
+          [x,.765,nose+projection],[x,.742,nose+projection+.006]],.016);
         hook.name='wrangler-forged-front-recovery-hook';
       }
     }

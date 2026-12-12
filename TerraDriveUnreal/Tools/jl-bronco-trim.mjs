@@ -80,7 +80,7 @@ export function jlGrille(g,m,grillePoint,outline,insert){
 }
 
 // Shaped upper and lower light wells replace a flat, fully opaque lens back.
-export function jlBumper(g,m,point,nose){
+export function jlBumper(g,m,point,nose,depth){
   const map=front(point);
   const panel=roundRect(0,.608,.344,.169,.014);
   relief(g,m.dark,'jl-plate-stand',map,panel,-.008,.022,.04);
@@ -110,7 +110,7 @@ export function jlBumper(g,m,point,nose){
       if(col===5&&row===2)continue;
       turned(g,m.grille,'jl-fog-mesh',map,s*x,.620+.018*row,[[.010,-.010],[.007,-.009],[.007,-.024]],{n:6});
     }
-    const ledge=roundRect(.51,.166,.148,.181,.035);
+    const ledge=roundRect(.51,depth*.52,.148,depth*.87,.035);
     relief(g,m.dark,'jl-raised-hook-pad',(x,z,d)=>[x*s,.759+d,nose+z],ledge,-.019,.007,.12,s>0);
   }
 }

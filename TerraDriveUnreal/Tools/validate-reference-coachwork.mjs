@@ -49,6 +49,41 @@ function inspect(spec,view,parts){
     group.traverse(o=>{if(o.name===name)count++;});
     return count;
   };
+  const printCounts={jeep:[12],bronco:[11],hummer:[11],van:[16,16]}[spec.bodyStyle];
+  if(printCounts){
+    const panes=[],dots=[],direction=new T.Vector3(0,0,1).transformDirection(body.matrixWorld);
+    body.traverseVisible(o=>{
+      if(o.isMesh&&o.material.userData.vehicleGlass)panes.push(o);
+      if(o.isMesh&&o.name.startsWith('inside-heater-'))dots.push(o);
+    });
+    check('independent rear defroster grids',dots.length===printCounts.length,{total:dots.length});
+    for(const [i,element] of dots.entries()){
+      const pt=new T.Vector3(),mat=inverse.clone().multiply(element.matrixWorld),box=new T.Box3();
+      const v=element.geometry.attributes.position;
+      for(let k=0;k<v.count;k++)box.expandByPoint(pt.fromBufferAttribute(v,k).applyMatrix4(mat));
+      const {min,max}=box,rows=printCounts[i],height=max.y-min.y;
+      check('heater stays inside one pane '+i,(spec.bodyStyle!=='van'?min.x<-.65&&max.x>.65:
+        (i?min.x>.07&&max.x>.73:max.x<-.07&&min.x<-.73))&&height>.35,{min:min.toArray(),max:max.toArray()});
+      let worst=0,readings=0;
+      const scan=(x,y)=>{
+        const ray=new T.Raycaster(body.localToWorld(new T.Vector3(x,y,-7)),direction,0,7);
+        const pane=ray.intersectObjects(panes,false)[0],hit=ray.intersectObject(element,false)[0];
+        if(pane&&hit){
+          readings++;
+          worst=Math.max(worst,Math.abs(hit.distance-pane.distance-.0012));
+        }
+      };
+      // Project through both contact strips and the centre of every line.
+      for(let j=0;j<rows;j++){
+        const y=T.MathUtils.lerp(min.y+.010,max.y-.010,j/(rows-1));
+        for(const t of [.031,.241,.519,.788,.961])scan(T.MathUtils.lerp(min.x,max.x,t),y);
+        scan(min.x+.003,y+.004);
+        scan(max.x-.003,y+.004);
+      }
+      check('printed lines follow the inner glass '+i,readings===7*rows&&worst<.00002,
+        {readings,maxErrorMm:1000*worst});
+    }
+  }
   const title={jeep:'WRANGLER',bronco:'BRONCO',sedan:'CIVIC',van:'SPRINTER'}[spec.bodyStyle];
   if(title){
     // The corner forming pass reparents each glyph to the body.
@@ -76,6 +111,21 @@ function inspect(spec,view,parts){
   }
   if(spec.bodyStyle==='jeep'||spec.bodyStyle==='bronco'){
     const ford=spec.bodyStyle==='bronco';
+    // Independent end stations from the two manufacturer dimension tables.
+    // Cut the finished body, including the plate fasteners, eyes and camera.
+    const [wheelbase,frontEnd,rearEnd,step]=ford?[2.94894,.822,1.067,.818]:[3.008,.7416,1.0363,.830];
+    const box=new T.Box3().setFromObject(body,true).translate(body.getWorldPosition(new T.Vector3()).negate());
+    const leading=box.max.z-wheelbase*.5,carrier=-box.min.z-wheelbase*.5;
+    check('wheelbase and complete front overhang',Math.abs(spec.wheelbase-wheelbase)<.001&&
+      Math.abs(leading-frontEnd)<.001,{wheelbase:spec.wheelbase,millimetres:1000*leading});
+    check('camera and carrier overhang',Math.abs(carrier-rearEnd)<.001,{millimetres:1000*carrier});
+    const bumper=-solid(rear(0,.530))?.point.z-wheelbase*.5;
+    check('rear step under the tire',Math.abs(bumper-step)<.001&&carrier-bumper>.19,
+      {overhangMm:1000*bumper,projectionMm:1000*(carrier-bumper)});
+    const nose=spec.bodyFrontEndM-wheelbase*(1-spec.frontWeightFraction);
+    const tail=spec.bodyRearEndM-wheelbase*spec.frontWeightFraction;
+    check('bumper collisions measured from the mass centre',
+      Math.abs(leading-nose)<.001&&Math.abs(bumper-tail)<.001,{nose,tail});
     const registers=ford?[-.462,-.385,-.308,-.231,-.154,-.077,0,.077,.154,.231,.308,.385,.462]:
       [-.412,-.278,-.139,0,.139,.278,.412];
     for(const x of registers){
@@ -874,12 +924,19 @@ function inspect(spec,view,parts){
   // can hide reversed normals until the sun, viewer or clearcoat moves.
   const mirrored={
     jeep:[[-1.78,1.49,'privacyGlass'],[-1.269,1.31,'hardtop'],[.12,1.488,'glass']],
-    bronco:[[-1.68,1.458,'privacyGlass'],[-1.29,1.31,'hardtop'],[.12,1.488,'glass'],[2.12,.63,'black']],
+    bronco:[[-1.68,1.458,'privacyGlass'],[-1.29,1.31,'hardtop'],[.12,1.488,'glass'],[2.02,.63,'black']],
     sedan:[[.27,1.071,'glass'],[1.351,.521,'black']],
     van:[[-1.83,.755,'black'],[1.87,.701,'black'],[1.831,.91,'paint'],[.88,1.583,'glass']],
     hummer:[[-1.72,1.869,'glossBlack'],[-2.2,1.598,'privacyGlass'],[-1.72,1.54,'paint'],[.214,1.556,'glass']]
   };
   for(const s of [-1,1]){
+    if(spec.bodyStyle==='bronco'){
+      // The shorter bumper turns forward by this station. The straight
+      // side return is also probed 100 mm aft.
+      const wing=side(s,2.12,.63)[0];
+      check('folded front corner '+s,wing?.material===m.black&&
+        wing.normal.x*s>.40&&wing.normal.z>.80,{point:wing?.point.toArray(),normal:wing?.normal.toArray()});
+    }
     for(const [z,y,material] of mirrored[spec.bodyStyle]??[]){
       const h=side(s,z,y)[0];
       check('outward '+material+' face '+s+'/'+z,h?.material===m[material]&&s*h.normal.x>.82,

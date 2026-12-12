@@ -51,6 +51,39 @@ function stockLock(spec,turn){
   return output;
 }
 
+// Projected end stations from the front and rear axles, in metres.
+// Front includes the recovery fittings. Rear ends at the camera shroud
+// on the spare. Separate bumpers leave room for the carrier on each gate.
+const hardtops={
+  jeep:   {front:.7416,rear:1.0363,rearBumper:.830,grilleSheet:2.040},
+  bronco: {front:.8220,rear:1.0670,rearBumper:.818,grilleSheet:2.080}
+};
+
+export function hardtopEnds(spec){
+  const ref=hardtops[spec.bodyStyle];
+  if(!ref)return null;
+  const half=spec.wheelbase*.5;
+  const nose=ref.grilleSheet;
+  const front=half+ref.front;
+  const rear=half+ref.rear;
+  // Spare axis, alloy face and camera glass on the stock wheel. Keep the gate at its stock location on a suspension lift.
+  const width=spec.visualBase?.tireWidth??spec.tireWidth;
+  const tail=.200+.39*width+.066-rear;
+  const step=half+ref.rearBumper+tail;
+  const housing=spec.bodyStyle==='bronco'?.02628:.02896;
+  return {nose,tail,step,front,rear,face:front-nose-housing};
+}
+
+function hardtopCollision(spec){
+  const ref=hardtops[spec.bodyStyle];
+  if(!ref)return {};
+  const front=(1-spec.frontWeightFraction)*spec.wheelbase;
+  const rear=spec.frontWeightFraction*spec.wheelbase;
+  // The simple end boxes stop at the bumper. The baked coachwork still
+  // describes the elevated spare and the full asymmetric silhouette.
+  return {bodyFrontEndM:front+ref.front,bodyRearEndM:rear+ref.rearBumper};
+}
+
 export function withStockChassis(spec){
   const turn=turns[spec.bodyStyle];
   const jounce=[0,1].map(axle=>{
@@ -62,7 +95,7 @@ export function withStockChassis(spec){
     if(spec.monsterTruck)return travel-spec.droopTravel;
     return bumpByStyle[spec.bodyStyle][axle];
   });
-  return {...spec,suspension:{...spec.suspension,bumpFrontM:jounce[0],bumpRearM:jounce[1]},
+  return {...spec,...hardtopCollision(spec),suspension:{...spec.suspension,bumpFrontM:jounce[0],bumpRearM:jounce[1]},
     // The size-aware export separates both axles and drops these strokes
     // before enlarging a tire for a garage upgrade.
     stampStockSize:true,

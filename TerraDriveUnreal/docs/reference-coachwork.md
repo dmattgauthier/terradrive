@@ -6,7 +6,7 @@ The catalogue determines model year, trim, wheelbase, wheel diameter, suspension
 
 [Stellantis' 2024 introduction](https://www.media.stellantis.com/em-en/jeep/press/jeep-brand-introduces-new-2024-wrangler) and the [MY24 wheel guide, p. 5](https://www.jeep.com.au/content/dam/cross-regional/apac/jeep/en_au/pdfs/bg/wrangler/jeep-wrangler-my24-buyers-guide-october-2024.pdf#page=5) informed the shallower seven-slot face and two-tone wheel finish. I used the [front and hood walkaround](https://www.youtube.com/watch?v=MWAVYLzrV_A&t=93s) and [rear pass](https://www.youtube.com/watch?v=MWAVYLzrV_A&t=186s) for the louver blades, hood stops, angled outer cells, fender markers, gate and hourglass lamps. The existing 3.6 L, 33-inch tires, red hardware, black roof and molded bumper stay. The accessory steps, alternate wheels and blue 4xe accents seen in some images are excluded.
 
-The new hood latches sit at the leading corners. The old downward draw had pulled the outer lip below the 1.21 m sampling plane. The unchanged hood test measured only 1.430 m across the original grille station on `f61b2cb`. At the same height the revised edge measures 1.525 m. This is a regression check against the project's envelope. The value is not an OEM panel dimension.
+The new hood latches sit at the leading corners. The old downward draw had pulled the outer lip below the 1.21 m sampling plane. The original hood test measured only 1.430 m across the original grille station on `f61b2cb`. The revised edge measures 1.525 m at the same height and 60 mm from the new front edge. The project uses this width as a regression check.
 
 ## Bronco Badlands four-door
 
@@ -205,11 +205,28 @@ The mesh importer uses numbered material slots. Looking for “glass” in their
 
 Run `node Tools/validate-windscreen.mjs` and the packaged `Tools/verify-fidelity.ps1 -Mode RainGlass` test. The source check reads back the displacement bytes at all key poses and halfway between them. It measures arc length, edge clearance, independent glass intersections and a 250 mm wide sample area centered 385 mm toward the driver at 34–68% of the pane height. This is a geometry check with estimated eye placement. The rendered test uses each installed driver's camera, verifies the bound texture banks and wetting phase, and checks a controlled strike and repair in the Wrangler.
 
+### Overhangs on the two hardtops
+
+The [MY24 Wrangler specifications, pp. 7–8](https://s3.amazonaws.com/chryslermedia.iconicweb.com/mediasite/specs/2024_JP_Wrangler_SP5fcgnuvfl399adn0lfjsosc427.pdf#page=7) and [Ford equipment installation guide, p. 6](https://www.bronco6g.com/forum/attachments/2024-ford-bronco-equipment-installation-guide-pdf.745692/#page=6) give separate axle-to-end dimensions. I used the four-door Rubicon with its stock spare and the four-door Badlands with 33-inch tires, modular bumper and no front licence bracket. I measured the finished geometry along the longitudinal axis, including the plate fasteners or eyes at the front and the camera housing at the back.
+
+| Distance from axle in mm | Previous front | Revised front | Previous rear | Revised rear | Rear bumper |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Wrangler | 922 | 741.6 | 943 | 1,036.3 | 830 estimated |
+| Bronco | 965 | 822 | 978 | 1,067 | 818 |
+
+The sum of the Wrangler axle dimensions differs by about 1 mm from the rounded overall length. Ford gives different rear dimensions to the bumper and spare. The lower collision boxes use the bumper stations, with the spare on the higher body hull. The grille setback, rear sheet metal and internal stays are estimates. An initial fit exposed up to 48.9 mm of overlap between a redundant apron and the swept Jeep tire. The separate folded guard now meets the relocated lip. Both stock steering ranges and full suspension strokes are retained.
+
 ### Tailgate cameras on the two hardtops
 
 The [JL carrier](https://i.ebayimg.com/images/g/FagAAeSw-qNo1TmQ/s-l1200.jpg) and [Mopar installed bezel](https://www.quadratec.com/sites/default/files/styles/product_zoomed/public/product_images/68333903AD-installed.jpg) show two upper fasteners, one lower fastener, an angled lens hood and a separate lock beneath the optic. On the [2024 Bronco](https://images.dealersync.com/2568/Photos/1241655/20250115165532053_1736960131.jpg?_=775dd3adf99b2ad3e980cdb1a92e34efd3a499a4) the six holes alternate between nuts and unused seats around a cylindrical camera. Both spares now omit the road wheel centre script. The Badlands spare is indexed half a spoke from the driving wheels. These cameras are exterior details.
 
 Both parked blades now follow the lift glass toward the passenger side. I used the [JL glass off the vehicle](https://www.jlwranglerforums.com/forum/attachments/495ac7bd-2332-4edd-8ce1-2ecde2e976e4-webp.698597/), the [12 inch JL size](https://www.garagedex.com/wipers/jeep/wrangler/2024/) and [Ford's 8 inch WW801A](https://www.ford.com/product/wiper-blade-p4000055822). Front blades are driven by the rain switch. Rear arms remain static.
+
+### Heated rear glass
+
+The [2016 Sprinter equipment guide, H22 on printed page 172](https://www.sprinter-rv.com/wp-content/uploads/2010/09/sprinter-equipment-handbook-my2016.pdf#page=172) puts the heating filaments in each door. The [JL service drawing](https://static.nhtsa.gov/odi/tsbs/2019/MC-10169210-9999.pdf), [four-door Bronco hardtop](https://www.ford.com/product/4dr-bronco-hardtop-p2937741774) and [HUMMER EV SUV equipment list](https://monroneylabels.com/cars/15576220-2024-gmc-hummer-ev-suv/window_sticker.pdf?cfl=3539577766&replica=1#page=1) support a heated rear pane on those bodies.
+
+On the Sprinter two of the old sample points sat on different doors. The straight lines missed parts of the pane by up to 61 mm. On the Bronco I measured 48 mm of daylight. The revised filaments and their two side conductors use the actual glass triangles. The depth of 1.2 mm behind the rendered surface, the widths and the row pitches are display estimates. This is glass detail only. The game does not simulate an electric defroster or interior condensation.
 
 ## Ground-level references
 

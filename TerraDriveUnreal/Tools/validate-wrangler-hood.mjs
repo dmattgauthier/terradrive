@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import {T} from './body-surface.mjs';
 import {VEHICLES} from './native-vehicles.mjs';
 import {prepareNativeVehicle} from './vehicle-realism.mjs';
-const spec=VEHICLES[0],{view}=prepareNativeVehicle(spec),stations=[.82,1.40,2.10],widths=stations.map(()=>0);
+const spec=VEHICLES[0],{view}=prepareNativeVehicle(spec),stations=[.82,1.40,2.01],widths=stations.map(()=>0);
 view.body.updateWorldMatrix(true,true);
 const inverse=view.body.matrixWorld.clone().invert(),point=new T.Vector3();
 view.body.traverse(o=>{
