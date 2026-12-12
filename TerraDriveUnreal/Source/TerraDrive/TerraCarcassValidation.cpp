@@ -181,7 +181,7 @@ void CheckPressedGuard(const ATerraVehicle& V,TFunctionRef<void(const FString&,b
         Row(195.1,35.9,24.);
         Row(209.4,41.8,24.);
     }
-    const auto* Mesh=V.Body->GetStaticMesh();
+    const auto* Mesh=V.Body->GetStaticMesh().Get();
     const auto* Data=Mesh&&Mesh->bAllowCPUAccess?Mesh->GetRenderData():nullptr;
     if(Data&&Data->LODResources.IsValidIndex(0)){
         const auto& LOD=Data->LODResources[0];
