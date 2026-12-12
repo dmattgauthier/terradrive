@@ -1,5 +1,7 @@
 // Native-only factory detail pass. The supplied browser rig remains untouched.
 // References, trim exclusions and measured envelopes: docs/vehicle-model-research.md.
+import {removableSUVWheel} from './alloy-faces.mjs';
+import {inscription} from './casting.mjs';
 import * as THREE from '../../TerraDrive-v1.13/dist/vendor/three.module.js';
 import {nativeGeometry} from './vehicle-geometry.mjs';
 
@@ -71,6 +73,10 @@ function factoryRim(spec){
   const barrelProfile=[[.960,-.455],[.997,-.445],[1.004,-.417],[.976,-.389],[.955,-.381],[.949,-.344],[.929,-.326],[.925,-.142],[.861,-.098],[.857,.098],[.925,.142],[.929,.326],[.949,.344],[.955,.381],[.976,.389],[1.004,.417],[.997,.445],[.960,.455],[.944,.429],[.938,.376],[.913,.331],[.909,.151],[.841,.109],[.841,-.109],[.909,-.151],[.913,-.331],[.938,-.376],[.944,-.429],[.960,-.455]];
   const barrel=mesh(g,new THREE.LatheGeometry(barrelProfile.map(([rad,depth])=>new THREE.Vector2(rad*r,depth*w)),96),rimMaterial);barrel.geometry.computeVertexNormals();barrel.rotation.z=Math.PI/2;barrel.name='mechanical13-closed-drop-centre-barrel';
   for(const side of [-1,1]){
+    if(style==='jeep'||style==='bronco'){
+      removableSUVWheel(g,{base:rimMaterial,black,silver:alloy},side,w,r,style==='bronco');
+      continue;
+    }
     const face=side*w*.43;
     // The spinning rotor is a separate hub assembly at runtime. Keeping it
     // out of the rim prevents doubled brake discs and rotating calipers.
@@ -93,16 +99,16 @@ function factoryRim(spec){
       const geo=new THREE.ExtrudeGeometry(shape,{depth:.008,bevelEnabled:true,bevelSize:.002,bevelThickness:.002,bevelSegments:2,curveSegments:64});
       const p=geo.attributes.position;for(let i=0;i<p.count;i++){const yy=p.getX(i),zz=p.getY(i),rr=Math.hypot(yy,zz)/r;p.setXYZ(i,face+side*(.016+.041*rr*rr+p.getZ(i)),yy,zz);}geo.computeVertexNormals();mesh(g,geo,alloy);
     }else{
-      const count=style==='hummer'?8:style==='bronco'?6:5;
+      const count=style==='hummer'?8:5;
       for(let i=0;i<count;i++)for(const branch of [-1,1]){
         spoke(g,rimMaterial,side,face,r,i*Math.PI*2/count,branch,style);
-        if(style==='jeep'||style==='hummer'||style==='bronco')spoke(g,alloy,side,face,r,i*Math.PI*2/count,branch,style,true);
+        if(style==='hummer')spoke(g,alloy,side,face,r,i*Math.PI*2/count,branch,style,true);
       }
     }
     ring(g,rimMaterial,face,r*.976,.004);ring(g,black,face-side*.01,r*.84,.002);
     ring(g,style==='urus'?rimMaterial:alloy,side*w*.451,r*.973,.0014);
     disc(g,rimMaterial,face+side*.025,r*(style==='hummer'?.42:.30),.025);
-    const lugCount=style==='hummer'?8:style==='van'||style==='bronco'?6:5;
+    const lugCount=style==='hummer'?8:style==='van'?6:5;
     for(let i=0;i<lugCount;i++){
       const a=i*Math.PI*2/lugCount,y=Math.cos(a)*r*(style==='hummer'?.33:.228),z=Math.sin(a)*r*(style==='hummer'?.33:.228);
       const seat=mesh(g,new THREE.CylinderGeometry(.0125,.0115,.006,24),black,[face+side*.039,y,z]);seat.rotation.z=Math.PI/2;
@@ -121,8 +127,8 @@ function factoryRim(spec){
       crest.quadraticCurveTo(.011,-.004,0,-.014);crest.quadraticCurveTo(-.011,-.004,-.011,.010);
       const badge=mesh(g,new THREE.ShapeGeometry(crest,16),new THREE.MeshStandardMaterial({color:'#a08337',roughness:.31}),[face+side*.051,0,0]);
       badge.rotation.y=side*Math.PI/2;
-    }else if(style!=='bronco'){
-      const cap=text(g,style==='hummer'?'GMC':style==='sedan'?'H':'JEEP',r*.25,r*.095,alloy);
+    }else{
+      const cap=text(g,style==='hummer'?'GMC':'H',r*.25,r*.095,alloy);
       cap.position.set(face+side*.052,-r*.047,0);cap.rotation.y=side*Math.PI/2;
     }
     const valve=mesh(g,new THREE.CylinderGeometry(.0037,.0046,.025,10),black,[face+side*.016,r*.80,r*.23]);valve.rotation.z=Math.PI/2;
@@ -196,23 +202,16 @@ export function refineVehicle(view,spec){
   // Replace lost canvas text with real geometry, and keep native body identity
   // independent of any font/HTML renderer in the shipped game.
   if(spec.bodyStyle==='jeep')for(const side of [-1,1]){
-    const label=text(view.body,'RUBICON',.63,.029,decal);label.position.set(side*.781,1.215,1.385);label.rotation.y=side*Math.PI/2;
-    label.name='wrangler-rubicon-bonnet-label-'+side;
-    // Follow the widened, gently tapered bonnet instead of hiding the old
-    // fixed-width lettering inside its side sheet. Retain extrusion depth.
-    view.body.updateWorldMatrix(true,true);
-    const bodyInverse=view.body.matrixWorld.clone().invert(),q=new THREE.Vector3(),n=new THREE.Vector3();
-    const edge=z=>{const v=Math.max(0,Math.min(1,(z-.748)/(2.160-.748)));return .775-.013*v+.004*Math.sin(v*Math.PI)+.0055;};
-    label.traverse(o=>{
-      if(!o.isMesh)return;o.geometry=o.geometry.clone();
-      const toBody=bodyInverse.clone().multiply(o.matrixWorld),toLocal=toBody.clone().invert(),normalToBody=new THREE.Matrix3().getNormalMatrix(toBody),normalToLocal=new THREE.Matrix3().getNormalMatrix(toLocal),p=o.geometry.attributes.position,ns=o.geometry.attributes.normal;
-      for(let i=0;i<p.count;i++){
-        q.fromBufferAttribute(p,i).applyMatrix4(toBody);const z=q.z,e=.0001,slope=(edge(z+e)-edge(z-e))/(2*e);
-        n.fromBufferAttribute(ns,i).applyMatrix3(normalToBody);n.z-=side*slope*n.x;n.applyMatrix3(normalToLocal).normalize();
-        q.x+=side*(edge(z)-.781);q.applyMatrix4(toLocal);p.setXYZ(i,q.x,q.y,q.z);ns.setXYZ(i,n.x,n.y,n.z);
-      }
-      o.geometry.computeBoundingBox();o.geometry.computeBoundingSphere();
-    });
+    // Letter centres and both outlines follow the JL bonnet's rolled side.
+    // Fit this after the shoulder draw, so the two strokes remain on top.
+    const sideSheet=(u,v,d)=>{
+      const z=1.396-side*u,t=(z-.748)/(2.160-.748);
+      const half=.775-.013*t+.004*Math.sin(t*Math.PI);
+      return [side*(half+.00495+d),1.216-.041*(z-1.396)+v,z];
+    };
+    inscription(view.body,decal,'wrangler-rubicon-bonnet-label-'+side,sideSheet,
+      'RUBICON',.783,.048,{slant:.085*side,gap:.111,depth:.00081,
+        bevel:.00015,border:view.materials.redPaint,line:.00185});
   }
   if(spec.bodyStyle==='van'){
     const label=text(view.body,'SPRINTER',.31,.045,alloy);label.position.set(.57,.947,-3.027);label.rotation.y=Math.PI;

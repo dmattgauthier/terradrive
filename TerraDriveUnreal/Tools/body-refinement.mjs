@@ -34,7 +34,9 @@ export function bodyRefinement(view,spec){
    // the upper Freedom Top corners in behind the rear doors.
    const grilleCorner=smooth(z,1.95,2.18)*smooth(ax,.47,.85)*smooth(y,.86,1.19);
    dz-=.047*grilleCorner;
-   dy-=.021*grilleCorner;
+   // Keep the outboard edge of the JL bonnet over the lamps. A 21 mm
+   // drop here narrowed the drawn lip to 1.43 m at the grille station.
+   dy-=.007*grilleCorner;
    const hardtopTaper=gauss(z,-1.96,.44)*smooth(y,1.31,1.78);
    dx-=sign*.033*side*hardtopTaper;
   }else if(style==='bronco'){

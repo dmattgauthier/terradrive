@@ -1,32 +1,12 @@
 // Native-only coachwork fork; browser source remains immutable.
-import {panelJoint,roundSUVLamp,cellularGrille} from './coachwork-craft.mjs';
+import {jlGrille,jlBumper,broncoGrille,removableRoof,gateFurniture,spareRack,broncoSteel,jlHardware} from './jl-bronco-trim.mjs';
+import {inscription} from './casting.mjs';
+import {roundRect,relief,loft,scaleLoop} from './formed-trim.mjs';
+import {panelJoint,roundSUVLamp} from './coachwork-craft.mjs';
 import {instrumentDisplay} from './cabin-controls.mjs';
 import {moldedOptic,opticFace,passiveRuby} from './vehicle-optics.mjs';
 export function buildSUV(view, geometry, bronco) {
   const { THREE, UP, X_AXIS, clamp, v3, finish, box, roundedBox, roofCap, cylinder, panel, polygon, surface, interpolate, lowerShell, perforatedFace, recessedOpening, sweptBumper, subdivideBendRegions, roundBodyEnds, roundRoofShoulders, frontSkinProjector, curvedLine, roundedOutline, windowPanel, ellipseRing, profile, line, archPoints, sideText, frontText } = geometry;
-
-    // Original block-letter outlines keep the grille badge actual geometry at
-    // every resolution, without a canvas font substituted for the raised marks.
-    const lettering=(text,x,y,z,width,height,material,side=0)=>{
-      const paths={
-        B:{outer:[[0,0],[0,1],[.66,1],[.94,.82],[.94,.62],[.79,.51],[.96,.36],[.96,.18],[.73,0]],holes:[[[.24,.59],[.24,.80],[.62,.80],[.70,.73],[.70,.65],[.61,.59]],[[.24,.21],[.24,.40],[.62,.40],[.73,.33],[.73,.28],[.64,.21]]]},
-        R:{outer:[[0,0],[0,1],[.66,1],[.94,.80],[.94,.60],[.70,.44],[1,0],[.71,0],[.44,.42],[.24,.42],[.24,0]],holes:[[[.24,.62],[.24,.80],[.59,.80],[.70,.72],[.60,.62]]]},
-        O:{outer:[[.18,0],[0,.19],[0,.81],[.18,1],[.78,1],[.96,.81],[.96,.19],[.78,0]],holes:[[[.24,.24],[.24,.76],[.30,.80],[.65,.80],[.72,.74],[.72,.25],[.65,.20],[.30,.20]]]},
-        N:{outer:[[0,0],[0,1],[.24,1],[.71,.37],[.71,1],[.95,1],[.95,0],[.71,0],[.24,.63],[.24,0]],holes:[]},
-        C:{outer:[[.18,0],[0,.18],[0,.82],[.18,1],[.77,1],[.96,.81],[.96,.66],[.72,.66],[.72,.74],[.65,.80],[.31,.80],[.24,.73],[.24,.27],[.31,.20],[.65,.20],[.72,.27],[.72,.35],[.96,.35],[.96,.18],[.77,0]],holes:[]},
-        U:{outer:[[0,1],[.24,1],[.24,.28],[.31,.20],[.65,.20],[.72,.28],[.72,1],[.96,1],[.96,.18],[.77,0],[.18,0],[0,.18]],holes:[]},
-        I:{outer:[[.35,0],[.35,1],[.61,1],[.61,0]],holes:[]},
-      };
-      const group=new THREE.Group();group.position.set(x,y,z);if(side)group.rotation.y=side*Math.PI/2;g.add(group);
-      const gap=.21,unit=width/(text.length*(.96+gap)-gap);
-      for(const [i,letter] of [...text].entries()){
-        const record=paths[letter];if(!record)continue;
-        const shape=new THREE.Shape(),trace=(path,points)=>{for(const [j,[px,py]] of points.entries())path[j?'lineTo':'moveTo'](px*unit,py*height);path.closePath();};
-        trace(shape,record.outer);for(const points of record.holes){const path=new THREE.Path();trace(path,points);shape.holes.push(path);}
-        const mesh=new THREE.Mesh(new THREE.ExtrudeGeometry(shape,{depth:side?.0015:.004,bevelEnabled:true,bevelSize:.0007,bevelThickness:.0007,bevelSegments:1,steps:1}),material);
-        finish(mesh,group,-width/2+i*unit*(.96+gap),-height/2,0);
-      }
-    };
 
     const m = view.materials, g = view.body, spec = view.spec, wb = spec.wheelbase, f = wb / 2, r = -wb / 2;
     if(bronco){m.badlandsBadge=m.badge.clone();m.badlandsBadge.color.set('#e7aa35');m.badlandsBadge.metalness=.12;m.badlandsBadge.roughness=.40;}
@@ -57,10 +37,14 @@ export function buildSUV(view, geometry, bronco) {
       const ends=THREE.MathUtils.smoothstep(z,-1.405,-1.165)*(1-THREE.MathUtils.smoothstep(z,.532,.760));
       const upper=interpolate(stations,z,2)-shoulder;
       const height=THREE.MathUtils.smoothstep(y,.505,.565)*(1-THREE.MathUtils.smoothstep(y,upper-.030,upper));
-      const lower=.682+.015*z;
+      const lower=.699+.014*z;
       let depth=.012*Math.exp(-(((y-lower)/.130)**2))+.004*Math.exp(-(((y-1.090)/.048)**2));
       for(const center of [-.282,-1.042])depth+=.009*Math.exp(-(((z-center)/.103)**4+((y-(belt-.104))/.029)**4));
-      return depth*ends*height;
+      // Narrow return at the foot of the door and a shallow horizontal
+      // crease. Both continue onto the adjacent quarter under the flare.
+      const crease=.007*Math.exp(-(((y-1.158+.009*z)/.019)**2))-
+        .008*Math.exp(-(((y-lower+.068)/.016)**2));
+      return (depth*ends+crease)*height;
     };
     const skinX=(y,z,side=0)=>{
       const width=interpolate(stations,z,1),upper=interpolate(stations,z,2)-shoulder;
@@ -156,10 +140,20 @@ export function buildSUV(view, geometry, bronco) {
         for(let i=0;i<outline.length;i++){const next=(i+1)%outline.length,k=outline.length;indices.push(i,i+k,next,next,i+k,next+k);}
         const reveal=new THREE.BufferGeometry();reveal.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));reveal.setIndex(indices);reveal.computeVertexNormals();finish(new THREE.Mesh(reveal,m.black),g);
         polygon(g,m.black,inner.map(([x,z])=>{const p=hoodPoint(x,z);return [p[0],p[1]-.013,p[2]];}));
-        for(let slat=0;slat<6;slat++)surface(g,m.dark,8,3,(u,v)=>{
-          const x=side*.435+(u*2-1)*.078,z=.830+slat*.039+(v-.5)*.012,p=hoodPoint(x,z);
-          return [p[0],p[1]-.007+.003*Math.sin(v*Math.PI),p[2]];
-        },true);
+        const port=(x,z,d)=>[x,hoodPoint(x,z)[1]+d,z];
+        const gasket=[1.075,1.054,1,.918].map((k,j)=>
+          scaleLoop(outline,side*.435,.93,k).map(([x,z])=>port(x,z,[-.002,.003,.004,-.006][j])));
+        loft(g,m.dark,'jl-bonnet-vent-lip',gasket,true);
+        for(let i=0;i<3;i++){
+          const z0=.852+i*.074;
+          surface(g,m.grille,14,6,(u,v)=>{
+            const x=side*.435+(u*2-1)*.089;
+            const z=z0+(v-.5)*.046+.003*(u*2-1)**2;
+            return port(x,z,-.010+.014*v+.004*Math.sin(v*Math.PI));
+          },true).name='jl-vent-blade';
+          const edge=Array.from({length:17},(_,k)=>port(side*.435+(k-8)*.011,z0+.023+.003*((k-8)/8)**2,.004));
+          curvedLine(g,m.dark,edge,.0019);
+        }
       }
     }
     // The bonnet used to extend back underneath the windshield. A separate
@@ -212,10 +206,10 @@ export function buildSUV(view, geometry, bronco) {
     }
     surface(g,m.paint,44,10,(u,v)=>{
       const p=hoodSample(u,1),a=v*Math.PI/2;
-      return [p[0],p[1]-.024+.024*Math.cos(a),p[2]+.024*Math.sin(a)];
+      return [p[0],p[1]-.024+.024*Math.cos(a),p[2]+(bronco?.007:.021)*Math.sin(a)];
     },true);
     surface(g,m.paint,44,4,(u,v)=>{
-      const p=hoodSample(u,1);return [p[0],THREE.MathUtils.lerp(p[1]-.048,p[1]-.024,v),p[2]+.024];
+      const p=hoodSample(u,1);return [p[0],THREE.MathUtils.lerp(p[1]-.048,p[1]-.024,v),p[2]+(bronco?.007:.021)];
     });
     for (const side of [-1, 1]) {
       const hoodShut=Array.from({length:47},(_,i)=>{const p=hoodSample(side>0?1:0,i/46);return [p[0]+side*.001,p[1]+.001,p[2]];});
@@ -225,10 +219,7 @@ export function buildSUV(view, geometry, bronco) {
         return [p[0]+side*.004*Math.sin(v*Math.PI),THREE.MathUtils.lerp(low,p[1],v),p[2]];
       },side>0);
       if (!bronco) {
-        roundedBox(g,m.black,side*.787,1.178,.858,.032,.111,.088,.012);
-        roundedBox(g,m.dark,side*.807,1.192,.858,.014,.073,.058,.010);
-        for(const y of [1.142,1.218])cylinder(g,m.black,side*.814,y,.858,.008,.052,'z',14);
-        for(const z of [.833,.883])cylinder(g,m.grille,side*.819,1.158,z,.004,.005,'x',10);
+        jlHardware(g,m,side,hoodPoint,skinX);
       } else {
         // Factory trail sights are molded, apertured handles integrated with
         // the bonnet shoulder, with a narrow slot and solid mounting ends.
@@ -255,6 +246,7 @@ export function buildSUV(view, geometry, bronco) {
       const z=THREE.MathUtils.lerp(tail,roofFront,v),width=roofWidth(z),x=(u*2-1)*width;
       return [x,roofProfile(x,width),z];
     },true);
+    removableRoof(g,m,bronco,roofFront,tail,roofProfile,roofWidth);
     for(const [z,reverse] of [[tail,true],[roofFront,false]]) surface(g,roofMaterial,68,4,(u,v)=>{
       const width=roofWidth(z),x=(u*2-1)*width;
       return [x,THREE.MathUtils.lerp(top-.084,roofProfile(x,width),v),z];
@@ -375,7 +367,6 @@ export function buildSUV(view, geometry, bronco) {
           curvedLine(g,m.dark,[...flap,flap[0]].map(([z,y])=>[side*(skinX(y,z)+.0018),y,z]),.0017);
         }
       } else {
-        sideText(g,'RUBICON',side*(hoodWidth/2-.004+.006),1.225,1.385,.63,.076,'#292523',side);
         if(side>0){
           // The JL's exposed circular filler is drawn into the left quarter;
           // it is a closed inset cap, not a proud black disc over flat paint.
@@ -425,7 +416,6 @@ export function buildSUV(view, geometry, bronco) {
       curvedLine(g,m.black,blade,.0040);
       curvedLine(g,m.grille,blade.map(([x,y,z])=>[x,y+.003,z+.0015]),.0012);
     }
-    line(g, m.black, [-0.23, 1.25, tail - 0.017], [0.29, 1.29, tail - 0.017], 0.010);
     for (const z of (bronco?[-.42,-1.13]:[-.46])) {
       const pts=Array.from({length:49},(_,i)=>{const x=(i/24-1)*(roofHalf-.007);return [x,roofProfile(x,roofWidth(z))+.001,z];});
       curvedLine(g,m.black,pts,.0022);
@@ -460,15 +450,11 @@ export function buildSUV(view, geometry, bronco) {
         curvedLine(g,m.dark,points,.0026);
       }
       for(const side of [-1,1]){
-        for(const x of [.417,.570,.645,.832]){
-          const p=broncoBumperPoint(side*x,.720);
-          cylinder(g,m.dark,p[0],p[1],p[2]+.004,.008,.010,'z',6);
-          cylinder(g,m.grille,p[0],p[1],p[2]+.010,.0027,.002,'z',6);
-        }
         const p=broncoBumperPoint(side*.884,.625);
         cylinder(g,m.dark,p[0],p[1],p[2]+.003,.012,.005,'z',22);
         cylinder(g,m.black,p[0],p[1],p[2]+.007,.009,.004,'z',22);
       }
+      broncoSteel(g,m,broncoBumperPoint,hoodPoint);
       // Recessed horizontal reinforcement is visible inside the center mouth.
       roundedBox(g,m.dark,0,.582,nose+.155,.662,.034,.020,.004);
       for(const x of [-.212,.212])roundedBox(g,m.dark,x,.611,nose+.170,.029,.142,.037,.004);
@@ -477,10 +463,11 @@ export function buildSUV(view, geometry, bronco) {
       // recessed fog pods and tucked outer ends. It is not a smooth capsule,
       // and does not gain the bolts/steel wings of the optional steel bumper.
       const low=x=>.482+.052*THREE.MathUtils.smoothstep(Math.abs(x),.64,bumperHalf);
-      const high=x=>.748-.027*THREE.MathUtils.smoothstep(Math.abs(x),.76,bumperHalf);
+      const high=x=>.719+.029*THREE.MathUtils.smoothstep(Math.abs(x),.288,.357)
+        -.026*THREE.MathUtils.smoothstep(Math.abs(x),.578,.706);
       const point=(x,y)=>[x,y,nose+.267-.115*(Math.abs(x)/bumperHalf)**4-.006*((y-.610)/.14)**2];
       const xs=Array.from({length:65},(_,i)=>(i/32-1)*bumperHalf),outline=[...xs.map(x=>[x,low(x)]),...xs.slice().reverse().map(x=>[x,high(x)])];
-      const holes=[-1,1].map(side=>roundedOutline([[side*.588,.546,0],[side*.862,.564,0],[side*.862,.689,0],[side*.588,.700,0]],.039).map(([x,y])=>[x,y]));
+      const holes=[-1,1].map(side=>roundRect(side*.721,.620,.278,.139,.040,7));
       const face=perforatedFace(g,m.black,outline,holes,point,.030);face.name='wrangler-stock-molded-bumper';
       for(const opening of holes)recessedOpening(g,m.grille,m.black,opening,point,.068,.105);
       for(const [edge,flip] of [[high,false],[low,true]])surface(g,m.black,64,10,(u,v)=>{
@@ -491,27 +478,11 @@ export function buildSUV(view, geometry, bronco) {
         const x=side*bumperHalf,y=THREE.MathUtils.lerp(low(x),high(x),v);
         return [x,y,THREE.MathUtils.lerp(nose-.032,point(x,y)[2],u)];
       },side<0);
-      // Subtle mold divisions distinguish the center from removable end caps.
-      for(const side of [-1,1]){
-        const points=Array.from({length:21},(_,i)=>{const p=point(side*.551,.499+i*.0105);p[2]+=.0012;return p;});curvedLine(g,m.dark,points,.0016);
-        // A dished reflector, small LED emitter and domed cover make the fog
-        // pod read as an optical assembly instead of a flat white coin.
-        const cx=side*.714,cy=.616;
-        cylinder(g,m.dark,cx,cy,nose+.218,.063,.012,'z',40);
-        surface(g,m.headlampReflector,48,12,(u,v)=>{
-          const a=u*Math.PI*2,r=.15+.85*v;
-          return [cx+Math.cos(a)*.056*r,cy+Math.sin(a)*.056*r,nose+.204+.026*r*r];
-        },true);
-        cylinder(g,m.white,cx,cy,nose+.221,.018,.005,'z',28);
-        surface(g,m.lens,48,14,(u,v)=>{
-          const a=u*Math.PI*2,r=v;
-          return [cx+Math.cos(a)*.056*r,cy+Math.sin(a)*.056*r,nose+.239+.008*(1-r*r)];
-        },true);
-      }
+      jlBumper(g,m,point,nose);
     }
     // The rear bumper has a sloping step, tucked-in ends and a deeper center
     // face. Its cross-sections carry around the corners as one molded shape.
-    const rearBumperHalf=half+.070;
+    const rearBumperHalf=half+.070,lampReflector=passiveRuby(m.red);
     sweptBumper(g,m.black,[
       [-rearBumperHalf,.487,.663,tail+.037,tail-.100],[-.765,.458,.672,tail+.041,tail-.200],
       [-.49,.438,.649,tail+.052,tail-.239],[0,.436,.643,tail+.054,tail-.245],
@@ -524,11 +495,20 @@ export function buildSUV(view, geometry, bronco) {
         const x=side*(.473+i*.021),z=tail-.132;
         line(g,m.dark,[x,.654+Math.max(0,Math.abs(x)-.53)*.040,z-.048],[x,.658+Math.max(0,Math.abs(x)-.53)*.040,z+.040],.0022);
       }
-      roundedBox(g,m.dark,side*.779,.532,tail-.194,.156,.065,.017,.006);
-      roundedBox(g,m.redPaint,side*.779,.534,tail-.204,.115,.032,.008,.004);
+      if(bronco){
+        for(const [a,b] of [[.313,.242],[.786,.192]]){
+          cylinder(g,m.dark,side*a,.539,tail-b,.017,.019,'z',20);
+          cylinder(g,m.grille,side*a,.539,tail-b-.010,.011,.003,'z',20);
+        }
+        continue;
+      }
+      const rx=side*.335,rz=tail-.239;
+      const marker=(x,y,d)=>[x,y,rz-d];
+      relief(g,m.dark,'step-reflector-reveal',marker,roundRect(rx,.548,.130,.055,.021),-.021,.008,.08,true);
+      relief(g,lampReflector,'passive-step-reflector',marker,roundRect(rx,.548,.099,.032,.013),.006,.012,.1,true);
     }
     // Production North American Wrangler places the plate low on the rear bumper.
-    const plateX=.600,plateY=.482,plateZ=tail-.251;
+    const plateX=bronco?.625:.599,plateY=.517,plateZ=tail-.251;
     roundedBox(g,m.black,plateX,plateY,plateZ,.338,.170,.035,.009);
     roundedBox(g,m.dark,plateX,plateY+.007,plateZ-.021,.302,.132,.008,.004);
     for(const x of [plateX-.109,plateX+.109])
@@ -551,49 +531,39 @@ export function buildSUV(view, geometry, bronco) {
     for(const side of [-1,1]) line(g,m.dark,[side*.52,.398,nose-.243],[side*.66,.519,nose+.156],.012);
     if (bronco) {
       const outline=roundedOutline([[-.839,.835,0],[.839,.835,0],[.839,1.225,0],[-.839,1.225,0]],.072).map(([x,y])=>[x,y]);
-      const holes=[];
-      for(const [row,y] of [.869,.913,.957,1.141,1.185].entries()) for(let col=-4;col<=4;col++) {
-        const x=col*.097+(row%2)*.021;
-        holes.push(roundedOutline([[x-.040,y-.013,0],[x+.040,y-.013,0],[x+.040,y+.013,0],[x-.040,y+.013,0]],.010).map(([x,y])=>[x,y]));
-      }
-      for(const side of [-1,1]) holes.push(Array.from({length:64},(_,i)=>[side*.638+Math.cos(i*Math.PI/32)*.144,1.029+Math.sin(i*Math.PI/32)*.144]));
-      roundedBox(g,m.black,0,1.027,nose+.010,1.653,.378,.021,.020);
-      const grillePoint=(x,y)=>[x,y,nose+.042+.021*(1-(x/.84)**2)+.005*((y-1.028)/.20)**2];
-      perforatedFace(g,m.grille,outline,holes,grillePoint);
+      roundedBox(g,m.black,0,1.027,nose+.013,1.653,.382,.022,.020);
+      const grillePoint=(x,y)=>[x,y,nose+.048+.021*(1-(x/.84)**2)+.005*((y-1.028)/.20)**2];
+      // Join the recessed shell to the rolled perimeter, including both
+      // exposed outer shoulders. Seal the grille openings behind the sheet.
+      const seat=scaleLoop(outline,0,1.03,.99,.98);
+      loft(g,m.black,'bronco-grille-seat',[seat.map(([x,y])=>[x,y,nose-.005]),
+        outline.map(([x,y])=>grillePoint(x,y))]);
+      perforatedFace(g,m.black,seat,[],(x,y)=>[x,y,grillePoint(x,y)[2]-.023],.035);
+      broncoGrille(g,m,grillePoint,outline);
       for(const side of [-1,1]){
-        const ring=Array.from({length:65},(_,i)=>{const a=i*Math.PI/32;return grillePoint(side*.638+Math.cos(a)*.150,1.029+Math.sin(a)*.150);});
-        curvedLine(g,m.dark,ring,.004);
         roundedBox(g,m.black,side*.844,1.034,nose-.019,.035,.187,.073,.013);
         roundedBox(g,m.amber,side*.855,1.034,nose+.021,.015,.155,.011,.003);
         for(let y=.975;y<1.105;y+=.017)box(g,m.badge,side*.856,y,nose+.028,.009,.003,.002);
       }
       curvedLine(g,m.grille,[[-.787,.840,nose+.044],[0,.834,nose+.064],[.787,.840,nose+.044]],.011,true);
       m.broncoGrilleLetters=m.badge.clone();m.broncoGrilleLetters.color.set('#c9cdcf');m.broncoGrilleLetters.metalness=.15;m.broncoGrilleLetters.roughness=.42;
-      lettering('BRONCO',0,1.042,nose+.068,.865,.099,m.broncoGrilleLetters);
+      inscription(g,m.broncoGrilleLetters,'bronco-relief',(x,y,d)=>{
+        const p=grillePoint(x,y+1.041);
+        p[2]+=.006+d;
+        return p;
+      },'BRONCO',.848,.064,{depth:.007,bevel:.001,gap:.151});
     } else {
       const outline=roundedOutline([[-.817,.857,0],[.817,.857,0],[.828,1.133,0],[.755,1.216,0],[-.755,1.216,0],[-.828,1.133,0]],.048).map(([x,y])=>[x,y]);
       // MY24's slimmer grille uses one textured black insert, gray metallic
       // slot bezels and a painted perimeter. The former paint between seven
       // long bright slots incorrectly represented the pre-refresh front.
-      const insert=roundedOutline([[-.778,.876,0],[.778,.876,0],[.795,1.113,0],[.740,1.188,0],[-.740,1.188,0],[-.795,1.113,0]],.038).map(([x,y])=>[x,y]);
+      const insert=roundedOutline([[-.778,.876,0],[.778,.876,0],[.795,1.113,0],[.740,1.205,0],[-.740,1.205,0],[-.795,1.113,0]],.038).map(([x,y])=>[x,y]);
       const grillePoint=(x,y)=>[x,y,nose+.049+.014*(1-(x/.83)**2)];
-      m.wranglerGrilleBezel=m.grille.clone();m.wranglerGrilleBezel.color.set('#555b5b');m.wranglerGrilleBezel.metalness=.46;m.wranglerGrilleBezel.roughness=.43;
-      const holes=[];
-      for (let i = 0; i < 7; i++) {
-        const x=(i-3)*.134;
-        const slot=roundedOutline([[x-.057,.907,0],[x+.057,.907,0],[x+.057,1.178,0],[x-.057,1.178,0]],.021).map(([x,y])=>[x,y]);holes.push(slot);
-        const rim=roundedOutline([[x-.063,.901,0],[x+.063,.901,0],[x+.063,1.184,0],[x-.063,1.184,0]],.025).map(([x,y])=>[x,y]);
-        perforatedFace(g,m.wranglerGrilleBezel,rim,[slot],(x,y)=>{const p=grillePoint(x,y);p[2]+=.0015;return p;},.024);
-        recessedOpening(g,m.wranglerGrilleBezel,m.black,slot,grillePoint,.036,.13);
-        cellularGrille(g,m.grille,slot,(a,b)=>{const p=grillePoint(a,b);p[2]-=.018;return p;},{pitch:.024,web:.0017,depth:.009,name:'wrangler-my24-recessed-radiator-mesh-'+i});
-      }
-      for(const side of [-1,1])holes.push(Array.from({length:64},(_,i)=>[side*.636+Math.cos(i*Math.PI/32)*.137,1.029+Math.sin(i*Math.PI/32)*.137]));
-      const surround=perforatedFace(g,m.paint,outline,[insert],grillePoint);surround.name='wrangler-my24-painted-grille-surround';
-      const insertMesh=perforatedFace(g,m.black,insert,holes,grillePoint);insertMesh.name='wrangler-my24-seven-slot-grille';
-      for(const side of [-1,1])for(let row=0;row<4;row++){
-        const y=.902+row*.014,center=side*.662,width=.058-row*.004;
-        curvedLine(g,m.dark,[[center-width,y,grillePoint(center-width,y)[2]+.001],[center+width,y,grillePoint(center+width,y)[2]+.001]],.0015);
-      }
+      jlGrille(g,m,grillePoint,outline,insert);
+      relief(g,m.black,'jl-lower-air-dam',(x,y,d)=>[x,y,nose+.013+d],
+        roundRect(0,.789,1.272,.086,.025),-.020,.017,.09);
+      for(let j=0;j<4;j++)relief(g,m.dark,'jl-air-dam-fin',(x,y,d)=>[x,y,nose+.013+d],
+        roundRect(0,.768+j*.013,1.230,.005,.002),.014,.020,.035);
       // The grille surround turns back into the narrower body cap. Its
       // upper corners used to end as an open front sheet, exposing a small
       // triangular view through the shoulder above the fender lamps.
@@ -609,14 +579,12 @@ export function buildSUV(view, geometry, bronco) {
         return a.map((value,k)=>THREE.MathUtils.lerp(value,b[k],v));
       },true);
     }
-    const lampBacking=passiveRuby(m.red);
+    const lampBacking=lampReflector;
     for (const side of [-1, 1]) {
-      const lampX = side * (bronco ? 0.638 : 0.636);
-      roundSUVLamp(g,m,lampX,1.029,nose+(bronco?.007:.015),bronco?.131:.124,bronco);
-      if (bronco) roundedBox(g, m.white, lampX - side * 0.095, 1.029, nose + 0.065, 0.238, 0.014, 0.008, 0.003);
+      roundSUVLamp(g,m,side*(bronco?.638:.613),bronco?1.029:1.052,nose+(bronco?.015:.011),bronco?.127:.120,bronco);
       {
         const lampFirstChild=g.children.length;
-        const x=side*(half-.091),y=bronco?1.034:1.053,w=bronco?.180:.230,h=bronco?.371:.250;
+        const x=side*(half-.099),y=bronco?1.024:1.043,w=bronco?.180:.218,h=bronco?.360:.226;
         const raw=bronco?[[-w/2,-h/2],[w/2-.042,-h/2],[w/2,-h/2+.039],[w/2,h/2],[-w/2,h/2]]:[[-w/2,-h/2],[w/2,-h/2],[w/2,h/2],[-w/2,h/2]];
         const outline=roundedOutline(raw.map(([a,b])=>[x+side*a,y+b,0]),bronco?.022:.035);
         const shape=new THREE.Shape();outline.forEach(([a,b],i)=>shape[i?'lineTo':'moveTo'](a,b));shape.closePath();
@@ -629,24 +597,46 @@ export function buildSUV(view, geometry, bronco) {
           surface(g,material,Math.max(18,points.length*8),1,(u,v)=>{
             const p=curve.getPoint(u),t=curve.getTangent(u),normal=v3(-t.y,t.x,0).normalize();
             return rear.point([p.x+normal.x*(v-.5)*width,p.y+normal.y*(v-.5)*width,0],offset);
-          });
+          },true);
         };
         if(bronco) {
           // Signature lamp's open outer loop and central stacked clear optics.
-          ribbon(m.red,[[.051,.016],[.051,.137],[.036,.158],[-.052,.157],[-.066,.140],[-.066,-.143],[-.047,-.162],[.020,-.161],[.051,-.129],[.051,-.019]],.011,.012);
-          rear.patch(m.satinMetal,[[x-side*.031,y+.104,0],[x+side*.017,y+.104,0],[x+side*.017,y-.111,0],[x-side*.032,y-.135,0]],.010);
-          rear.patch(m.black,[[x-side*.026,y+.061,0],[x+side*.012,y+.061,0],[x+side*.012,y-.100,0],[x-side*.026,y-.100,0]],.012);
-          for(let k=0;k<9;k++)rear.patch(m.reverse,[[x-side*.022,y+.042-k*.015,0],[x+side*.009,y+.042-k*.015,0],[x+side*.009,y+.049-k*.015,0],[x-side*.022,y+.049-k*.015,0]],.013);
-          ribbon(m.dark,[[.080,0],[.026,0]],.017,.014);
+          ribbon(m.red,[[.055,.017],[.055,.132],[.042,.151],[-.055,.149],[-.061,.140],
+            [-.061,-.140],[-.051,-.155],[.022,-.154],[.055,-.122],[.055,-.019]],.022,.012);
+          const insert=(u,v,d)=>[x-side*u,y+v,tail-.094-d];
+          relief(g,m.satinMetal,'bronco-tail-silver-return',insert,roundRect(.009,0,.071,.255,.013),.009,.011,.06,side<0);
+          relief(g,m.black,'bronco-tail-shadow',insert,roundRect(.008,0,.048,.234,.010),.010,.012,.08,side<0);
+          for(const s of [-1,1]){
+            const top=s*.095;
+            relief(g,m.reverse,'bronco-reverse-window',insert,roundRect(.008,top,.036,.048,.005),.012,.014,.05,side<0);
+            for(let j=-2;j<=2;j++)relief(g,m.reverse,'bronco-reverse-facet',insert,
+              roundRect(.008,top+.008*j,.032,.004,.001,2),.013,.015,.04,side<0);
+          }
+          for(let j=-3;j<=3;j++)relief(g,m.grille,'bronco-tail-centre',insert,
+            roundRect(.008,j*.015,.042,.008,.002,2),.012,.014,.10,side<0);
+          ribbon(m.dark,[[.080,0],[.026,0]],.020,.014);
         }else{
-          // JL lamps retain the square outer red guide, with a separate low
-          // reverse chamber and layered optics instead of a red/white block.
-          const ring=scaled(.73,.77);curvedLine(g,m.red,[...ring,ring[0]].map(p=>rear.point(p,.013)),.0055);
+          // JL's two lobes neck in at the reversing light. Its passive red
+          // enclosure stays distinct from the paired live LED reflectors.
+          const face=(u,v,d)=>[x-u,y+v,tail-.094-d];
+          for(const s of [-1,1]){
+            const bow=[[-.080,.078],[-.061,.095],[.061,.095],[.080,.078],[.068,.031],
+              [.054,.018],[-.054,.018],[-.068,.031]].map(([u,v])=>[u,s*v]);
+            if(s>0)bow.reverse();
+            const wire=bow.map(([u,v])=>face(u,v,.012));
+            curvedLine(g,m.red,[...wire,wire[0]],.0051);
+            const body=scaleLoop(bow,0,.060*s,.89,.87);
+            relief(g,m.red,'jl-tail-lobe',face,body,.009,.011,.08);
+            for(let i=-2;i<=2;i++){
+              const xx=i*.025,yy=s*(.059+.002*i*i);
+              relief(g,lampBacking,'jl-tail-vane',face,roundRect(xx,yy,.016,.038,.006,3),.010,.012,.10);
+              relief(g,m.red,'jl-tail-prism',face,roundRect(xx,yy,.008,.030,.003,3),.011,.014,.16);
+            }
+          }
+          relief(g,m.black,'jl-bridge',face,roundRect(0,0,.147,.035,.013),.009,.012,.08);
           moldedOptic(g,m.reverse,'wrangler-square-clear-reverse-optic',
-            opticFace([x,y-.0285,tail-.106],.118,.045,.005,.0015),
-            {cells:9,rows:7,relief:.0017});
-          rear.patch(m.red,[[x-.061,y+.012,0],[x+.061,y+.012,0],[x+.061,y+.057,0],[x-.061,y+.057,0]],.011);
-          for(const xx of [-.048,.048])cylinder(g,m.dark,x+xx,y+.045,tail-.109,.010,.009,'z',16);
+            opticFace([x,y,tail-.107],.090,.025,.005,.0015),
+            {cells:10,rows:5,relief:.0015});
         }
         // The molded cover follows the rectangular Wrangler rim or the
         // Bronco's clipped corner. Curvature is sampled across the full face.
@@ -672,9 +662,9 @@ export function buildSUV(view, geometry, bronco) {
         roundedBox(g,m.black,p[0],p[1],p[2]-.010,.106,.139,.032,.014);
       } else {
         const x=side*.51;
-        roundedBox(g,m.black,x,.754,nose+.135,.093,.013,.097,.009);
-        const hook=curvedLine(g,m.redPaint,[[x,.752,nose+.116],[x,.784,nose+.152],
-          [x,.790,nose+.200],[x,.776,nose+.236],[x,.751,nose+.250],[x,.731,nose+.232]],.016);
+        roundedBox(g,m.black,x,.767,nose+.135,.093,.013,.097,.009);
+        const hook=curvedLine(g,m.redPaint,[[x,.763,nose+.116],[x,.795,nose+.152],
+          [x,.807,nose+.206],[x,.790,nose+.244],[x,.765,nose+.267],[x,.742,nose+.273]],.016);
         hook.name='wrangler-forged-front-recovery-hook';
       }
     }
@@ -684,18 +674,17 @@ export function buildSUV(view, geometry, bronco) {
     cylinder(g,m.black,0,1.092+spareRise,cameraZ+.011,.031,.035,'z',28);
     cylinder(g,m.grille,0,1.092+spareRise,cameraZ-.009,.023,.007,'z',28);
     cylinder(g,m.lens,0,1.092+spareRise,cameraZ-.014,.015,.006,'z',24);
-    roundedBox(g, m.black, 0, 1.40+spareRise*2, tail - 0.18, 0.11, 0.43, 0.045, 0.01);
-    roundedBox(g, m.red, 0, 1.57+spareRise*2, tail - 0.242, 0.225, 0.046, 0.031, 0.006);
-    roundedBox(g,m.dark,.559,1.138,tail-.030,.179,.060,.019,.013);
-    roundedBox(g,m.black,.559,1.148,tail-.049,.152,.027,.030,.009);
-    for (const y of [0.821, 1.151]) {
-      roundedBox(g,m.paint,-.592,y,tail-.039,.250,.059,.050,.012);
-      cylinder(g,m.paint,-.706,y,tail-.057,.017,.076,'y',18);
-      for(const x of [-.668,-.528])cylinder(g,m.dark,x,y,tail-.068,.005,.009,'z',6);
-    }
+    spareRack(g,m,tail,bronco,spareRise,spec.tireWidth);
+    gateFurniture(g,m,tail,belt,bronco);
+    // A continuous black seal between the lift glass and the lower gate
+    // covers the body-width transition behind the hinges.
+    surface(g,m.black,48,6,(u,v)=>{
+      const x=(u*2-1)*(half-.064);
+      return [x,THREE.MathUtils.lerp(bronco?belt-.004:1.135,belt+.038,v),
+        tail-.005-.006*Math.sin(v*Math.PI)];
+    },true);
     const gateSeam=roundedOutline([[-.706,.687,tail-.003],[.706,.687,tail-.003],[.706,belt-.014,tail-.003],[-.706,belt-.014,tail-.003]],.030);
     curvedLine(g,m.dark,[...gateSeam,gateSeam[0]],.0020);
-    for(const x of [-.515,.515])roundedBox(g,m.black,x,top-.064,tail-.026,.045,.124,.028,.007);
     view.root.userData.visualModel.suv={revision:8,style:bronco?'bronco':'jeep',hoodRearM:hoodRear,
       stampedBonnet:true,drawnWheelHaunches:true,physicalCowlAperture:true,hoodHingeAssemblies:true,recessedFuelCap:!bronco,spareCamera:true};
   }
