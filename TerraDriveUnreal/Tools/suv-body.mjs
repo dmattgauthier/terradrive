@@ -1,11 +1,10 @@
 // Native-only coachwork fork; browser source remains immutable.
-import {silver} from './driving-mirrors.mjs';
 import {jlGrille,jlBumper,broncoGrille,removableRoof,gateFurniture,spareRack,broncoSteel,jlHardware} from './jl-bronco-trim.mjs';
 import {inscription} from './casting.mjs';
 import {roundRect,relief,loft,scaleLoop} from './formed-trim.mjs';
 import {panelJoint,roundSUVLamp} from './coachwork-craft.mjs';
 import {moldedOptic,opticFace,passiveRuby} from './vehicle-optics.mjs';
-export function buildSUV(view, geometry, bronco) {
+export function buildSUV(view, geometry, bronco, mirrorFinish) {
   const { THREE, UP, X_AXIS, clamp, v3, finish, box, roundedBox, roofCap, cylinder, panel, polygon, surface, interpolate, lowerShell, perforatedFace, recessedOpening, sweptBumper, subdivideBendRegions, roundBodyEnds, roundRoofShoulders, frontSkinProjector, curvedLine, roundedOutline, windowPanel, ellipseRing, profile, line, archPoints, sideText, frontText } = geometry;
 
     const m = view.materials, g = view.body, spec = view.spec, wb = spec.wheelbase, f = wb / 2, r = -wb / 2;
@@ -342,19 +341,20 @@ export function buildSUV(view, geometry, bronco) {
       profile(mirrorFoot,m.black,[[.485,1.318],[.615,1.319],[.603,1.357],[.515,1.373]],.064,.007);
       const arm=new THREE.Mesh(new THREE.SphereGeometry(1,24,12),m.black);arm.scale.set(.100,.031,.055);finish(arm,g,side*(mirrorX-.064),1.351,.532);
       cylinder(g,m.dark,side*(mirrorX-.013),1.358,.530,.032,.044,'y',20);
-      surface(g,m.black,mirrorOutline.length,14,(u,v)=>{
-        const i=Math.min(mirrorOutline.length-1,Math.floor(u*mirrorOutline.length)),next=(i+1)%mirrorOutline.length,t=u*mirrorOutline.length-i;
-        const r=THREE.MathUtils.lerp(1,.69,v),depth=.011+.159*Math.sin(v*Math.PI/2),a=mirrorPoint(i,r,depth),b=mirrorPoint(next,r,depth);
-        return a.map((x,k)=>THREE.MathUtils.lerp(x,b[k],t));
+      // Continuous curved shoulder and a rolled rear flange. The old glass
+      // ended short of the shell, leaving a gap around the reflective pane.
+      const mirrorSurface=(material,steps,section)=>surface(g,material,mirrorOutline.length,steps,(u,v)=>{
+        const f=u*mirrorOutline.length,i=Math.floor(f),[r,depth]=section(v);
+        const a=mirrorPoint(i,r,depth),b=mirrorPoint(i+1,r,depth);
+        return a.map((x,k)=>THREE.MathUtils.lerp(x,b[k],f-i));
       },side<0);
-      surface(g,m.black,mirrorOutline.length,10,(u,v)=>{
-        const i=Math.min(mirrorOutline.length-1,Math.floor(u*mirrorOutline.length)),next=(i+1)%mirrorOutline.length,t=u*mirrorOutline.length-i;
-        const a=mirrorPoint(i,.69*(1-v),.170+.011*Math.sin(v*Math.PI/2)),b=mirrorPoint(next,.69*(1-v),.170+.011*Math.sin(v*Math.PI/2));
-        return a.map((x,k)=>THREE.MathUtils.lerp(x,b[k],t));
-      },side<0);
+      mirrorSurface(m.black,24,v=>[Math.cos(v*Math.PI/2),.011+.170*Math.sin(v*Math.PI/2)]);
+      mirrorSurface(m.dark,8,v=>[.80+.20*v,.011-.016*Math.sin(v*Math.PI)-.008*(1-v)]);
       const mirrorGlass=mirrorOutline.map((_,i)=>mirrorPoint(i,.84,.003));
-      windowPanel(g,{black:m.black,glass:silver(side)},mirrorGlass,.005,.003,{bow:.004,outward:[0,0,-1]});
-      curvedLine(g,m.dark,[...mirrorOutline.map((_,i)=>mirrorPoint(i,.970,.013)),mirrorPoint(0,.970,.013)],.0025);
+      windowPanel(g,{black:m.black,glass:mirrorFinish?mirrorFinish(side):m.chrome},mirrorGlass,.005,.003,{bow:.004,outward:[0,0,-1]});
+      const seamAngle=.38;
+      const seam=i=>mirrorPoint(i,Math.cos(seamAngle),.011+.170*Math.sin(seamAngle));
+      curvedLine(g,m.dark,[...mirrorOutline.map((_,i)=>seam(i)),seam(0)],.0019);
       if(bronco){
         const badgeX=side*(skinX(1.132,.810)+.004),shield=[[.763,1.169],[.857,1.169],[.849,1.121],[.810,1.088],[.771,1.121]];
         polygon(g,m.black,shield.map(([z,y])=>[badgeX,y,z]));
@@ -422,7 +422,7 @@ export function buildSUV(view, geometry, bronco) {
     }
     if(!bronco)curvedLine(g,m.black,[[0,top+.007,roofFront-.055],[0,top+.007,-.457]],.0022);
     view._interior({ frontZ: 0.16, rearZ: -0.91, floor: 0.55, dashY: belt - 0.005, dashZ: 0.51, width: half * 1.78, seatY: 0.90, doorCards:false, dashboard:false, centerConsole:false });
-    buildSUVCabin(view,geometry,{bronco,half,belt,top,roofHalf,tail,roofFront});
+    buildSUVCabin(view,geometry,{bronco,half,belt,top,roofHalf,tail,roofFront,mirrorFinish});
     // Separate molded bumpers, recessed grille and detailed projector/LED lamp units.
     const bumperHalf=half+(bronco?.084:.106);
     const broncoBumperPoint=(x,y)=>[x,y,nose+.253-.095*(Math.abs(x)/bumperHalf)**3-.012*((y-.63)/.15)**2];
@@ -701,7 +701,7 @@ export function buildSUV(view, geometry, bronco) {
   }
 
 /** Reference-shaped 2024 cabins; the shared seat and suspension rig is unchanged. */
-function buildSUVCabin(view,geometry,{bronco,half,belt,top,roofHalf,tail,roofFront}) {
+function buildSUVCabin(view,geometry,{bronco,half,belt,top,roofHalf,tail,roofFront,mirrorFinish}) {
   const {THREE,finish,roundedBox,cylinder,polygon,surface,curvedLine,roundedOutline,line,frontText}=geometry;
   const g=view.body,m=view.materials,width=half*1.78,faceZ=.340;
   m.cabinAccent=m.interior.clone();m.cabinAccent.color.set(bronco?'#cb982d':'#923b35');m.cabinAccent.userData.vehicleInterior=true;
@@ -821,6 +821,6 @@ function buildSUVCabin(view,geometry,{bronco,half,belt,top,roofHalf,tail,roofFro
   }
   line(g,soft,[-half+.094,top-.094,-.46],[half-.094,top-.094,-.46],.026);
   roundedBox(g,m.black,0,top-.206,.350,.244,.079,.027,.016);
-  roundedBox(g,silver(),0,top-.205,.333,.218,.057,.006,.009);
+  roundedBox(g,mirrorFinish?mirrorFinish():m.chrome,0,top-.205,.333,.218,.057,.006,.009);
   line(g,m.black,[0,top-.165,.359],[0,top-.077,.384],.011);
 }

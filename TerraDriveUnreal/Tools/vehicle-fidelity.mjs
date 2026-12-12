@@ -1,11 +1,11 @@
 // Native-only factory detail pass. The supplied browser rig remains untouched.
 // References, trim exclusions and measured envelopes: docs/vehicle-model-research.md.
 import {factoryTire} from './tire-mold.mjs';
+import * as THREE from '../../TerraDrive-v1.13/dist/vendor/three.module.js';
 import {wheelFace} from './mounted-wheel.mjs';
 import {removableSUVWheel,sportAlloy,hummerWheel,helianthus} from './alloy-faces.mjs';
 import {sprinterWheel} from './sprinter-trim.mjs';
 import {inscription} from './casting.mjs';
-import * as THREE from '../../TerraDrive-v1.13/dist/vendor/three.module.js';
 
 const alloy=new THREE.MeshPhysicalMaterial({color:'#dce0e1',metalness:.91,roughness:.27,clearcoat:.35,clearcoatRoughness:.18});
 const graphite=new THREE.MeshPhysicalMaterial({color:'#42484d',metalness:.60,roughness:.33,clearcoat:.45,clearcoatRoughness:.16});

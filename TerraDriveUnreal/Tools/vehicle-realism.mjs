@@ -6,6 +6,7 @@ import {buildNativeHummer,buildHummerUnderbody} from './hummer-body.mjs';
 import {buildCivic} from './civic-body.mjs';
 import {buildSprinter} from './sprinter-body.mjs';
 import {buildSUV} from './suv-body.mjs';
+import {silver} from './driving-mirrors.mjs';
 import {frontGuard} from './nose-guards.mjs';
 import {nativeGeometry as geo,mergeStaticMeshes} from './vehicle-geometry.mjs';
 import {nativeInterior} from './vehicle-cabin.mjs';
@@ -38,7 +39,7 @@ export function nativeVehicle(spec){
   if(spec.bodyStyle==='hummer')buildNativeHummer(view,geo);
   else if(spec.bodyStyle==='sedan')buildCivic(view,geo);
   else if(spec.bodyStyle==='van')buildSprinter(view,geo);
-  else buildSUV(view,geo,spec.bodyStyle==='bronco');
+  else buildSUV(view,geo,spec.bodyStyle==='bronco',silver);
   if(spec.bodyStyle==='jeep'||spec.bodyStyle==='bronco')trailFloor(view,spec.bodyStyle==='bronco');
   else if(spec.bodyStyle==='sedan')sportFloor(view);
   else if(spec.bodyStyle==='van')vanFloor(view);
