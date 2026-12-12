@@ -25,7 +25,7 @@ struct FReadback {
 
 FReadback Sections(const UStaticMeshComponent& Body){
   FReadback R;
-  const auto* Mesh=Body.GetStaticMesh();
+  const auto* Mesh=Body.GetStaticMesh().Get();
   if(!Mesh||!Mesh->bAllowCPUAccess||!Mesh->GetRenderData())return R;
   const auto& Lod=Mesh->GetRenderData()->LODResources[0];
   const auto Idx=Lod.IndexBuffer.GetArrayView();

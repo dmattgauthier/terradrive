@@ -282,12 +282,12 @@ int ATerraVehicle::ApplyPanelImpact(const FPanelImpact& Impact,bool UploadBody){
         }
       }
       for(int Arc=0;Arc<4;Arc++){
-        const double Radius=Length*(.038+.021*Arc*Arc);
+        const double FractureRadius=Length*(.038+.021*Arc*Arc);
         const double From=Noise.FRand()*2*PI;
-        FVector Prev=ScarAnchor+Along(From)*Radius;
+        FVector Prev=ScarAnchor+Along(From)*FractureRadius;
         for(int Step=1;Step<=21;Step++){
           const auto Next=ScarAnchor+Along(From+Step*.296)*
-            (Radius*Noise.FRandRange(.86f,1.14f));
+            (FractureRadius*Noise.FRandRange(.86f,1.14f));
           if(Arc==0||Noise.FRand()>.21f)Stroke(Prev,Next,Arc?.045:.15,Arc?.032:.135);
           Prev=Next;
         }
