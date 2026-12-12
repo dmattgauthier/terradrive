@@ -176,12 +176,30 @@ def build_tire_carcass_materials(manifest):
     return results
 
 
-def bind_mesh_materials(mesh, asset, finishes):
-    slot_ids = asset['slots']
-    changed = False
+def resolve_slot_ids(mesh, asset):
+    # M_103 is Sprinter glazing and M_1033 moves the wipers. Interchange
+    # may add a namespace or a slot suffix, or reorder sections entirely.
+    # Treat each numeric token as one ID before consulting the manifest.
+    expected = set(asset['slots'])
+    result = []
     for index, slot in enumerate(mesh.get_editor_property('static_materials')):
-        slot_name = str(slot.get_editor_property('imported_material_slot_name'))
-        material_id = next((mid for mid in slot_ids if mid in slot_name), slot_ids[min(index, len(slot_ids)-1)])
+        imported = str(slot.get_editor_property('imported_material_slot_name'))
+        tokens = set(re.findall(r'M_[0-9]+', imported))
+        if not tokens:
+            tokens = set(re.findall(r'M_[0-9]+', str(slot.get_editor_property('material_slot_name'))))
+        if not tokens and len(expected) == 1:
+            tokens = expected
+        if len(tokens) != 1 or not tokens.issubset(expected):
+            raise RuntimeError('Unexpected material slot %s on %s at %d' % (imported, asset['name'], index))
+        result.append(next(iter(tokens)))
+    if not result:
+        raise RuntimeError('Empty material table on ' + asset['name'])
+    return result
+
+
+def bind_mesh_materials(mesh, asset, finishes):
+    changed = False
+    for index, material_id in enumerate(resolve_slot_ids(mesh, asset)):
         material = finishes[material_id]
         if mesh.get_material(index) != material:
             mesh.set_material(index, material)

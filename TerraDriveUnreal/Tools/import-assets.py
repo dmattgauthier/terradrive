@@ -437,10 +437,18 @@ for i, asset in enumerate(data['assets']):
         body.set_editor_property('collision_trace_flag', unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
     lib.set_metadata_tag(mesh, 'TerraMeshSchema', str(data['meshSchema']))
     lib.set_metadata_tag(mesh, 'TerraMeshHash', asset.get('sha256',''))
-    save_tire_bindings = is_tire and changed_materials
-    saved = lib.save_loaded_asset(mesh, only_if_is_dirty=not save_tire_bindings)
-    if save_tire_bindings and not saved:
-        raise RuntimeError('Cannot save tire material bindings: ' + asset['name'])
+    saved = lib.save_loaded_asset(mesh, only_if_is_dirty=not changed_materials)
+    if changed_materials and not saved:
+        raise RuntimeError('Cannot save material bindings: ' + asset['name'])
+    if asset['name'].endswith('_body'):
+        needed = {m['id'] for m in data['materials'] if m['id'] in asset['slots'] and
+                  m.get('role') in ('wiper', 'wheelLiner')}
+        assigned = {slot.material_interface.get_name() for slot in mesh.get_editor_property('static_materials')
+                    if slot.material_interface}
+        if needed - assigned:
+            raise RuntimeError('Unbound moving blade or wheel liner on ' + asset['name'] +
+                               ' ' + str(sorted(needed - assigned)))
+        unreal.log('TERRA_BODY_BIND ' + asset['name'] + ' ' + ' '.join(sorted(needed)))
     if asset['name'].startswith('scan_native_'):
         close_rock_mesh(mesh,asset['sha256'])
         configure_boulder_collision(mesh,asset['sha256'])
