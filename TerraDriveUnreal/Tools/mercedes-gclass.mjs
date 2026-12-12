@@ -220,9 +220,9 @@ export function buildGClass(view,spec=view.spec,classicCabin=false){
   make('gBlackPanel',{color:'#080e12',roughness:.17,clearcoat:1,clearcoatRoughness:.12},'black');
   make('gGrille',{color:'#171d22',metalness:.43,roughness:.28},'black');make('gBlue',{color:'#207aa2',roughness:.30},'paint');
   make('gReflector',{color:'#8d101b',roughness:.18,clearcoat:.7},'lens');m.gReflector.userData.nativeRole='lens';
-  make('gIndicatorLens',{color:'#8b979a',roughness:.14,metalness:.12,clearcoat:1,clearcoatRoughness:.08},'lens');m.gIndicatorLens.userData.nativeRole='lens';
+  make('gIndicatorLens',{color:'#a8bbc6',roughness:.09,metalness:.04,transparent:true,opacity:.33,depthWrite:false},'lens');m.gIndicatorLens.userData.nativeRole='lens';
   make('drl',{color:'#ecf5ff',emissive:'#dcecff',emissiveIntensity:.65,roughness:.18},'lens');
-  make('optic',{color:'#293c4a',metalness:.55,roughness:.10},'metal');
+  make('optic',{color:'#102132',metalness:.43,roughness:.061,clearcoat:1,clearcoatRoughness:.045},'lens');
   const trim=m.gTrim,metal=m.gSatin,black=m.gBlackPanel,paint=m.paint;
   for(const [key,material]of Object.entries(m))if(material?.isMaterial){
     material.userData.nativeRole=key==='red'?'brake':key==='reverse'?'reverse':material.userData.vehicleGlass?'glass':material.userData.vehicleLampLens?'lens':key==='rubber'||key==='tread'?'rubber':key==='paint'?'paint':material.userData.nativeRole||'';
@@ -443,8 +443,25 @@ export function buildGClass(view,spec=view.spec,classicCabin=false){
     const top=coachworkSourceY(gClassCoachworkPoint(x,hood,2.145)[1]-.030,2.143);
     return[x,y+smooth(y,1.205,1.398)*(top-1.398),2.143-.021*(Math.abs(x)/.91)**4];
   };
+  // Blend the rolled front of the clamshell into the fixed wing. At
+  // the corner it must meet both the top sheet and the folded front edge.
+  const edgeX=ev?.795:.787;
+  const edgeFold=(side,u,v)=>{
+    const x=lerp(.758,edgeX,u),z=2.145;
+    const y=gClassCoachworkPoint(x,wingHeight(x,z),z)[1];
+    const front=gClassCoachworkPoint(...frontMap(x,1.398));
+    const turn=smooth(u,0,1);
+    const lip=gClassCoachworkPoint(x,0,z+.012*Math.sin(v*Math.PI/2))[2];
+    return [side*x,lerp(y-.024*v,lerp(y,front[1],v),turn),
+      lerp(lip,gClassCoachworkPoint(x,0,lerp(z,frontMap(x,1.398)[2],v))[2],turn)];
+  };
+  for(const side of [-1,1]){
+    const corner=surface(g,paint,14,8,(u,v)=>edgeFold(side,u,v),side>0);
+    corner.name='gclass-rolled-bonnet-fold';
+    corner.userData.gClassReferenceSpace=true;
+  }
   for(const side of [-1,1])named(surface(g,paint,24,8,(u,v)=>{
-    const x=side*lerp(.758,.899,u),front=frontMap(x,1.398),z=lerp(2.145,front[2],v);
+    const x=side*lerp(edgeX,.899,u),front=frontMap(x,1.398),z=lerp(2.145,front[2],v);
     const top=gClassCoachworkPoint(x,wingHeight(Math.abs(x),2.145),2.145)[1],bottom=gClassCoachworkPoint(...front)[1];
     return[x,coachworkSourceY(lerp(top,bottom,v),z),z];
   },side>0),'gclass-formed-front-wing-nose-return-'+side);
@@ -455,6 +472,21 @@ export function buildGClass(view,spec=view.spec,classicCabin=false){
   const finalBoundary=contour=>contour.flatMap((a,i)=>{
     const b=contour[(i+1)%contour.length],steps=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/.025));
     return Array.from({length:steps},(_,j)=>gClassCoachworkPoint(...frontMap(lerp(a[0],b[0],j/steps),lerp(a[1],b[1],j/steps))).slice(0,2));
+  });
+  // The lower hem folds back into a dark compressible seal. Draw its
+  // outer ends first in the same plane as the rounded front corners.
+  const bottom=(x,v)=>{
+    const front=gClassCoachworkPoint(...frontMap(x,1.398));
+    const top=gClassCoachworkPoint(x,hoodY(x,2.145),2.145)[1];
+    const lip=Math.abs(x)>.758?edgeFold(Math.sign(x),(Math.abs(x)-.758)/(edgeX-.758),1):
+      [x,top-.024,gClassCoachworkPoint(x,0,2.157)[2]];
+    return [x,lerp(lip[1],front[1]-.002,v),lerp(lip[2],front[2]-.001,v)];
+  };
+  installed(g,()=>{
+    surface(g,trim,112,4,(u,v)=>bottom(lerp(-.758,.758,u),v),true).name='gclass-folded-bonnet-seal';
+    for(const side of [-1,1]){
+      surface(g,trim,14,4,(u,v)=>bottom(side*lerp(.758,edgeX,u),v),side>0).name='gclass-seal-cap';
+    }
   });
   const lampCenters=[-GCLASS_LANDMARKS.headlampSpacing/2,GCLASS_LANDMARKS.headlampSpacing/2];
   const lampY=classicCabin?.947:GCLASS_LANDMARKS.headlampCenterY;

@@ -206,10 +206,23 @@ export function indicatorPod(g,m,s,y){
     [band(.895,.002),band(.876,.012),band(.697,.044),band(.598,.048)]);
   mappedPolygon(g,m.gIndicatorLens,scaleLoop(outer,0,0,.599),
     (x,z)=>base(x,z+.0096,.048+.105*z),[],false,3).name='gclass-indicator-lens-cap-'+s;
-  for(let i=-8;i<=8;i++){
-    const u=i*.0082;
-    line(g,m.satinMetal,[[u,-.052,-.002],[u*.97,-.049,.007],[u*.757,-.032,.040],
-      [u*.65,-.027,.046],[u*.65,.042,.052],[u*.96,.054,.016]].map(p=>base(...p)),.001);
+  // Ribbed inner reflector under a clear cap with a stepped lower edge.
+  // The louvers wrap onto the front face of the pod. Two nested ridges
+  // run around the top and a narrow light pipe crosses its centre.
+  const lens=(u,v,d)=>base(u,v+.008*d/.04,d+.105*v);
+  relief(g,m.gGrille,'gclass-wing-indicator-case',lens,roundRect(0,0,.136,.090,.010),-.007,.008,.055);
+  loft(g,m.gSatin,'gclass-wing-indicator-foil',[band(.808,.004),band(.801,.013),
+    band(.611,.034),band(.557,.036)]);
+  relief(g,m.gGrille,'gclass-indicator-panel',lens,roundRect(0,0,.100,.071,.008),.025,.035,.09);
+  relief(g,m.gSatin,'gclass-indicator-bar',lens,roundRect(0,-.001,.092,.019,.004),.034,.039,.065);
+  for(const z of [-.019,.019]){
+    relief(g,m.chrome,'gclass-indicator-light-pipe',lens,roundRect(0,z,.084,.006,.002),.034,.039,.06);
+  }
+  for(let i=-12;i<=12;i++){
+    const u=i*.0050;
+    const points=[[u,-.048,.004],[u*.917,-.045,.012],[u*.712,-.031,.037],
+      [u*.670,-.025,.042],[u*.670,.025,.042],[u*.712,.031,.037],[u*.917,.045,.012]];
+    line(g,i%2?m.gSatin:m.chrome,points.map(p=>lens(...p)),.00063).name='gclass-indicator-prism';
   }
 }
 

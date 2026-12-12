@@ -370,6 +370,18 @@ function inspect(spec,view,parts){
         {open,web,fasteners});
     }
   }
+  if(spec.bodyStyle==='g580'||spec.gClassVariant==='squared'||spec.bodyStyle==='g63six'){
+    check('fluted indicators, rolled corners and bonnet seal',countNamed('gclass-indicator-prism')===50&&
+      countNamed('gclass-rolled-bonnet-fold')===2&&countNamed('gclass-folded-bonnet-seal')===1);
+    const podZ=spec.bodyStyle==='g63six'?2.674:2.034;
+    for(const s of [-1,1]){
+      const indicator=roof(s*.815,podZ),prism=solid(indicator);
+      const height=indicator[0]?.point.y-prism?.point.y;
+      check('indicator prism beneath clear cap '+s,indicator[0]?.name==='gclass-indicator-lens-cap-'+s&&
+        indicator[0].material.transparent&&prism?.name==='gclass-indicator-prism'&&height>.003&&height<.008,
+        {heightMm:height*1000,first:indicator[0]?.name,back:prism?.name});
+    }
+  }
   if(spec.bodyStyle==='g580'||spec.gClassVariant==='squared'){
     const ev=spec.bodyStyle==='g580',rise=ev?0:.271;
     const emblem=solid(roof(0,2.126));
@@ -378,6 +390,13 @@ function inspect(spec,view,parts){
     check('plate sits ahead of the central bumper',face?.name.startsWith('gclass-front-plate-lettering')||
       face?.name==='gclass-number-plate',{first:face?.name});
     for(const s of [-1,1]){
+      const pupil=solid(front(s*.658,.918+rise));
+      const edges=[[.642,.918],[.674,.918],[.658,.902],[.658,.934]]
+        .map(([x,y])=>solid(front(s*x,y+rise)));
+      const lip=solid(front(s*.683,.918+rise));
+      check('convex projector inside chrome lip '+s,pupil?.name==='gclass-projector-core'&&
+        edges.every(h=>h?.name===pupil.name&&pupil.point.z-h.point.z>.0025&&pupil.point.z-h.point.z<.007)&&
+        lip?.name==='gclass-projector-lip'&&lip.point.z<pupil.point.z-.005);
       const left=s*.635;
       optic('projector within its glass '+s,front(left+s*.022,.918+rise),[.004,.017],m.optic);
       optic('split light guide '+s,front(left,1.003+rise),[.002,.016],m.drl);

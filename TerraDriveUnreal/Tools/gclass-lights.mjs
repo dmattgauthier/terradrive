@@ -10,7 +10,7 @@ export function multibeam(g,m,s){
   const ring=(mat,name,rings)=>turned(g,mat,'gclass-'+name,map,0,0,rings,{n:80});
   // Rolled housing, reflector and split guide. The two short dark breaks
   // in the ring sit on the projector axis.
-  ring(m.gTrim,'lamp-seal',[[.109,-.040],[.109,-.013],[.106,-.005],[.094,-.004],[.089,-.015]]);
+  ring(m.gTrim,'lamp-seal',[[.109,-.044],[.109,-.013],[.106,-.005],[.094,-.004],[.089,-.015]]);
   ring(m.gSatin,'outer-bright-ring',[[.105,-.008],[.104,-.003],[.102,-.002],[.100,-.003],[.099,-.008]]);
   ring(m.chrome,'lamp-bowl',[[.093,-.012],[.088,-.009],[.084,-.011],[.076,-.018],[.054,-.026],[.031,-.033]]);
   relief(g,m.gBlackPanel,'gclass-recessed-reflector',map,oval(0,0,.074,.074,60),-.035,-.019,.13);
@@ -22,24 +22,38 @@ export function multibeam(g,m,s){
     },h<0).name='gclass-half-guide';
   }
   const plate=(mat,name,x,y,w,h,r,low,high)=>relief(g,mat,'gclass-'+name,map,roundRect(x,y,w,h,r),low,high,.091);
-  plate(m.gTrim,'optic-bed',0,.006,.157,.053,.011,-.022,-.009);
-  plate(m.chrome,'projector-rim',s*.023,.009,.088,.048,.013,-.011,-.004);
-  plate(m.optic,'projector-seal',s*.023,.008,.082,.040,.011,-.006,.000);
-  const pupil=(u,v,d)=>[s*.023+u,.008+v,d+.005*(1-(u/.038)**2)-.002*(v/.016)**2];
-  relief(g,m.satinMetal,'gclass-projection-lens',pupil,roundRect(0,0,.076,.031,.009),-.007,.001,.080);
-  relief(g,m.optic,'gclass-projector-core',pupil,roundRect(0,0,.067,.023,.007),.000,.002,.122);
-  line(g,m.drl,[pupil(-.025,.006,.0017),pupil(0,.007,.0027),pupil(.025,.006,.0017)],.0012);
+  // Outside projector, four inboard cells and a thinner dividing rail.
+  // The convex pupil and its stepped retaining rings catch the sky as
+  // the car turns. No painted white glint across the front of the lamp.
+  plate(m.gBlackPanel,'optic-bed',0,.003,.157,.070,.019,-.025,-.013);
+  plate(m.gGrille,'projector-shell',s*.023,.007,.089,.074,.020,-.021,-.009);
+  const centre=(x,y,d)=>[s*.023+x,y+.007,d];
+  turned(g,m.gSatin,'gclass-projector-seat',centre,0,0,
+    [[.037,-.015],[.036,-.006],[.035,-.004],[.033,-.006],[.032,-.008]],{n:48});
+  turned(g,m.gBlackPanel,'gclass-projector-sleeve',centre,0,0,
+    [[.033,-.008],[.031,-.003],[.028,-.003],[.026,-.006]],{n:48});
+  turned(g,m.chrome,'gclass-projector-lip',centre,0,0,
+    [[.027,-.006],[.026,-.002],[.025,-.002],[.023,-.007]],{n:48});
+  const pupil=(x,y)=>centre(x,y,.006-.011*(x*x+y*y)/.025**2);
+  mappedPolygon(g,m.optic,oval(0,0,.025,.025,48),pupil,[],false,10).name='gclass-projector-core';
   for(let i=0;i<4;i++){
     const x=-s*(.027+i*.013);
-    plate(m.chrome,'array-cup',x,.008,.0122,.019,.0028,-.012,.000);
-    plate(m.drl,'array-pupil',x,.008,.008,.011,.002,-.001,.002);
+    plate(m.gTrim,'array-cup',x,.008,.0129,.024,.0028,-.016,-.006);
+    plate(m.chrome,'array-bowl',x,.008,.0118,.017,.0032,-.007,-.002);
+    plate(m.drl,'array-pupil',x,.008,.008,.010,.002,-.003,.001);
+    plate(m.optic,'array-reflector',x,-.006,.009,.005,.001,-.009,-.004);
   }
   for(const h of [-1,1]){
-    const y=h<0?-.020:.037;
-    line(g,m.gSatin,[[-.081,y*.875,-.008],[-.060,y,.001],[.060,y,.001],[.081,y*.875,-.008]],.0021);
-    for(let k=0;k<5;k++){
-      const t=h*(.047+k*.006),w=Math.sqrt(.078**2-t*t);
-      line(g,m.gGrille,[[-w,t,-.018],[0,t,-.014],[w,t,-.018]],.0016);
+    const y=h<0?-.032:.043;
+    line(g,m.gSatin,[[-.078,y*.81,-.012],[-.053,y,-.005],[.053,y,-.005],[.078,y*.81,-.012]],.0016);
+    // Radially cut dark return, small silver facets behind the guide.
+    for(let i=0;i<13;i++){
+      surface(g,m.gGrille,4,6,(u,v)=>{
+        const a=.709+(Math.PI-1.418)*(i+u)/13;
+        const r=lerp(.0785,.0735,v);
+        const y=lerp(.0785*Math.sin(a),Math.abs(h<0?-.030:.043),v);
+        return [r*Math.cos(a),h*y,-.013-.0034*v-.00065*Math.sin(Math.PI*u)];
+      },h<0).name='gclass-reflector-vane';
     }
   }
   // Use a short radial fan as the final cap instead of collapsing an
