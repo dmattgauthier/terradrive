@@ -12,7 +12,9 @@ reader = SimpleNamespace(get_lod_material_slot=lambda mesh, lod, section: mesh.l
 editor = SimpleNamespace(MaterialEditingLibrary=None, EditorAssetLibrary=None, StaticMeshEditorSubsystem=None,
                          get_default_object=lambda _: reader)
 with patch.dict(sys.modules, unreal=editor):
-    bind = runpy.run_path(str(ROOT / 'Tools' / 'tire-carcass-materials.py'))['bind_mesh_materials']
+    recipe = runpy.run_path(str(ROOT / 'Tools' / 'tire-carcass-materials.py'))
+    bind = recipe['bind_mesh_materials']
+    verify = recipe['verify_body_finishes']
 
 
 class Mesh:
@@ -62,6 +64,20 @@ class Assignments(unittest.TestCase):
         mesh = Mesh(['Default'])
         self.assertTrue(bind(mesh, {'name': 'pin', 'slots': ['M_000']}, {'M_000': 1}))
         self.assertEqual(mesh.materials, [1])
+
+    def test_bound_interfaces_and_live_sections(self):
+        asset = {'name': 'body', 'slots': ['M_521', 'M_1033']}
+        finishes = {'M_521': 'MI_Vehicle_g63six_plastic_M_521', 'M_1033': 'M_1033'}
+        mesh = Mesh(asset['slots'])
+        bind(mesh, asset, finishes)
+        verify(mesh, asset, finishes, set(finishes))
+        mesh.lods = [[0, 0]]
+        with self.assertRaises(RuntimeError):
+            verify(mesh, asset, finishes, set(finishes))
+        mesh.lods = [[0, 1]]
+        mesh.materials[1] = 'M_103'
+        with self.assertRaises(RuntimeError):
+            verify(mesh, asset, finishes, set(finishes))
 
     def test_old_rim_slot_must_be_unused_on_every_lod(self):
         asset = {'name': 'rim', 'slots': ['M_762', 'M_029', 'M_761']}

@@ -176,6 +176,33 @@ def build_tire_carcass_materials(manifest):
     return results
 
 
+def live_slots(mesh, asset, count):
+    # SectionInfoMap is read-only here, even in the editor commandlet.
+    reader = unreal.get_default_object(unreal.StaticMeshEditorSubsystem)
+    active = {reader.get_lod_material_slot(mesh, lod, section)
+              for lod in range(mesh.get_num_lods())
+              for section in range(mesh.get_num_sections(lod))}
+    if not active or min(active) < 0 or max(active) >= count:
+        raise RuntimeError('Cannot read live sections on ' + asset['name'])
+    return active
+
+
+def verify_body_finishes(mesh, asset, finishes, required):
+    # An automotive child can have a different object name from its
+    # exported ID. Compare the real interface in every live slot instead.
+    resolved = resolve_slot_ids(mesh, asset)
+    missing = set(required)
+    for index in live_slots(mesh, asset, len(resolved)):
+        key = resolved[index]
+        if key not in required:
+            continue
+        if mesh.get_material(index) != finishes[key]:
+            raise RuntimeError('Wrong live finish %s on %s at %d' % (key, asset['name'], index))
+        missing.discard(key)
+    if missing:
+        raise RuntimeError('No live section for %s on %s' % (sorted(missing), asset['name']))
+
+
 def resolve_slot_ids(mesh, asset):
     # M_103 is Sprinter glazing and M_1033 moves the wipers. Interchange
     # may add a namespace or a slot suffix, or reorder sections entirely.
@@ -199,12 +226,7 @@ def resolve_slot_ids(mesh, asset):
             # A reimport can retain disused material slots. Only skip a
             # legacy one if *no* section in any LOD addresses it.
             if active is None:
-                reader = unreal.get_default_object(unreal.StaticMeshEditorSubsystem)
-                active = {reader.get_lod_material_slot(mesh, lod, section)
-                          for lod in range(mesh.get_num_lods())
-                          for section in range(mesh.get_num_sections(lod))}
-                if not active or min(active) < 0 or max(active) >= len(slots):
-                    raise RuntimeError('Cannot read live sections on ' + asset['name'])
+                active = live_slots(mesh, asset, len(slots))
             if index in active:
                 raise RuntimeError('Unexpected active material slot %s on %s at %d' %
                                    (imported, asset['name'], index))

@@ -443,11 +443,8 @@ for i, asset in enumerate(data['assets']):
     if asset['name'].endswith('_body'):
         needed = {m['id'] for m in data['materials'] if m['id'] in asset['slots'] and
                   m.get('role') in ('wiper', 'wheelLiner')}
-        assigned = {slot.material_interface.get_name() for slot in mesh.get_editor_property('static_materials')
-                    if slot.material_interface}
-        if needed - assigned:
-            raise RuntimeError('Unbound moving blade or wheel liner on ' + asset['name'] +
-                               ' ' + str(sorted(needed - assigned)))
+        if needed:
+            carcass_recipe['verify_body_finishes'](mesh, asset, materials, needed)
         unreal.log('TERRA_BODY_BIND ' + asset['name'] + ' ' + ' '.join(sorted(needed)))
     if asset['name'].startswith('scan_native_'):
         close_rock_mesh(mesh,asset['sha256'])
