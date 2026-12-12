@@ -488,6 +488,8 @@ void CheckStaleTireCatalog(ATerraVehicle* V,const FString& Path,const FJsonObjec
     LegacyWritten&&V->LoadGarage(LegacyPath)&&V->Builds[0].Stage[TerraSim::TireSize]==Fits.Num()&&
     V->Builds[0].Stage[TerraSim::Suspension]==Fits.Last()->AsObject()->GetIntegerField(TEXT("minimumSuspensionStage")),50);
 }
+FVector OriginalHummerInertia=FVector::ZeroVector;
+
 // Use the same controls and tire forces as a player. Only the initial
 // position on the paved approach is imposed. Measure subsequent motion
 // against the resting vehicle frame, including chassis slip and yaw.
@@ -541,6 +543,7 @@ bool TickRearRacks(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bo
   if(Phase==Step::Start){
     Place(4);Next(Step::Rest);
   }else if(Phase==Step::Rest&&Age>=2){
+    OriginalHummerInertia=V->Chassis->BodyInstance.InertiaTensorScale;
     V->TestRearMode=true;Next(Step::Tap);
   }else if(Phase==Step::Tap&&Age>=.2f){
     // The selector checks for a straight steering wheel on release too.
@@ -720,8 +723,9 @@ bool Tick(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bool,float)
     }
   }else if(Phase==1){
     V->SelectVehicle(Model);V->ResetUpgrades(false);V->SetNearCamera(true);
-    if(Model==0)Test(TEXT("switching back to the JL restores its own inertia scale"),
-      V->Chassis->BodyInstance.InertiaTensorScale.Equals(FVector::OneVector),V->Chassis->BodyInstance.InertiaTensorScale.Z);
+    if(Model==4)Test(TEXT("switching back to the HUMMER restores its own inertia scale"),
+      V->Chassis->BodyInstance.InertiaTensorScale.Equals(OriginalHummerInertia),
+      V->Chassis->BodyInstance.InertiaTensorScale.Z);
     const auto Spec=V->Terrain->Data->GetArrayField(TEXT("vehicles"))[Model]->AsObject();
     const FString Id=Spec->GetStringField(TEXT("id"));
     CheckStockGeometry(V,*Spec,Test);

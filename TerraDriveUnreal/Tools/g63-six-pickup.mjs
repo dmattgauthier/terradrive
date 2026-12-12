@@ -12,7 +12,7 @@ export const SIX_PICKUP=Object.freeze({
  axles:Object.freeze([2.100,-1.020,-2.120]),tireRadius:.4699,rimInches:18,
  cabRearZ:-.895,bedFrontZ:-.925,bedRearZ:-2.750,bedTopY:1.642,bedFloorY:.985,
  stepRearZ:-.390,stepFrontZ:1.465,
- mainHoopRadius:.0335,braceRadius:.030,hoopTopY:2.2925,hoopTopZ:-1.047,
+ mainHoopRadius:.0335,braceRadius:.030,hoopTopY:2.2925,hoopTopZ:-.94,
  // The original rounded arches falsely suggested three small wheel openings.
  // A long, joined rear pressing follows both real tandem tire centres.
  frontOpening:Object.freeze([[1.460,.680],[1.805,1.156],[1.900,1.168],[2.360,1.168],[2.481,1.136],[2.680,.680]]),
@@ -20,20 +20,50 @@ export const SIX_PICKUP=Object.freeze({
 });
 const named=(o,n)=>{o.name=n;return o;};
 export const sixOpeningY=z=>station(z>0?SIX_PICKUP.frontOpening:SIX_PICKUP.rearOpening,z,1);
-function tube(g,m,points,r,name){
+function tube(g,m,points,r,name,bendLimit=.28){
  // Tangent line/arc bends keep the hoop shoulders round without overshooting
  // its measured envelope or turning straight uprights into bowed splines.
  const path=new T.CurvePath(),v=points.map(p=>new T.Vector3(...p));
  let start=v[0];
  for(let i=1;i<v.length-1;i++){
-  const p=v[i],a=v[i-1].clone().sub(p),b=v[i+1].clone().sub(p),d=Math.min(.075,a.length()*.28,b.length()*.28),q=p.clone().add(a.normalize().multiplyScalar(d)),s=p.clone().add(b.normalize().multiplyScalar(d));
+  const p=v[i],a=v[i-1].clone().sub(p),b=v[i+1].clone().sub(p),d=Math.min(.075,a.length()*bendLimit,b.length()*bendLimit),q=p.clone().add(a.normalize().multiplyScalar(d)),s=p.clone().add(b.normalize().multiplyScalar(d));
   path.add(new T.LineCurve3(start,q));path.add(new T.QuadraticBezierCurve3(q,p,s));start=s;
  }
  path.add(new T.LineCurve3(start,v.at(-1)));
  const segments=points.length===2?1:points.length*(r<.01?5:18);
  const geo=new T.TubeGeometry(path,segments,r,r<.01?10:16,false);
- // Welded tubes terminate inside cast feet / joined tubes, never open in air.
+ // Terminate inside the rolled bed edge or the next tube.
  const o=named(mesh(g,geo,m),name);o.userData.centreline=points.map(p=>[...p]);o.userData.radiusM=r;return o;
+}
+// On the production bed the steel turns into the rolled edge. Its
+// outside end is a point, with no exposed cut end or bolted socket.
+// Swage the tube across the truck as it enters the double wall. Leave
+// the round section intact above the lip and on the upper returns.
+function rolledFoot(tubeMesh,side){
+ const geo=tubeMesh.geometry;
+ const saved=geo.attributes.normal.clone(),p=geo.attributes.position;
+ const stride=geo.parameters.radialSegments+1;
+ for(let i=0;i<p.count;i++){
+   const t=smooth(p.getY(i),1.407,1.573);
+   const x=side*p.getX(i);
+   p.setX(i,side*lerp(.915+.60*(x-.915),x,t));
+ }
+ geo.computeVertexNormals();
+ const n=geo.attributes.normal;
+ // TubeGeometry splits the UV seam. Join its shading again after the
+ // swage and retain the smooth path normals beyond the forming tool.
+ for(let i=0;i<p.count;i+=stride){
+   const end=i+stride-1;
+   const at=j=>new T.Vector3().fromBufferAttribute(n,j);
+   const a=at(i).add(at(end)).normalize();
+   for(const j of [i,end])n.setXYZ(j,a.x,a.y,a.z);
+   for(let j=i;j<=end;j++){
+     const t=smooth(p.getY(j),1.590,1.630);
+     if(t===0)continue;
+     const q=at(j).lerp(new T.Vector3().fromBufferAttribute(saved,j),t).normalize();
+     n.setXYZ(j,q.x,q.y,q.z);
+   }
+ }
 }
 function arch(g,m,s,profile,name){
  const a=profile[0][0],b=profile.at(-1)[0],outer=SIX_PICKUP.width/2;
@@ -72,10 +102,14 @@ export function sixWall(g,m){
    .name='g63-six-rear-cab-glass';
  box(g,m.paint,[0,2.235,z+.016],[1.73,.046,.060],.016);
  for(const s of [-1,1]){
-   const vent=(u,v,d)=>[s*(.884+d-.119*v),1.818+v,-.847-s*u];
-   relief(g,m.gTrim,'g63-six-cab-vent',vent,roundRect(0,0,.048,.403,.015),-.019,.013,.063);
-   for(let i=-10;i<=10;i++)
-     relief(g,m.gGrille,'g63-six-cab-louvre',vent,roundRect(0,i*.016,.036,.007,.002,2),.012,.016,.15);
+   // Follow the stampings at the same heights as the cropped cab.
+   const vent=(u,v,d)=>{
+     const sy=1.342+((1.818+v-SIX_PICKUP.bodyRise)-1.270)*(.516/.515);
+     return [s*(.899-.043*smooth(sy,1.285,1.947)+d),1.818+v,-.848-s*u+.112*v];
+   };
+   relief(g,m.gTrim,'g63-six-cab-vent',vent,roundRect(0,0,.041,.441,.015),-.012,.010,.063);
+   for(let i=-12;i<=12;i++)
+     relief(g,m.gGrille,'g63-six-cab-louvre',vent,roundRect(0,i*.016,.031,.007,.002,2),.009,.013,.15);
    const intake=(u,v,d)=>[s*(.898+d),1.359+v,1.610-s*u];
    relief(g,m.gTrim,'g63-six-cowl-vent',intake,roundRect(0,0,.238,.065,.009),-.025,.007);
    for(const y of [-.018,-.006,.006,.018]){
@@ -199,26 +233,16 @@ export function buildSixPickup(g,m){
     const low=innerY(z);
     box(g,trim,[s*.789,(top+low)*.5,z],[.195,top-low,.035],.004).name='g63-six-bed-corner';
   }
-  // Both diagonal feet finish inside the sloping bed rail. The short
-  // front leg leans forward to meet the same cross-tube as the rear stay.
+  // The front foot is just behind the middle hub. The long rear
+  // member turns above the rear hub. Both run into the raised rail.
   const hoop=(x,y,z)=>[s*x,y,z];
-  tube(g,cage,[hoop(.945,1.449,-1.474),hoop(.836,r.hoopTopY,r.hoopTopZ),
-    hoop(.765,r.hoopTopY,r.hoopTopZ)],r.mainHoopRadius,'g63-six-hoop-upright-'+s);
-  tube(g,cage,[hoop(.796,r.hoopTopY,r.hoopTopZ),hoop(.903,1.924,-2.142),
-    hoop(.947,1.448,-2.352)],r.braceRadius,'g63-six-rear-stay-'+s);
-  // The fittings are embedded in the outer wall with the two mounting
-  // screws exposed below each leg. The tubes end within each collar.
-  for(const [z,pitch,h] of [[-1.474,.445,.0335],[-2.352,.414,.03]]){
-    const foot=new T.Group();g.add(foot);
-    foot.position.set(s*.945,1.471,z+.011);
-    foot.rotation.set(pitch,0,s*.10);
-    const socket=mesh(foot,new T.CylinderGeometry(h+.003,h+.008,.085,28),cage);
-    socket.name='g63-six-cast-rollbar-foot-'+s+'-'+z;
-    for(const y of [-.019,.007]){
-      const pin=mesh(foot,new T.CylinderGeometry(.005,.005,.006,6),metal,[s*(h+.005),y,0]);
-      pin.rotation.z=Math.PI/2;pin.name='g63-six-hoop-screw';
-    }
-  }
+  const leg=tube(g,cage,[hoop(.915,1.450,-1.251),hoop(.928,1.676,-1.159),
+    hoop(.850,r.hoopTopY,r.hoopTopZ),hoop(.765,r.hoopTopY,r.hoopTopZ)],
+    r.mainHoopRadius,'g63-six-hoop-upright-'+s,.80);
+  const stay=tube(g,cage,[hoop(.754,r.hoopTopY,r.hoopTopZ),hoop(.890,1.935,-1.965),
+    hoop(.928,1.676,-2.101),hoop(.915,1.450,-2.223)],r.braceRadius,'g63-six-rear-stay-'+s);
+  rolledFoot(leg,s);
+  rolledFoot(stay,s);
   // Straight lower cabin repair matches the *new* tandem opening, without
   // the old SUV notch/paint triangle between the middle tire and rear door.
   named(surface(g,paint,52,10,(u,v)=>{

@@ -6,7 +6,8 @@ import {roundRect,oval,turned,loft,relief} from './formed-trim.mjs';
 import {casting,inscription} from './casting.mjs';
 import {shield} from './performante-detail.mjs';
 import {hondaMark} from './civic-sport.mjs';
-import {glassFace,toward} from './cabin-hardware.mjs';
+import {toward} from './cabin-hardware.mjs';
+import {thumbControls} from './thumb-controls.mjs';
 
 const at=toward([0,0,0]),face=z=>toward([0,0,-z]);
 const PI=Math.PI;
@@ -31,6 +32,29 @@ function rim(g,m,r){
     const leather=i%2?grip:six?m.cushion:m.hide;
     surface(g,leather,38,14,(u,v)=>point(lerp(a,b,u),2*PI*v),true).name='handwheel-grip';
     if(!race)surface(g,m.black,3,14,(u,v)=>point(a+(u-.5)*.016,2*PI*v,.00035),true);
+  }
+  if(['g580','g63','g63six','sedan'].includes(style)){
+    // Elliptical punched leather on the thumbs. Evaluate on the same
+    // bulged section as the wrap, including the two palm swells.
+    const vertices=[],indices=[];
+    for(const s of [-1,1])for(let i=-22;i<=22;i++)for(let j=0;j<7;j++){
+      const a=s*(PI/2+.030*(i+.5*(j%2))),b=.49+.35*j;
+      const k=vertices.length/3;
+      vertices.push(...point(a,b,.00015));
+      for(let q=0;q<6;q++){
+        const u=q*PI/3;
+        vertices.push(...point(a+.0051*Math.cos(u),b+.056*Math.sin(u),.00014));
+        indices.push(k,k+1+(q+1)%6,k+1+q);
+      }
+    }
+    const holes=new T.BufferGeometry();
+    holes.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+    holes.setIndex(indices);holes.computeVertexNormals();
+    mesh(g,holes,m.black).name='thumb-perforations';
+  }
+  if(style==='hummer'){
+    // Unlit driver-assist window across the top of the steering rim.
+    surface(g,m.piano,38,10,(u,v)=>point(.92*(u-.5),.47+2.16*v,.00048),true).name='ev-light-window';
   }
   if(gt||race){
     surface(g,gt?m.red:m.contrast,6,14,(u,v)=>point((u-.5)*.071,2*PI*v,.0007),true).name='steering-index';
@@ -80,25 +104,58 @@ function mark(w,m){
     relief(w,m.piano,'honda-horn-inlay',at,roundRect(0,0,.063,.050,.014),.049,.052);
     hondaMark(w,m.alloy,emblem,.056);
   }else if(style==='urus'){
-    shield(w,m.piano,face(.0518),.042);
+    const outer=[[-.046,.014],[-.031,-.022],[-.023,-.031],[.023,-.031],[.031,-.022],[.046,.014],[.034,.031],[-.034,.031]];
+    relief(w,m.piano,'performante-horn-border',at,outer,.047,.053,.065);
+    relief(w,m.fabric,'performante-horn-mesh',at,outer.map(([x,y])=>[x*.94,y*.94]),.0529,.0536,.04);
+    shield(w,m.piano,face(.0537),.036);
   }else if(style==='subaru22b'){
     turned(w,m.alloy,'22b-nardi-bezel',at,0,0,[[.031,.049],[.030,.052],[.026,.052],[.025,.050]]);
     inscription(w,m.stitch,'22b-horn-embroidery',emblem,'STI',.034,.012,{depth:.00085,bevel:.0002,slant:.22});
   }else{
-    inscription(w,m.alloy,'steering-id',emblem,'HUMMER',.080,.013,{depth:.001,bevel:.0002,slant:.095});
+    inscription(w,m.black,'steering-id',emblem,'HUMMER',.087,.012,{depth:.00135,bevel:.00022,slant:.095});
+    inscription(w,m.alloy,'ev-suffix',toward([-.054,-.003,-.048]),'EV',.014,.006,{depth:.001,bevel:.00015});
+    for(const sign of [-1,1]){
+      relief(w,m.piano,'ev-boss-recess',at,roundRect(0,sign*.034,.101,.006,.002),.0445,.0498);
+      relief(w,m.contrast,'ev-boss-rail',at,roundRect(0,sign*.034,.094,.0026,.001),.0496,.0504);
+    }
   }
 }
 
 function racing(w,m,r){
   const anodized=new T.MeshStandardMaterial({color:0x6f3483,roughness:.28,metalness:.52});
-  const spoke=roundRect(0,r*.50,.039,r*.98,.006);
+  const spoke=roundRect(0,r*.50,.045,r*.98,.006);
   for(let j=0;j<3;j++){
-    const a=PI+j*2*PI/3;
+    const a=j*2*PI/3;
     const pt=(u,v,d)=>at(Math.cos(a)*u+Math.sin(a)*v,Math.cos(a)*v-Math.sin(a)*u,d);
     relief(w,anodized,'race-steering-spoke',pt,spoke,-.005,.008,.033);
-    relief(w,m.alloy,'race-boss-fastener',pt,oval(0,.023,.006,.006,6),.007,.014);
-    relief(w,m.black,'race-steering-port',pt,oval(0,.049,.006,.006,16),.007,.0085);
-    relief(w,m.contrast,'race-spoke-index',pt,roundRect(0,.110,.030,.009,.002),.007,.0084);
+    relief(w,m.alloy,'race-spoke-washer',pt,oval(0,.023,.009,.009,20),.007,.009);
+    relief(w,m.alloy,'race-boss-fastener',pt,oval(0,.023,.0078,.0078,6),.0089,.014);
+    // The three small ports are between, not in line with, the bolts.
+    relief(w,m.black,'race-steering-port',pt,oval(0,-.018,.003,.003,16),.007,.0085);
+    if(j===0){
+      relief(w,m.alloy,'race-nameplate',pt,roundRect(0,.061,.036,.038,.0015),.0079,.0087);
+      relief(w,m.piano,'race-field',pt,roundRect(0,.074,.034,.010,.0007),.0086,.0092);
+      for(let k=-1;k<=1;k++){
+        const star=Array.from({length:10},(_,i)=>{
+          const a=Math.PI*i/5,r=i%2?.00177:.00435;
+          return [k*.011+r*Math.sin(-a),.074+r*Math.cos(a)];
+        });
+        relief(w,m.alloy,'race-star',pt,star,.0091,.0096,.018);
+      }
+      for(const [word,y,h] of [['MADE IN',.066,.0047],['USA',.058,.0096]])
+        inscription(w,m.black,'race-legend',(u,v,d)=>pt(u,v+y,.0087+d),word,.031,h,
+          {depth:.0004,bevel:.00007,slant:.16});
+      for(let k=-1.5;k<2;k++)
+        relief(w,m.red,'race-stripe',pt,roundRect(k*.009,.048,.0038,.008,.0007),.0086,.0092);
+    }else{
+      const sign=j===1?1:-1;
+      const words=j===1?[['MAMA',.009,.016],['TRIED',-.009,.016]]:[['KRUST',0,.025]];
+      for(const [word,y,h] of words){
+        const map=(u,v,d)=>pt(-sign*(v+y),.089+sign*u,.008+d);
+        inscription(w,m.alloy,'race-spoke-print',map,word,.084,h,
+          {depth:.0005,bevel:.00012,slant:word==='TRIED'?.34:0});
+      }
+    }
   }
   turned(w,m.alloy,'quick-release',at,0,0,[[.043,-.044],[.043,-.021],[.034,-.016],[.035,-.005]]);
   relief(w,anodized,'race-steering-boss',at,oval(0,0,.033),-.013,.007);
@@ -150,9 +207,8 @@ function boss(w,m){
 
 function spokes(w,m,r){
   const {style}=m;
-  const four=style==='van'||style==='g63six',suv=style==='hummer'||style==='bronco';
+  const four=style==='van'||style==='g63six';
   const sporty=style==='urus'||style==='g63',isuzu=style==='earthcruiser',classic=style==='subaru22b';
-  const base=style==='g580'?m.piano:m.trim;
   function beam(part,material,points,depth,z){
     // A tapered web with a back, a relieved side wall and a continuous crown.
     const path=points.map(([x,y])=>[x*r,y*r]);
@@ -171,7 +227,13 @@ function spokes(w,m,r){
         [.772,-.462],[.707,-.401],[.552,-.374],[.339,-.27]].map(map),.038,-.022);
       continue;
     }
-    beam('handwheel-side-spoke',m.hide,profile.map(map),.037,-.021);
+    if(style==='g580'){
+      for(const lane of [-.07,.136]){
+        const blade=[[.27,lane+.07],[.81,lane+.052],[1,lane+.046],
+          [.96,lane-.053],[.81,lane-.072],[.31,lane-.073]];
+        beam('eq-control-bridge',m.piano,blade.map(map),.029,-.014);
+      }
+    }else beam('handwheel-side-spoke',m.hide,profile.map(map),.037,-.021);
     if(!four&&!classic){
       beam('handwheel-lower-spoke',m.hide,[[.18,-.24],[.36,-.25],[.28,-.65],
         [.196,-.93],[.071,-.95],[.14,-.63]].map(map),.035,-.021);
@@ -183,15 +245,7 @@ function spokes(w,m,r){
       beam('handwheel-fourth-inlay',style==='van'?m.trim:m.alloy,outer.map(([x,y])=>[s*(.34+(x-.34)*.79),-.43+(y+.43)*.82]),.009,.014);
     }
     if(classic||style==='van')continue;
-    const x=r*(four?.723:.662),y=r*(four?.159:suv?.022:.066),width=four?.062:.069;
-    const shell=roundRect(s*x,y,width+.012,.061,.013);
-    relief(w,m.alloy,'handwheel-thumb-trim',at,shell,.012,.021,.074);
-    relief(w,base,'handwheel-thumb-pad',at,roundRect(s*x,y,width+.007,.056,.011),.020,.026,.084);
-    glassFace(w,m,s<0?'leftKeys':'rightKeys',at(s*x,y,.0265),width,.036);
-    const keyX=s*(x-.016);
-    box(w,m.black,at(keyX,y-.006,.0269),[.019,.008,.003],.0015);
-    const dial=mesh(w,new T.CylinderGeometry(.003,.003,.013,12),m.alloy,at(keyX,y-.006,.029));
-    dial.rotation.z=PI/2;
+    thumbControls(w,m,s);
     if(sporty||style==='sedan'||style==='g580'||style==='g63six'){
       const tab=box(w,style==='urus'?m.alloy:m.trim,at(s*.119,.054,-.050),[.028,.091,.017],.007);
       tab.rotation.z=s*.22;
@@ -203,6 +257,9 @@ function spokes(w,m,r){
   else if(!four&&!isuzu){
     const y=-r*(style==='urus'?.81:style==='g63'?.88:.916);
     box(w,style==='sedan'?m.piano:m.alloy,[0,y,-.009],[r*.388,.031,.021],.008);
+    if(style==='hummer'){
+      inscription(w,m.alloy,'hummer-spoke',(u,v,d)=>at(u,y+v,.020+d),'H',.029,.014,{depth:.001,bevel:.00018});
+    }
     if(style==='urus'){
       for(const [i,c] of [new T.MeshStandardMaterial({color:0x338250}),m.alloy,m.red].entries())
         box(w,c,at((i-1)*.011,y,.020),[.011,.005,.003],.0007);

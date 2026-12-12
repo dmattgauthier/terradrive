@@ -20,8 +20,8 @@ export const cabins={
   urus:       {hub:[.400,.969,.032],eye:[.232,.452,-10,88],radius:.175,tilt:19,turns:2.38},
   earthcruiser:{hub:[.510,1.532,1.744],eye:[.26,.392,-9,94],radius:.202,tilt:39,turns:4.4},
   g580:       {hub:[.400,1.169,.165],eye:[.288,.426,-10,90],radius:.178,tilt:19,turns:3.1},
-  g63:        {hub:[.400,1.399,.165],eye:[.226,.422,-9,90],radius:.178,tilt:19,turns:3.1},
-  g63six:     {hub:[.400,1.358,.812],eye:[.228,.419,-9,91],radius:.177,tilt:24,turns:3.55},
+  g63:        {hub:[.400,1.433,.165],eye:[.295,.422,-9,90],radius:.178,tilt:19,turns:3.1},
+  g63six:     {hub:[.400,1.400,.812],eye:[.327,.419,-9,91],radius:.177,tilt:24,turns:3.55},
   monster:    {hub:[0,2.465,.343],eye:[.265,.333,-9,94],radius:.156,tilt:22,turns:1.45},
   subaru22b:  {hub:[-.342,.837,.226],eye:[.215,.391,-9,89],radius:.168,tilt:21,turns:2.7}
 };
@@ -340,15 +340,20 @@ function mercedes(g,m,cfg){
     box(panel,m.alloy,[s*.10,.912+i*.003,.010+i*.032],[.017,.002,.004]);
   }
   footwell(panel,m,cfg,[.579,.996,.360,.672,.749,.637,-.017]);
-  return [x,1.027+rise,.471+z];
+  // Follow the steering shaft down to the fixed cross-dash support
+  // after setting the hub and driver's eye above the parked blades.
+  const support=.471+z;
+  return [x,cfg.hub[1]-(support-cfg.hub[2])*Math.tan(cfg.tilt*Math.PI/180),support];
 }
 
 function raceCab(g,m){
   // Keep the bezel between the wheel and the cross tube. The alloy
   // foot must meet the back of the pod instead of crossing the dial.
-  const frame=toward([0,2.498,.535]);
+  // Move the analogue tach just left of the upright spoke. The red
+  // shift lights and the digital race display stay on the cage.
+  const frame=toward([.075,2.492,.524]);
   relief(g,m.black,'tach-pod',frame,oval(0,0,.057),-.063,.003);
-  dial(g,m,[0,2.498,.529],.042);
+  dial(g,m,[.075,2.492,.518],.042);
   const right=new T.Group();
   g.add(right);right.position.set(-.337,2.498,.327);right.rotation.y=-.39;
   box(right,m.hide,[0,0,0],[.284,.152,.041],.014);
@@ -382,7 +387,7 @@ function raceCab(g,m){
     curve(g,m.black,[[s*.521,2.438,.450],[s*.497,2.334,.457],[s*.414,2.280,.514],[s*.317,2.254,.620]],.008);
   }
   line(g,m.alloy,[[0,2.325,.618],[0,2.330,.82]],.043);
-  line(g,m.alloy,[[0,2.475,.577],[0,2.409,.480]],.011);
+  line(g,m.alloy,[[.075,2.470,.571],[.075,2.409,.480]],.011);
   return [0,2.325,.618];
 }
 

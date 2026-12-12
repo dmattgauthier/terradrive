@@ -140,6 +140,15 @@ function inspect(spec){
     const hit=first(driver,driver.clone().add(new T.Vector3(3*slope,0,3)));
     ok(!hit,'road obscured by '+name(hit));
   }
+  if(['g580','g63','g63six'].includes(id)){
+    for(let i=-10;i<=10;i++){
+      const slope=Math.tan(i*Math.PI/180);
+      for(const gradient of [0,-.04]){
+        const hit=first(driver,driver.clone().add(new T.Vector3(3*slope,3*gradient,3)));
+        ok(!hit,'lower road obscured by '+name(hit)+' at '+i+' / '+gradient);
+      }
+    }
+  }
   const glass=view.cockpit.mirrors;
   assert.equal(glass.length,id==='monster'?0:id==='earthcruiser'?2:3,id+' housings');
   let mirrorPanes=0;
@@ -209,15 +218,69 @@ function inspect(spec){
   }
   assert.ok(readings.left!==undefined&&readings.right!==undefined,id+' dial pair');
   assert.ok(readings.radio!==undefined||id==='monster');
+  const printed=[...moving].filter(o=>/^thumb-key-[01]-[0-9]+$/.test(o.name));
+  const [left,right,drums]=({
+    jeep:[8,8,0],bronco:[7,9,0],sedan:[8,7,3],hummer:[7,7,2],urus:[6,6,2],
+    g580:[2,2,0],g63:[9,9,2],g63six:[7,6,0]
+  })[id]||[0,0,0];
+  const onAxis=wheel.localToWorld(new T.Vector3(0,0,-.345));
+  let visibleKeys=0;
+  assert.equal(printed.length,left+right,id+' switch count');
+  assert.equal([...moving].filter(o=>o.name==='thumb-roller').length,drums,id+' roller count');
+  for(const hand of [0,1]){
+    const row=printed.filter(o=>o.name.startsWith('thumb-key-'+hand+'-'));
+    assert.equal(row.length,hand?right:left);
+    const box=item=>new T.Box2().setFromPoints(Array.from({length:item.geometry.attributes.uv.count},
+      (_,i)=>new T.Vector2().fromBufferAttribute(item.geometry.attributes.uv,i)));
+    for(const [i,a] of row.entries())for(const b of row.slice(i+1)){
+      if(a.material===slot&&b.material===slot)
+        assert.ok(!box(a).intersectsBox(box(b)),id+' overlapping controls '+a.name+' '+b.name);
+    }
+    for(const o of row){
+      const {position,uv}=o.geometry.attributes;
+      const center=new T.Vector3().fromBufferAttribute(position,0);
+      assert.ok(center.x*(hand?-1:1)>.072&&Math.abs(center.x)<.156&&center.z<-.024,id+' key on wrong side');
+      const part=o.userData.engraving;
+      if(part==='brace'){assert.notEqual(o.material,slot);continue;}
+      assert.equal(o.material,slot);
+      for(let j=0;j<uv.count;j++){
+        const x=uv.getX(j)*1024-(612+213*hand),y=(1-uv.getY(j))*512;
+        assert.ok(x>0&&x<187&&y>385&&y<485,id+' key crosses atlas boundary');
+        const dx=position.getX(j)-position.getX(0);
+        assert.ok((uv.getX(j)-uv.getX(0))*dx<=1e-9,id+' reversed legend');
+      }
+      const target=o.localToWorld(center);
+      const blocked=first(onAxis,target),viewHit=first(driver,target);
+      const readable=hit=>!hit||(['bar','scroll'].includes(part)&&['thumb-roller','roller-reed'].includes(hit.name));
+      ok(readable(blocked),o.name+' at shaft behind '+name(blocked));
+      ok(readable(viewHit),o.name+' from seat behind '+name(viewHit));
+      if(readable(blocked)&&readable(viewHit))visibleKeys++;
+    }
+  }
+  if(id==='g580'){
+    assert.equal([...moving].filter(o=>o.name==='eq-control-bridge').length,4);
+  }
+  if(id==='monster'){
+    const centers=[...moving].filter(o=>o.name==='race-boss-fastener').map(o=>{
+      const p=new T.Vector3().fromBufferAttribute(o.geometry.attributes.position,0);
+      return wheel.worldToLocal(o.localToWorld(p));
+    });
+    assert.equal(centers.length,3);
+    assert.equal(centers.filter(p=>Math.abs(p.x)<.001&&p.y>.021).length,1);
+  }
   const rims=[...moving].filter(o=>o.name==='handwheel-grip');
   assert.equal(rims.length,4);
   const stem=body.getObjectByName(id==='subaru22b'?'22b-steering-column':id==='earthcruiser'?'exp98-steering-column':'cabin-steering-column');
   const end=stem.localToWorld(new T.Vector3(0,-stem.geometry.parameters.height/2,0));
   ok(end.distanceTo(hub)<.0001,'column at hub');
+  if(['g580','g63','g63six'].includes(id)){
+    const stemAxis=new T.Vector3(0,1,0).transformDirection(stem.matrixWorld);
+    ok(stemAxis.dot(axis)>.999999,'column and hub axes agree');
+  }
   view.dispose();
   const expected=Object.values(panelFields[id]||{}).flat().length;
   assert.equal(fields,expected,id+' live readout count');
-  return {id,mirrorPanes,fields,readings,sweep:36-sweep.length,errors};
+  return {id,mirrorPanes,fields,readings,visibleKeys,sweep:36-sweep.length,errors};
 }
 
 const ids=process.argv.slice(2).map(Number);

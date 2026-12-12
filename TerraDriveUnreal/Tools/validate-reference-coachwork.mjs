@@ -247,6 +247,17 @@ function inspect(spec,view,parts){
       }
       optic('lifted boot guide '+s,rear(.477*s,.818),[.003,.015],m.red);
       optic('reverse chamber '+s,rear(.491*s,.749),[.004,.018],m.reverse);
+      for(const x of [.454,.478,.503,.517]){
+        const hits=rear(x*s,.749),emit=solid(hits);
+        const flutes=hits.find(h=>h.name==='civic-horizontal-flutes');
+        const depth=emit?.distance-flutes?.distance;
+        check('reverse window through fluted cover '+s*x,
+          emit?.material===m.reverse&&depth>.002&&depth<.010,{depthMM:depth*1000});
+      }
+      const indicator=rear(.710*s,.749);
+      check('indicator behind separate optic '+s,solid(indicator)?.material===m.civicIndicatorBulb&&
+        indicator.some(h=>h.name==='civic-horizontal-flutes')&&countNamed('civic-optic-shelf')===16);
+
       optic('descending stop lamp '+s,rear(.803*s,.718),[.003,.014],m.red);
       optic('wrapped quarter '+s,side(s,-1.92,.832),[.002,.010],m.redPaint);
       optic('bumper reflector '+s,rear(s*.690,.460),[.0005,.005],m.redPaint);
@@ -803,6 +814,16 @@ function inspect(spec,view,parts){
       const windowGlass=side(s,-.689,1.822)[0],post=side(s,-.817,1.822)[0];
       check('bounded cab quarter pane '+s,windowGlass?.material===m.privacyGlass&&post?.material===m.paint,
         {glass:windowGlass?.name,pillar:post?.name});
+      const at=(z,y)=>side(s,z,y)[0];
+      for(const y of [1.642,1.828,1.977]){
+        const vent=at(-.848+.112*(y-1.818),y);
+        check('sloping pickup vent on the rear pillar '+s+' / '+y,
+          /^g63-six-cab-(vent|louvre)$/.test(vent?.name)&&
+          at(-.554,y)?.material===m.privacyGlass&&at(-.763+.103*(y-1.828),y)?.material===m.privacyGlass,
+          {vent:vent?.name});
+      }
+      check('wider glass at the base of the fixed quarter '+s,
+        at(-.789,1.664)?.material===m.privacyGlass&&at(-.789,1.976)?.material===m.paint);
       optic('rear inboard brake '+s,rear(s*.697,1.041),[.003,.018],m.red);
       optic('rear outboard reverse '+s,rear(s*.839,.992),[.003,.018],m.reverse);
       optic('rear outboard amber '+s,rear(s*.839,1.043),[.002,.014],m.amber);

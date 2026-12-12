@@ -212,26 +212,48 @@ export function civicTailLights(g,m,side,tail,rearPatch,rearApertures,rearReveal
   const band=(points,mat,d)=>rearPatch(mat,lamp(points),[],d);
   band([[.326,.801],[.363,.821],[.438,.831],[.580,.840],[.572,.817],[.420,.808]],m.red,.007);
   band([[.602,.840],[.785,.844],[.844,.829],[.813,.683],[.790,.679],[.805,.807],[.778,.822],[.594,.818]],m.red,.007);
+  // The reverse light in the door has a thin horizontal aperture. The
+  // indicator in the quarter has a boxier return. Both reflect into
+  // fluted shelves, with a smoked refractor ahead of the bulb.
   const chrome=m.satinMetal||m.chrome;
-  for(const [k,x0,x1] of [[0,.393,.553],[1,.553,.775]]){
-    for(let j=0;j<3;j++){
-      const where=(u,v,d)=>{
-        const s=(j+v*.917)/3;
-        const x=k?lerp(x0+.046*s,x1,u):lerp(lerp(.478,x0,s),x1-.042*(1-s),u);
-        const bottom=k?.686:.709-.020*u,top=k?.790+.008*u:.774+.011*u;
-        return [side*x,lerp(bottom,top,s),tail+.010-d];
-      };
-      moldedOptic(g,j===0?m.grille:chrome,'civic-stepped-reflector',where,
-        {cells:k?21:13,rows:3,relief:.0027});
+  const nickel=m.civicGunmetal??=new T.MeshStandardMaterial(
+    {color:0x5b5b61,metalness:.75,roughness:.25});
+  const clear=m.civicFlutes??=new T.MeshStandardMaterial(
+    {color:0x36404d,transparent:true,opacity:.25,metalness:.08,roughness:.13});
+  clear.userData.vehicleLampLens=true;
+  for(const quarter of [false,true]){
+    const section=(u,v,depth)=>{
+      const y=quarter?lerp(.685,.793,v):lerp(.707,.778,v);
+      const a=quarter?.555+.045*v:.478-.083*v;
+      const b=quarter?.774+.004*v:.525+.025*v;
+      return [side*lerp(a,b,u),y+u*(quarter?.005:-.013+.021*v),tail-depth];
+    };
+    for(let k=0;k<4;k++){
+      const face=(u,v,d)=>section(u,(k+v*.94)/4,
+        -.014+.004*v+d+.0035*(1-(u*2-1)**2));
+      moldedOptic(g,k===0?m.dark:k===3?chrome:nickel,'civic-stepped-reflector',face,
+        {cells:quarter?20:13,rows:4,relief:.0018});
+      // The sharp return below each shelf catches a line of daylight.
+      const rib=(u,v,d)=>section(u,(k+.90+.095*v)/4,-.006+.004*v+d);
+      moldedOptic(g,k===1?m.grille:chrome,'civic-optic-shelf',rib,
+        {cells:quarter?19:11,rows:2,relief:.00054});
     }
-  }
-  const map=(x,y,d)=>[side*x,y,tail-d];
-  for(const [mat,x,y,rad] of [[m.civicIndicatorBulb,.710,.748,.014],[m.reverse,.492,.749,.016]]){
-    turned(g,chrome,'sport-reflector-bowl',map,x,y,[[.037,-.013],[.034,.001],[.031,.003],[.027,.001],[.016,-.006]],
-      {n:40,aspect:.85,flip:side>0});
-    relief(g,m.dark,'sport-bulb-seat',map,oval(x,y,.020,.017,28),-.013,-.004,.03,side>0);
-    moldedOptic(g,mat,'civic-inset-optic',opticFace([side*x,y,tail+.001],rad*1.6,rad*1.4,.006,.003),
-      {cells:8,rows:6,relief:.0008});
+    const cover=(u,v,d)=>section(u,v,.009+.0019*(1-(2*u-1)**2)+d);
+    moldedOptic(g,clear,'civic-horizontal-flutes',cover,
+      {cells:quarter?17:12,rows:16,horizontal:true,relief:.00056});
+    const [x,y,w,h]=quarter?[.710,.748,.044,.037]:[.486,.749,.085,.023];
+    const center=[side*x,y,tail];
+    const aperture=(dw,dh,z)=>opticFace([center[0],y,tail-z],w+dw,h+dh,.0048,.00094);
+    moldedOptic(g,m.black,'civic-lamp-baffle',aperture(.013,.012,-.001),
+      {cells:8,rows:4,relief:.00046});
+    moldedOptic(g,chrome,'civic-lamp-return',aperture(.008,.007,.0006),
+      {cells:15,rows:4,relief:.00085});
+    moldedOptic(g,quarter?nickel:m.reverse,'civic-inset-optic',aperture(0,0,.0031),
+      {cells:quarter?11:19,rows:6,relief:.00104});
+    if(quarter){
+      moldedOptic(g,m.civicIndicatorBulb,'civic-turn-bulb',opticFace(
+        [center[0],y,tail-.0056],.016,.011,.004,.00038),{cells:5,rows:4,relief:.00056});
+    }
   }
   const join=(mat,offset,low,high)=>{
     surface(g,mat,6,28,(u,v)=>{

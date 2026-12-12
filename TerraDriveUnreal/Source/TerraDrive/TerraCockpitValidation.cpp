@@ -2,6 +2,8 @@
 #include "TerraVehicle.h"
 #include "TerraUnits.h"
 #include "Camera/CameraComponent.h"
+#include "Camera/CameraActor.h"
+#include "Engine/World.h"
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
@@ -20,6 +22,7 @@ namespace TerraCockpitValidation {
 namespace {
 struct FRun {
   TWeakObjectPtr<ATerraVehicle> Vehicle;
+  TWeakObjectPtr<ACameraActor> Column;
   int Car=0,Phase=0;
   float Time=0,PeakCharge=0,PeakChargeError=0,PeakTiltError=0;
   void Next(int N){Time=0;Phase=N;}
@@ -133,6 +136,41 @@ bool Tick(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bool,float)
     const int Resolution=CockpitResolution(V);
     Check(Label+TEXT("dashboard and controls have their full printed texture at rest"),Resolution==2048,Resolution);
     Photo(TEXT("still"));
+    Run.Next(-1);return false;
+  }
+  if(Run.Phase==-1){
+    if(Run.Time<.25f)return false;
+    if(!Run.Column.IsValid())Run.Column=V->GetWorld()->SpawnActor<ACameraActor>();
+    const auto& Pose=V->Handwheel->GetComponentTransform();
+    Run.Column->SetActorLocationAndRotation(Pose.TransformPosition(FVector(-34.5,0,0)),Pose.GetRotation());
+    Run.Column->GetCameraComponent()->SetFieldOfView(102.f);
+    PC->SetViewTarget(Run.Column.Get());
+    Run.Next(-2);return false;
+  }
+  if(Run.Phase==-2){
+    if(Run.Time<.85f)return false;
+    // Only the pad tops should sample the dashboard atlas, and they
+    // must use this vehicle's live instance. The cast rocker on the
+    // 6x6 and the edges beneath the keys have their own materials.
+    constexpr int PrintedFaces[]={16,16,15,0,14,12,0,4,18,11,0,0};
+    static_assert(UE_ARRAY_COUNT(PrintedFaces)==ATerraVehicle::VehicleCount);
+    int Triangles=0;
+    const auto* Mesh=V->Handwheel->GetStaticMesh();
+    if(Mesh&&Mesh->GetRenderData()&&Mesh->GetRenderData()->LODResources.IsValidIndex(0))
+      for(const auto& Section:Mesh->GetRenderData()->LODResources[0].Sections)
+        if(V->Instruments&&V->Handwheel->GetMaterial(Section.MaterialIndex)==V->Instruments)
+          Triangles+=Section.NumTriangles;
+    Check(Label+TEXT("the fitted controls have their own printed key faces"),
+          Triangles==20*PrintedFaces[Run.Car],Triangles);
+    Check(Label+TEXT("steering wheel visible from its own shaft axis"),
+          PC->GetViewTarget()==Run.Column.Get()&&V->Handwheel->WasRecentlyRendered(.4f)&&
+          Run.Column->GetActorForwardVector().Equals(V->Handwheel->GetForwardVector(),.003),Run.Car);
+    Photo(TEXT("controls"));
+    Run.Next(-3);return false;
+  }
+  if(Run.Phase==-3){
+    if(Run.Time<.24f)return false;
+    PC->SetViewTarget(V);
     Run.Next(3);return false;
   }
   if(Run.Phase==3){

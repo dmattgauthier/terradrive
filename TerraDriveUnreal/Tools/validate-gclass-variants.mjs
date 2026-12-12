@@ -73,29 +73,75 @@ export function inspectGVariant(view,spec,parts){
   const clear=c=>c.middleGapM>.05&&c.frontGapM>.05;
   const hoop=view.body.getObjectByName('g63-six-transverse-main-hoop'),hoopBox=localBounds(hoop),hoopTop=hoopBox.max.y;
   check('main hoop reaches above the cab instead of peaking halfway up the bed',hoopTop>SIX_PICKUP.cabRoofY+.025&&hoopTop<SIX_PICKUP.cabRoofY+.10,{cabRoofM:SIX_PICKUP.cabRoofY,hoopTopM:hoopTop});
-  check('main hoop is immediately behind the cab and spans the pickup shoulders',hoopBox.min.z<SIX_PICKUP.cabRearZ-.10&&hoopBox.max.z>SIX_PICKUP.cabRearZ-.25&&hoopBox.max.x-hoopBox.min.x>1.50,{bounds:[hoopBox.min.toArray(),hoopBox.max.toArray()]});
+  check('main hoop is immediately behind the cab and spans the pickup shoulders',hoopBox.max.z<SIX_PICKUP.cabRearZ-.008&&hoopBox.max.z>SIX_PICKUP.cabRearZ-.025&&hoopBox.max.x-hoopBox.min.x>1.50,{bounds:[hoopBox.min.toArray(),hoopBox.max.toArray()]});
   check('native stock envelope includes the new bar and wider fenders',spec.height>=hoopTop-.002&&Math.abs(spec.width-SIX_PICKUP.width)<1e-6,{heightM:spec.height,widthM:spec.width});
   for(const s of [-1,1]){
    const step=view.body.getObjectByName('g63-six-double-cab-step-'+s);
    const stepClearance=longitudinalClearance(localBounds(step));
    check('running board clears both adjacent tire profiles through travel '+s,clear(stepClearance),stepClearance);
    const upright=view.body.getObjectByName('g63-six-hoop-upright-'+s),stay=view.body.getObjectByName('g63-six-rear-stay-'+s),u=localBounds(upright),b=localBounds(stay);
-   // Compare actual extremities as well as the sign of the rake.
-   // Earlier bars leaned toward the gate and mounted too far aft.
-   const endpoints=o=>{
-    const p=o.geometry.attributes.position,points=[];
-    for(let i=0;i<p.count;i++)points.push(view.body.worldToLocal(o.localToWorld(new T.Vector3().fromBufferAttribute(p,i))));
-    return points.sort((a,b)=>a.y-b.y);
+   // Use section centroids for rake. The lowest vertex is on the
+   // leading edge of the inclined cut and depends on tube radius.
+   const section=(o,end=false)=>{
+    const p=o.geometry.attributes.position,n=o.geometry.parameters.radialSegments;
+    const sum=new T.Vector3();
+    for(let i=0;i<n;i++){
+      const point=new T.Vector3().fromBufferAttribute(p,(end?p.count-1-n:0)+i);
+      sum.add(view.body.worldToLocal(o.localToWorld(point)));
+    }
+    return sum.multiplyScalar(1/n);
    };
-   const actual=endpoints(upright),brace=endpoints(stay);
-   const foot=actual[0],peak=actual.at(-1),aft=brace[0];
-   check('roll-bar upright climbs toward the cab from the front bed shoulder '+s,
-     u.min.y<1.50&&u.max.y>2.28&&u.max.z<-.95&&Math.abs(foot.z+1.47)<.044&&
-     peak.z-foot.z>.351&&peak.z-foot.z<.481,{foot:foot.toArray(),peak:peak.toArray()});
-   check('rear stay slopes from cross-tube to the edge of the last arch '+s,
-     b.max.z> -1.13&&b.max.y>2.27&&b.min.y<1.49&&Math.abs(aft.z+2.35)<.041&&
-     Math.abs(aft.y-foot.y)<.024&&aft.z<foot.z-.83&&aft.z>foot.z-.94,
+   const foot=section(upright),peak=section(upright,true),aft=section(stay,true);
+   // The ends run inside the rolled wall. The visible tips on the
+   // two profile photographs land about 0.16–0.20 and 0.09–0.11 m
+   // behind the respective hubs. Check both the hidden termination
+   // and the first visible metal on the rendered panel.
+   check('upright rakes forward from the bed shoulder '+s,
+     u.min.y<1.46&&u.max.y>2.28&&u.max.z<SIX_PICKUP.cabRearZ-.006&&
+     peak.z-foot.z>.28&&peak.z-foot.z<.34,{foot:foot.toArray(),peak:peak.toArray()});
+   check('long stay returns to the shoulder over the last hub '+s,
+     b.max.z> -1.02&&b.max.y>2.27&&b.min.y<1.46&&Math.abs(aft.y-foot.y)<.012&&
+     aft.z<foot.z-.94&&aft.z>foot.z-1.02,
      {bounds:[b.min.toArray(),b.max.toArray()],aft:aft.toArray()});
+   const sideSkin=view.body.getObjectByName('g63-six-scalloped-bed-side-'+s);
+   for(const [pipe,axleIndex,tip,offset] of [[upright,1,foot,.19],[stay,2,aft,.095]]){
+     const positions=pipe.geometry.attributes.position,axle=spec.axleOffsetsM[axleIndex];
+     let hidden=0,cut=0;
+     for(let i=0;i<positions.count;i++){
+       const p=view.body.worldToLocal(pipe.localToWorld(new T.Vector3().fromBufferAttribute(positions,i)));
+       if(p.y>tip.y+.03)continue;
+       cut++;
+       const probe=new T.Raycaster(view.body.localToWorld(new T.Vector3(s*1.2,p.y,p.z)),
+         new T.Vector3(-s,0,0).transformDirection(view.body.matrixWorld));
+       const h=probe.intersectObject(sideSkin,false)[0];
+       const x=s*p.x;
+       if(h&&x>.889&&x<s*view.body.worldToLocal(h.point.clone()).x-.002)hidden++;
+     }
+     check('all lower cut vertices lie inside the double skin '+s+' / '+axleIndex,
+       hidden===cut&&cut>=16,{hidden,cut});
+     const z0=axle-offset;
+     const widths=[];
+     let first;
+     for(const y of [1.470,1.495,1.520,1.565,1.620]){
+       let n=0;
+       for(let j=-20;j<=38;j++){
+         const z=z0+j*.004;
+         const probe=new T.Raycaster(view.body.localToWorld(new T.Vector3(s*1.2,y,z)),
+           new T.Vector3(-s,0,0).transformDirection(view.body.matrixWorld));
+         const h=probe.intersectObjects([pipe,sideSkin],false)[0];
+         if(h?.object===pipe){
+           if(!first)first=view.body.worldToLocal(h.point.clone());
+           n++;
+         }
+       }
+       widths.push(n*.004);
+     }
+     check('tapered foot enters the upper shoulder just behind the hub '+s+' / '+axleIndex,
+       first&&Math.abs(first.z-z0)<.052&&first.y>1.47&&first.y<1.54&&
+       widths[0]===0&&widths[2]>0&&widths[2]<widths[3]&&widths[3]<=widths[4]&&
+       widths[4]>.054&&widths[4]<.084,
+       {axle,first:first?.toArray(),widths});
+   }
    check('stainless bar is explicitly structural for rollover collision '+s,upright.material.userData.nativeRole==='structural'&&stay.material.userData.nativeRole==='structural',{});
    const tandem=view.body.getObjectByName('g63-six-carbon-tandem-arch-outer-'+s),t=localBounds(tandem);
    check('one joined rear fender spans both actual tandem tire centres '+s,t.min.z<spec.axleOffsetsM[2]-.55&&t.max.z>spec.axleOffsetsM[1]+.55,{fenderZM:[t.min.z,t.max.z],axleZM:spec.axleOffsetsM.slice(1)});

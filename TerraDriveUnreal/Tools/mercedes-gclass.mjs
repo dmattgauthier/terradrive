@@ -259,7 +259,9 @@ export function buildGClass(view,spec=view.spec,classicCabin=false){
   const windows=[
     glazingContour([[-.221,1.342],[.649,1.342],[.408,1.858],[-.221,1.858]],.080),
     glazingContour([[-1.067,1.342],[-.360,1.342],[-.360,1.858],[-1.067,1.858]],.078),
-    classicCabin?glazingContour([[-1.446,1.342],[-1.231,1.342],[-1.231,1.858],[-1.446,1.858]],.060):
+    // Wider at the foot. The pickup quarter follows its sloping vent
+    // and ends just short of the rear passenger door's folded seam.
+    classicCabin?glazingContour([[-1.484,1.342],[-1.174,1.342],[-1.174,1.858],[-1.431,1.858]],.057):
       glazingContour([[-2.105,1.342],[-1.270,1.342],[-1.270,1.858],[-2.055,1.858]],.084)
   ];
   for(const side of [-1,1]){

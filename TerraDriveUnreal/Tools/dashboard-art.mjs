@@ -3,6 +3,7 @@
 // The two pointer centres and the digital window match instruments.ush.
 import {surfacePrint} from './paint-raster.mjs';
 import {profiles} from './casting.mjs';
+import {thumbArt} from './thumb-controls.mjs';
 
 const speed=(maximum,step,metric=false)=>({unit:metric?'KM/H':'MPH',maximum,step});
 const rev=(maximum,limit)=>({unit:'RPM',maximum,step:1,limit});
@@ -284,16 +285,7 @@ function lowerKeys(p,style){
   type(812,284,'CLIMATE',10,stripe,bg);
   for(let i=0;i<7;i++)rect(774+i*11,322-2*i,7,7+2*i,i<3?ink:0x384557);
   for(const [i,txt] of ['AC','FAN','SYNC'].entries())type(770+i*42,350,txt,8,ink,bg);
-  for(const hand of [0,1]){
-    const x=612+hand*213;
-    rect(x,385,187,100,0x141920);
-    for(const y of [418,450])rect(x+3,y,181,1.5,0x545963);
-    rect(x+96,389,1.5,90,0x545963);
-    for(const [i,label] of (hand?['SET','RES','LIM','CANCEL','ON','OFF']:['VOL','MODE','OK','MENU','BACK','CALL']).entries()){
-      type(x+48+94*(i%2),402+32*Math.floor(i/2),label,11,ink,bg);
-    }
-    for(let i=0;i<3;i++)disk(x+14,402+32*i,2.1,i===1?stripe:ink);
-  }
+  thumbArt(p,style);
   fill([[803,382],[813,399],[793,399]],0xff2a20);
   stroke([[799,396],[803,389],[807,396],[799,396]],ink,1.1);
 }

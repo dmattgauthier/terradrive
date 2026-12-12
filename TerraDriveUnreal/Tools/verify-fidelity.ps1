@@ -109,7 +109,7 @@ try{
  if(!(Test-Path -LiteralPath $taskReport) -or (Get-Item -LiteralPath $taskReport).LastWriteTime -lt $taskStart){throw 'No fresh native result'}
  $taskResult=Get-Content -LiteralPath $taskReport -Raw|ConvertFrom-Json;$taskFailed=@($taskResult.tests|Where-Object {!$_.pass})
  $taskReceipt.checks=@($taskResult.tests).Count;$taskReceipt.failed=$taskFailed
- $taskExpected=@{SixWheel=35;Garden=10;Art=132;Coachwork=150;Cockpit=209;RainGlass=101;Winch=288;Orbit=732;UrusArt=7;Quarry=16;Interface=170;ElectricPressure=288;Rollover=685;Ruts=117;Transitions=53;Detail=15;Movement=145;RutTransitions=64;Perimeter=5;Challenges=27;RockCrawl=22;Carcass=33;Expanded=380;Recovery=48;GraveRecovery=34;RolloverPerformance=59}[$Mode]
+ $taskExpected=@{SixWheel=35;Garden=10;Art=132;Coachwork=150;Cockpit=233;RainGlass=101;Winch=288;Orbit=732;UrusArt=7;Quarry=16;Interface=170;ElectricPressure=288;Rollover=685;Ruts=117;Transitions=53;Detail=15;Movement=145;RutTransitions=64;Perimeter=5;Challenges=27;RockCrawl=22;Carcass=33;Expanded=380;Recovery=48;GraveRecovery=34;RolloverPerformance=59}[$Mode]
  if($Mode -eq 'Mechanical'){$taskExpected=& (Join-Path $PSScriptRoot 'mechanical-coverage.ps1') -OutputDirectory $taskOutput -StartTime $taskStart}
  if($GraniteLedgeLocks){$taskExpected=4}
  elseif($Mode -eq 'GraniteFit'){
@@ -205,7 +205,7 @@ try{
  }
  if($Mode -eq 'Cockpit'){
   foreach($taskVehicle in 0..11){
-   $taskViews=@('still','moving','right','left')
+   $taskViews=@('still','controls','moving','right','left')
    if($taskVehicle -ne 10){$taskViews+=@('left-glass','right-glass')}
    if($taskVehicle -notin @(6,10)){$taskViews+='rear-glass'}
    foreach($taskView in $taskViews){

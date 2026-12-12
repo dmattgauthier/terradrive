@@ -61,6 +61,7 @@ export function nativeVehicle(spec){
   if(spec.bodyStyle==='sedan')for(const name of ['civic-corner-prisms','civic-corner-brow',
       'civic-middle-shield','civic-low-emitter','civic-sport-headlamp-cover','civic-split-reflector-facet',
       'civic-centre-surround','civic-bright-lip','civic-guide-vane','civic-lower-blind',
+      'civic-optic-shelf','civic-horizontal-flutes','civic-inset-optic','civic-turn-bulb',
       'civic-corner-glass','civic-pillar-foot','civic-straight-a-pillar-left','civic-straight-a-pillar-right']){
     inspected.add(name);
   }
