@@ -2,6 +2,7 @@
 // iteration, or with no arguments for the complete production catalogue.
 // These check visible structure, not fidelity to a CAD surface.
 import assert from 'node:assert/strict';
+import {checkCargoShell} from './cargo-fit.mjs';
 import {T} from './body-surface.mjs';
 import {prepareNativeVehicle} from './vehicle-realism.mjs';
 import {VEHICLES} from './native-vehicles.mjs';
@@ -119,6 +120,7 @@ function inspect(spec,view,parts){
       countNamed('flanged-lug',parts.rim)===10&&countNamed('honda-bridge',parts.rim)===2);
   }
   if(spec.bodyStyle==='van'){
+    checkCargoShell(view,check);
     const spare=solid(probe([0,-1,-2.803],[0,1,0]));
     const dish=solid(probe([.102,-1,-2.512],[0,1,0]));
     const pipe=solid(rear(-.557,.357));

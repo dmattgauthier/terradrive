@@ -45,6 +45,9 @@ export function nativeVehicle(spec){
   const inspected=new Set(['sprinter-rear-door-aperture-return','wrangler-forged-rear-recovery-hook',
     'badlands-rear-recovery-loop','trail-dark-bore','trail-stainless-tailpipe','sport-silencer','sport-tip-inlet',
     'w906-diesel-bore','w906-spare-holder','w906-spare-casing','w906-spare-dish','w906-spare-lug-hole']);
+  if(spec.bodyStyle==='van')for(const name of ['inner-cargo-frame','cargo-card','lower-card','roof-rail']){
+    inspected.add('w906-'+name+'-edge');
+  }
   mergeStaticMeshes(view.body,o=>!inspected.has(o.name));
   geo.roundBodyEnds(view.body,spec.bodyStyle);geo.roundRoofShoulders(view.body,spec.bodyStyle);
   view.root.userData.nativeConstruction={version:3,bodySurfaceRevision:12,ceramicGlazingBorders:true,analyticSurfaceNormals:true,roundedSolidParts:true,thinnerWindowSeals:true,glazingReturns:true,continuousUpholsteryNormals:true,nativeFenders:['jeep','bronco'].includes(spec.bodyStyle),formedCowls:['jeep','bronco'].includes(spec.bodyStyle),formedCabSheets:['sedan','van'].includes(spec.bodyStyle),recessedMeshGrilles:spec.bodyStyle==='sedan',recessedBonnetVents:spec.bodyStyle==='hummer'};

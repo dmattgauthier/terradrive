@@ -184,10 +184,12 @@ export function cargoBox(g,m,axle){
   const {roundedBox}=geo;
   for(const s of [-1,1]){
     const shell=(z,y)=>(u,v,d)=>[s*(.944-d),y+v,z+s*u];
+    // Terminate these flanges at the inner sheet, before the waist swage
+    // and the recessed window blank. The visible cargo volume is unchanged.
     const liner=shell(-1.875,1.112);
-    relief(g,m.interior,'w906-cargo-card',liner,roundRect(0,0,2.106,.432,.028),-.049,.012,.019);
+    relief(g,m.interior,'w906-cargo-card',liner,roundRect(0,0,2.106,.432,.028),-.024,.012,.019);
     for(const [z,span] of [[-2.622,.610],[-1.085,.525]]){
-      relief(g,m.interior,'w906-lower-card',shell(z,.748),roundRect(0,0,span,.305,.024),-.039,.012,.037);
+      relief(g,m.interior,'w906-lower-card',shell(z,.748),roundRect(0,0,span,.305,.024),-.019,.012,.037);
     }
     for(const z of [-2.824,-2.521,-2.140,-1.715,-1.288,-.908]){
       for(const y of [1.293,.650]){
@@ -218,7 +220,7 @@ export function cargoBox(g,m,axle){
       return [s*(base-d),h,z+s*u];
     };
     for(const z of [-2.759,-2.024,-1.201]){
-      relief(g,m.interior,'w906-inner-cargo-frame',head(z,1.814),roundRect(0,0,.122,.965,.044),-.052,.012,.17);
+      relief(g,m.interior,'w906-inner-cargo-frame',head(z,1.814),roundRect(0,0,.122,.965,.044),-.035,.012,.17);
     }
     for(const y of [1.441,2.193]){
       relief(g,m.interior,'w906-roof-rail',head(-1.951,y),roundRect(0,0,1.928,.078,.032),-.034,.021,.14);
