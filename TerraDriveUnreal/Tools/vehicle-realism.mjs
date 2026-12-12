@@ -49,6 +49,10 @@ export function nativeVehicle(spec){
   if(spec.bodyStyle==='van')for(const name of ['inner-cargo-frame','cargo-card','lower-card','roof-rail']){
     inspected.add('w906-'+name+'-edge');
   }
+  if(spec.bodyStyle==='sedan')for(const name of ['civic-corner-prisms','civic-wiper-edge','civic-corner-brow',
+      'civic-corner-glass','civic-pillar-foot','civic-straight-a-pillar-left','civic-straight-a-pillar-right']){
+    inspected.add(name);
+  }
   mergeStaticMeshes(view.body,o=>!inspected.has(o.name));
   geo.roundBodyEnds(view.body,spec.bodyStyle);geo.roundRoofShoulders(view.body,spec.bodyStyle);
   view.root.userData.nativeConstruction={version:3,bodySurfaceRevision:12,ceramicGlazingBorders:true,analyticSurfaceNormals:true,roundedSolidParts:true,thinnerWindowSeals:true,glazingReturns:true,continuousUpholsteryNormals:true,nativeFenders:['jeep','bronco'].includes(spec.bodyStyle),formedCowls:['jeep','bronco'].includes(spec.bodyStyle),formedCabSheets:['sedan','van'].includes(spec.bodyStyle),recessedMeshGrilles:spec.bodyStyle==='sedan',recessedBonnetVents:spec.bodyStyle==='hummer'};

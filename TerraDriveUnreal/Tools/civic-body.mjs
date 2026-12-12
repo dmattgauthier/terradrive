@@ -1,11 +1,15 @@
 // Native-only coachwork fork; browser source remains immutable.
 import {panelJoint} from './coachwork-craft.mjs';
-import {civicNose,civicCornerLights,civicTailLights,civicFinishers,civicDoorMirror} from './civic-sport.mjs';
+import {civicNose,civicWipers,civicCornerLights,civicTailLights,civicFinishers,civicDoorMirror} from './civic-sport.mjs';
 export function buildCivic(view, geometry) {
   const { THREE, UP, X_AXIS, clamp, v3, finish, box, roundedBox, roofCap, cylinder, panel, polygon, surface, interpolate, lowerShell, perforatedFace, recessedOpening, sweptBumper, subdivideBendRegions, roundBodyEnds, roundRoofShoulders, frontSkinProjector, curvedLine, roundedOutline, windowPanel, ellipseRing, profile, line, archPoints, sideText, frontText } = geometry;
 
     const m = view.materials, g = view.body, wb = view.spec.wheelbase, f = wb / 2, r = -f;
-    m.civicIndicatorBulb=m.amber.clone();m.civicIndicatorBulb.emissiveIntensity=0;m.civicIndicatorBulb.userData.vehicleLightEmitter=true;
+    m.civicRetroreflector=m.amber.clone();
+    m.civicRetroreflector.emissiveIntensity=0;m.civicRetroreflector.color.set('#ae3908');
+    m.civicRetroreflector.userData={automotive:'plastic'};
+    m.civicPrism=m.civicRetroreflector.clone();
+    m.civicPrism.color.set('#da5609');m.civicPrism.roughness=.32;m.civicPrism.metalness=.18;
     const front = 2.29, tail = -2.35;
     const stations = [[tail,.868,.914],[-2.22,.876,.939],[-1.61,.887,.977],[-.80,.883,.968],[.20,.883,.953],[1.08,.884,.937],[1.48,.882,.891],[1.84,.876,.842],[2.15,.872,.809],[front,.868,.790]];
     const frontSkin = lowerShell(g, m.paint, stations, wb, .365, .277, .334, .031, .022, .047, { cabin: { rear:-1.53, front:1.075, half:.749 } });
@@ -249,7 +253,7 @@ export function buildCivic(view, geometry) {
       }
       return skin;
     };
-    windowPanel(g,{...m,glass:m.windscreen||m.glass},[[-.754,.961,1.080],[0,.975,1.107],[.754,.961,1.080],[.647,1.337,.405],[0,1.366,.409],[-.647,1.337,.405]],.017,.058);
+    const windscreen=windowPanel(g,{...m,glass:m.windscreen||m.glass},[[-.754,.961,1.080],[0,.975,1.107],[.754,.961,1.080],[.647,1.337,.405],[0,1.366,.409],[-.647,1.337,.405]],.017,.058);
     const backlight=windowPanel(g,m,[[.742,.992,-1.573],[0,1.007,-1.603],[-.742,.992,-1.573],[-.640,1.342,-.806],[0,1.373,-.812],[.640,1.342,-.806]],.023,.073,{bow:.007});
     backlight.position.set(0,-.004,.002);
     for (const side of [-1, 1]) {
@@ -277,8 +281,28 @@ export function buildCivic(view, geometry) {
       const reveal=[[.798,1.001,-1.392],[.753,1.148,-1.151],[.702,1.285,-.924],[.699,1.321,-.859],
         [.699,1.350,-.58],[.694,1.355,-.28],[.694,1.363,-.035],[.683,1.334,.324],[.807,.976,1.010]];
       curvedLine(g,m.black,reveal.map(mirror),.008,true);
-      // Feet of the front and rear glass sit in recessed molded corner seals.
-      polygon(g,m.black,[[.754,.960,1.079],[.795,.983,1.024],[.740,.996,1.018],[.696,.956,1.074]].map(mirror));
+      // Return the actual bottom edge of the A-pillar down to the swept
+      // fender. A flat triangular corner seal projected through the paint.
+      const foot=(u,v)=>{
+        const x=THREE.MathUtils.lerp(.809,.754,u);
+        const z=THREE.MathUtils.lerp(1.014,1.081,u);
+        const y=THREE.MathUtils.lerp(.976,.961,u)+.003*Math.sin(Math.PI*u);
+        const lip=THREE.MathUtils.lerp(.837,.744,u);
+        const nose=THREE.MathUtils.lerp(1.014,1.081,u);
+        const p=topPoint(side*lip,nose,-.0002);
+        const t=v+u*.68*v*(v-1);
+        return [side*THREE.MathUtils.lerp(x,lip,t),THREE.MathUtils.lerp(y,p[1],v*(1+.57*u*(1-v)))+
+           .0028*Math.sin(Math.PI*v),THREE.MathUtils.lerp(z,nose,v)];
+      };
+      surface(g,m.paint,12,8,foot,side<0).name='civic-pillar-foot';
+      // Join the last millimetres of the belt flange to the window reveal.
+      surface(g,m.black,2,12,(u,v)=>{
+        const a=foot(0,v),b=beltPoint(side,1.019,1-v);
+        return a.map((n,i)=>THREE.MathUtils.lerp(n,b[i],u));
+      },side<0).name='civic-pillar-heel-seal';
+      // Dark return behind the radiused corner of the windscreen.
+      polygon(g,m.black,[[.754,.958,1.078],[.734,.987,1.002],
+        [.668,.975,1.048],[.665,.952,1.079]].map(mirror));
       polygon(g,m.black,[[.807,.975,1.012],[.797,1.039,.892],[.807,.980,.854]].map(mirror));
       ribbon(m.paint,[[.683,1.334,.331],[.704,1.382,-.165],[.696,1.371,-.543],[.670,1.349,-.783]].map(mirror),[[.641,1.339,.405],[.678,1.377,-.165],[.670,1.365,-.543],[.638,1.342,-.807]].map(mirror),.008);
       ribbon(m.glossBlack||m.black,[[.807,.975,-.271],[.748,1.18,-.271],[.692,1.356,-.261]].map(mirror),[[.807,.975,-.330],[.748,1.18,-.336],[.692,1.356,-.336]].map(mirror),.001);
@@ -290,7 +314,16 @@ export function buildCivic(view, geometry) {
       // molding. Its painted shoulder supplies the highlight on this edge.
       const hoodSeam=Array.from({length:58},(_,i)=>{const z=THREE.MathUtils.lerp(1.083,2.273,i/57);return [side*hoodWidth(z),z];});
       topSeam(hoodSeam);
-      sideSeam(side,[[.974,1.019],[.75,.986],[.42,.920],[.322,.827],[.308,-.24],[.51,-.292],[.805,-.295],[.975,-.295]]);
+      // Carry the upper part of the door cut around the shoulder radius.
+      surface(g,m.dark,2,34,(u,v)=>{
+        const a=THREE.MathUtils.lerp(.035,Math.PI*.5,v);
+        const z=1.008+.008*v+.0035*(u-.5);
+        const h=interpolate(stations,z,2)-.047+.047*Math.sin(a);
+        const p=sidePoint(side,h,z,0);
+        p[0]+=side*.0017*Math.cos(a);p[1]+=.0027*Math.sin(a);
+        return p;
+      },side>0);
+      sideSeam(side,[[.898,1.008],[.75,.986],[.42,.920],[.322,.827],[.308,-.24],[.51,-.292],[.805,-.295],[.975,-.295]]);
       sideSeam(side,[[.975,-.327],[.970,-1.304],[.845,-1.284],[.729,-1.139],[.552,-1.012],[.325,-.979],[.308,-.273]]);
       for (const z of handleCenters) {
         surface(g,m.paint,16,40,(u,v)=>{
@@ -355,13 +388,8 @@ export function buildCivic(view, geometry) {
         frontLamp.patch(cx===.601?m.dark:m.headlampCore,roundedOutline([[sxp(cx-w*.17),cy-.002,front],[sxp(cx+w*.17),cy-.002,front],[sxp(cx+w*.17),cy+.003,front],[sxp(cx-w*.17),cy+.003,front]],.002),-.016);
         for(const direction of [-1,1])flatGuide(frontLamp,m.dark,[[sxp(cx+direction*w*.39),cy-.020,front],[sxp(cx+direction*w*.36),cy+.020,front]],.0010,-.003);
       }
-      flatGuide(frontLamp,m.white,[[sxp(.445),.737,front],[sxp(.790),.771,front],[sxp(.802),.765,front],[sxp(.783),.702,front]],.0048,.009);
-      frontLamp.patch(m.amber,[[sxp(.801),.701,front],[sxp(.849),.705,front],[sxp(.862),.749,front],[sxp(.823),.762,front]],.008);
-      for(let k=0;k<7;k++){
-        const x=.805+.0068*k;
-        flatGuide(frontLamp,m.civicIndicatorBulb,[[sxp(x),.709,front],[sxp(x+.012),.747,front]],.0016,.011);
-      }
-      frontLamp.patch(m.lens,roundedOutline(lamp,.016),.019);
+      const cover=[[.396,.690],[.452,.666],[.744,.688],[.766,.689],[.766,.777],[.461,.757]];
+      frontLamp.patch(m.lens,roundedOutline(cover.map(([x,y])=>[sxp(x),y,front]),.009),.019);
       const vent=roundedOutline([[sxp(.693),.345,0],[sxp(.836),.375,0],[sxp(.847),.473,0],[sxp(.824),.535,0],[sxp(.566),.553,0]],.020);
       apertures.push(xy(vent));recessedOpening(g,m.black,m.black,xy(vent),faceSample,.052,.14);
       const corner=(material,points,d)=>frontLamp.patch(material,points.map(([x,y])=>[sxp(x),y,front]),d);
@@ -466,10 +494,7 @@ export function buildCivic(view, geometry) {
     rearLamp.patch(m.black,[[-.033,.754,tail],[.033,.754,tail],[.029,.731,tail],[-.029,.731,tail]],.007);
     cylinder(g,m.dark,0,.741,tail-.009,.010,.006,'z',32);
     cylinder(g,m.chrome,0,.741,tail-.012,.005,.003,'z',20);
-    for(const side of [-1,1]){
-      line(g,m.black,[side*.164,.983,1.070],[side*.356,1.006,1.025],.0035);
-      const blade=roundedBox(g,m.black,side*.367,1.009,1.021,side>0?.555:.505,.008,.012,.003);blade.rotation.y=-side*.085;blade.rotation.z=side*.025;
-    }
+    civicWipers(g,m,windscreen);
     // A molded fin has curved flanks and a narrow trailing edge, rather than
     // the conspicuous extruded triangular prism in the previous model.
     surface(g,m.paint,24,32,(u,v)=>{
@@ -487,7 +512,7 @@ export function buildCivic(view, geometry) {
     // real reveals and preventing the old hard horizontal shelf highlight.
     g.updateMatrixWorld(true);
     const bodyInverse=g.matrixWorld.clone().invert();
-    const civicEndPoint=point=>{
+    const civicEndPoint=(point,formedSportLamp)=>{
       const q=point.clone();
       if(q.z>1.910&&q.y<.790){
         // Concave bumper cheeks connect the lamp shelf to the lower corner
@@ -524,7 +549,7 @@ export function buildCivic(view, geometry) {
         const top=topPoint(q.x,Math.max(tail,q.z))[1],heightFade=THREE.MathUtils.smoothstep(q.y,top-.080,top-.008);
         q.y+=.021*t*t*sideFade*heightFade;return q;
       }
-      if(q.z<front-.068||q.y<.70||q.y>1.05)return q;
+      if(formedSportLamp||q.z<front-.068||q.y<.70||q.y>1.05)return q;
       const radius=.062,half=.821,ax=Math.abs(q.x),a=Math.max(0,ax-half);
       const edgeTop=a>0?.790-.047+Math.sqrt(Math.max(0,.047*.047-a*a)):.790+.031*(1-(q.x/half)**2);
       const zOffset=Math.max(0,q.z-front),yOffset=q.z<=front?Math.max(0,q.y-topPoint(q.x,q.z)[1]):0;
@@ -536,9 +561,10 @@ export function buildCivic(view, geometry) {
       if(!mesh.isMesh||mesh.isInstancedMesh||!mesh.geometry)return;
       const matrix=new THREE.Matrix4().multiplyMatrices(bodyInverse,mesh.matrixWorld),inverse=matrix.clone().invert(),p=mesh.geometry.attributes.position,n=mesh.geometry.attributes.normal;
       const normalMatrix=new THREE.Matrix3().getNormalMatrix(matrix),inverseNormalMatrix=new THREE.Matrix3().getNormalMatrix(inverse);
+      const warp=q=>civicEndPoint(q,mesh.userData.formedSportLamp);
       let edited=false;
       for(let i=0;i<p.count;i++){
-        const q=new THREE.Vector3().fromBufferAttribute(p,i).applyMatrix4(matrix),warped=civicEndPoint(q);
+        const q=new THREE.Vector3().fromBufferAttribute(p,i).applyMatrix4(matrix),warped=warp(q);
         if(warped.distanceToSquared(q)<1e-18)continue;
         // Carry the surface normal through the same map using two local
         // tangents. Reaveraging an entire refined flank to roll its distant
@@ -546,8 +572,8 @@ export function buildCivic(view, geometry) {
         if(n){
           const normal=new THREE.Vector3().fromBufferAttribute(n,i).applyMatrix3(normalMatrix).normalize(),axis=Math.abs(normal.y)<.8?UP:X_AXIS;
           const tangentA=v3().crossVectors(axis,normal).normalize(),tangentB=v3().crossVectors(normal,tangentA).normalize(),epsilon=.000020;
-          const a=civicEndPoint(q.clone().addScaledVector(tangentA,epsilon)).sub(civicEndPoint(q.clone().addScaledVector(tangentA,-epsilon)));
-          const b=civicEndPoint(q.clone().addScaledVector(tangentB,epsilon)).sub(civicEndPoint(q.clone().addScaledVector(tangentB,-epsilon)));
+          const a=warp(q.clone().addScaledVector(tangentA,epsilon)).sub(warp(q.clone().addScaledVector(tangentA,-epsilon)));
+          const b=warp(q.clone().addScaledVector(tangentB,epsilon)).sub(warp(q.clone().addScaledVector(tangentB,-epsilon)));
           const next=v3().crossVectors(a,b);
           if(next.lengthSq()>1e-22){next.normalize().applyMatrix3(inverseNormalMatrix).normalize();n.setXYZ(i,next.x,next.y,next.z);}
         }

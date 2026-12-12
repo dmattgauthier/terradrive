@@ -108,6 +108,61 @@ function inspect(spec,view,parts){
       check('lower swage '+s,s*(cut?.point.x-door?.point.x)>.004,
         {cut:cut?.point.x,door:door?.point.x});
     }
+    const group=name=>{
+      const matches=[];
+      body.traverse(o=>{if(o.name===name)matches.push(o);});
+      return matches;
+    };
+    const localPoint=(o,i)=>new T.Vector3().fromBufferAttribute(o.geometry.attributes.position,i)
+      .applyMatrix4(o.matrixWorld).applyMatrix4(inverse);
+    const wipers=group('civic-wiper-edge');
+    check('pair of rubber wiping edges',wipers.length===2);
+    for(const o of wipers){
+      const p=o.geometry.attributes.position,points=Array.from({length:p.count},(_,i)=>localPoint(o,i));
+      points.sort((a,b)=>a.x-b.x);
+      const a=points[0],b=points.at(-1),length=b.x>0?.600:.475,span=a.distanceTo(b);
+      const normal=new T.Vector3(0,.87,.49).normalize();
+      let worst=0;
+      for(let j=1;j<40;j++){
+        const x=T.MathUtils.lerp(a.x,b.x,j/40);
+        const lip=points.filter(p=>Math.abs(p.x-x)<.0049).sort((p,q)=>p.dot(normal)-q.dot(normal))[0];
+        const hits=lip?probe(lip.clone().addScaledVector(normal,.015).toArray(),normal.clone().negate().toArray()):[];
+        const wind=hits.find(h=>h.material===m.windscreen);
+        worst=Math.max(worst,wind?Math.abs(wind.distance-.015):Infinity);
+      }
+      check('full wiping edge follows the curved windscreen '+length,
+        Math.abs(span-length)<.005&&worst<.001,{spanMm:span*1000,worstMm:worst*1000});
+    }
+    const prisms=group('civic-corner-prisms');
+    check('both Sport markers have a cut prism',prisms.length===2);
+    for(const o of prisms){
+      const p=o.geometry.attributes.position;
+      const axis=new T.Vector3(Math.sign(localPoint(o,0).x),.18,.88).normalize();
+      const pts=Array.from({length:p.count},(_,i)=>localPoint(o,i)).filter(p=>p.y>.712&&p.y<.743);
+      let visible=0;
+      for(let k=1;k<16;k++){
+        const point=pts[Math.floor(k*pts.length/16)];
+        if(!point)continue;
+        const hits=probe(point.clone().addScaledVector(axis,.085).toArray(),axis.clone().negate().toArray());
+        const face=solid(hits);
+        if(hits[0]?.name==='civic-corner-glass'&&
+           (face?.material===m.civicPrism||face?.material===m.civicRetroreflector))++visible;
+      }
+      check('unbroken amber field behind a clear return '+Math.sign(axis.x),visible===15,{visible});
+    }
+    for(const s of [-1,1]){
+      const name='civic-straight-a-pillar-'+(s>0?'left':'right');
+      const pillar=body.getObjectByName(name);
+      let visible=0;
+      for(const i of [2,3,4,5])for(const j of [4,6,8]){
+        const p=i*13+j;
+        const point=localPoint(pillar,p).add(localPoint(pillar,p+1)).add(localPoint(pillar,p+13)).multiplyScalar(1/3);
+        const direction=new T.Vector3(.70*s,.42,.68).normalize();
+        const hits=probe(point.addScaledVector(direction,.065).toArray(),direction.negate().toArray());
+        if(solid(hits)?.name===name)++visible;
+      }
+      check('seal clears lower painted pillar '+s,visible===12,{visible});
+    }
     const {hole,web}=view.root.userData.coachworkDetail.lowerGrilleProbe;
     const cell=solid(front(...hole)),rib=solid(front(...web)),depth=rib?.point.z-cell?.point.z;
     check('open screen behind the lower blades',depth>.010&&depth<.032,{depthMm:depth*1000,hole,web});

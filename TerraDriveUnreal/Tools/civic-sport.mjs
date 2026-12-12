@@ -1,6 +1,7 @@
 // 2022–24 US Sport sedan. Lamp coordinates share the fascia's reference
 // plane, before the bumper cheeks, end roll and shoulder draw are applied.
 import {nativeGeometry as geo} from './vehicle-geometry.mjs';
+import {station,rod,box} from './reference-vehicle-kit.mjs';
 import {casting} from './casting.mjs';
 import {roundRect,relief,loft,scaleLoop,turned,oval} from './formed-trim.mjs';
 import {moldedOptic,opticFace} from './vehicle-optics.mjs';
@@ -65,21 +66,57 @@ export function civicCornerLights(g,m,side,sidePoint,front,tail){
   film(m.redPaint,'quarter-ruby',ruby,.004);
   film(m.red,'quarter-upper-guide',[[tail,.835],[-2.138,.861],[-1.979,.869],[-2.063,.854],[-2.150,.846],[tail,.816]],.007);
   film(m.redLens||m.lens,'quarter-lens',ruby,.010);
-  film(m.black,'lamp-wrap-pocket',[[front,.688],[front,.76],[2.073,.792],[1.887,.781],[2.020,.715]],.002);
-  const amber=[[front,.700],[front,.753],[2.068,.783],[1.919,.774],[2.020,.730]];
-  film(m.amber,'sport-corner-reflector',amber,.005);
-  for(let i=0;i<12;i++){
-    const z=2.054+i*.018;
-    const bottom=.730-.030*(z-2.02)/.27,top=.781-.027*(z-2.06)/.23;
-    surface(g,m.civicIndicatorBulb,2,5,(u,v)=>sidePoint(side,lerp(bottom,top,v),z+.007*u,.006+.001*Math.sin(Math.PI*u)),side<0);
+  // One wrap from the front aperture to the fender. The guide turns
+  // across the top of the amber prism. Both ends of the lens share this
+  // curved surface, avoiding the hard joint between perpendicular planes.
+  const stations=[
+    // distance along wrap, half width, forward position, bottom, top
+    [0,.758,front+.003,.688,.778],[.048,.805,front+.007,.690,.781],
+    [.084,.842,front+.009,.693,.783],[.106,.867,front+.007,.697,.784],
+    [.121,.882,front-.003,.701,.785],[.144,.885,front-.035,.708,.786],
+    [.231,.882,front-.124,.733,.788],[.314,.881,front-.207,.760,.790],
+    [.379,.879,front-.272,.782,.788]
+  ];
+  const point=(p,v,d)=>{
+    if(p<0)return [side*(.758+p),.7645+.088*p+.09*(v-.85),front+.003+d];
+    const mix=k=>station(stations,p,k);
+    const a=station(stations,p+.0001,1)-station(stations,p-.0001,1);
+    const b=station(stations,p-.0001,2)-station(stations,p+.0001,2);
+    const r=Math.hypot(a,b),y=lerp(mix(3),mix(4),v);
+    const setback=.005*T.MathUtils.smoothstep(y,.736,.79)*T.MathUtils.smoothstep(p,.116,.177);
+    return [side*(mix(1)+d*b/r-setback),y,mix(2)+d*a/r];
+  };
+  const layer=(mtrl,name,nx,ny,sample,flip=side<0)=>{
+    const o=surface(g,mtrl,nx,ny,sample,flip);
+    o.name='civic-corner-'+name;
+    // The radius is already formed here. The full panel draw still
+    // carries these parts with the fender, including its final depth.
+    o.userData.formedSportLamp=true;
+  };
+  const wrap=u=>.379*u;
+  layer(m.black,'pocket',72,12,(u,v)=>point(wrap(u),v,.0007));
+  for(const k of [0,1]){
+    layer(m.black,'wall',72,3,(u,v)=>point(wrap(u),k,lerp(-.017,.008,v)),(k===1)===(side>0));
   }
-  film(m.lens,'sport-corner-glass',amber,.009);
-  for(const [mat,d,bot,top] of [[m.black,.002,.698,.755],[m.amber,.008,.706,.749],[m.lens,.014,.701,.755]]){
-    surface(g,mat,6,9,(u,v)=>{
-      const y=lerp(bot,top,v),edge=sidePoint(side,y,front,d*.59);
-      return [lerp(side*(.846+v*.011),edge[0],u),y,front+d*(1-u*u)];
-    },side<0);
-  }
+  layer(m.black,'outer-return',4,10,(u,v)=>point(.379,v,lerp(-.017,.008,u)),side>0);
+  const amber=(u,v,d)=>{
+    const p=lerp(.043+.020*v,.180+.148*v,u);
+    return point(p,lerp(.126+.036*u,.696-.028*u,v),d);
+  };
+  layer(m.civicRetroreflector,'amber',72,9,(u,v)=>amber(u,v,.003));
+  // Small diamond-cut facets, grouped into one draw for each reflector.
+  layer(m.civicPrism,'prisms',136,24,(u,v)=>{
+    const a=Math.cos(Math.PI*34*u)*Math.cos(Math.PI*6*v);
+    return amber(.018+.964*u,.056+.888*v,.0036+.00045*a);
+  });
+  layer(m.dark,'spine',8,4,(u,v)=>point(.049*u+.018*v,.084+.782*v,.0025));
+  layer(m.chrome,'blade-liner',64,6,(u,v)=>point(-.306+.650*u,.756+.187*v,.004));
+  layer(m.white,'brow',112,4,(u,v)=>point(-.304+.625*u,.799+.102*v,.0056));
+  layer(m.white,'blade',6,16,(u,v)=>point(.020+.018*v+.010*u,.066+.799*v,.0055));
+  layer(m.lens,'glass',72,16,(u,v)=>{
+    const d=.008+.004*Math.sin(Math.PI*v);
+    return point(wrap(u),v,d);
+  });
 }
 
 export function civicTailLights(g,m,side,tail,rearPatch,rearApertures,rearReveal,sidePoint){
@@ -181,6 +218,65 @@ export function civicFinishers(g,m,tail,rearFacePoint){
   const seat=(u,v,d)=>[-u,.830+v,tail-.003-d];
   relief(g,m.black,'honda-trunk-seat',seat,roundRect(0,0,.102,.079,.018),-.010,.001,.04);
   hondaMark(g,m.chrome,(x,y,d)=>seat(x,y,d+.002),.107);
+}
+
+
+// 76620-T20-A01 / 76630-T20-A01. Project the blade onto the actual
+// windscreen triangles, then sweep each rubber and spring-steel profile
+// in its own tangent frame. The wipe lengths include the glass crown.
+export function civicWipers(g,m,windscreen){
+  const glass=new T.Mesh(windscreen.geometry,windscreen.material);
+  const up=new T.Vector3(0,.87,.49).normalize(),down=new T.Vector3(0,-1,0);
+  const sample=(x,z)=>{
+    const hit=new T.Raycaster(new T.Vector3(x,1.5,z),down,0,1).intersectObject(glass,false)[0];
+    if(!hit)throw Error('Civic wiper misses windscreen at '+x+', '+z);
+    return hit.point;
+  };
+  const base=(x,z)=>[x,.972-.014*(x/.75)**2,z];
+  for(const [length,cx,cz,slope,pivot] of [
+    [.600,.354,1.015,-.175,.564],[.475,-.316,1.034,.089,-.094]
+  ]){
+    const points=half=>Array.from({length:41},(_,j)=>{
+      const dx=(j/20-1)*half;
+      return sample(cx+dx,cz+slope*dx-.027*dx*dx);
+    });
+    let half=length*.5,path;
+    for(let k=0;k<3;k++){
+      path=points(half);
+      let total=0;
+      for(let i=1;i<path.length;i++)total+=path[i].distanceTo(path[i-1]);
+      half*=length/total;
+    }
+    const at=(i,v,d)=>{
+      const tangent=path[Math.min(i+1,40)].clone().sub(path[Math.max(i-1,0)]).normalize();
+      const cross=new T.Vector3().crossVectors(up,tangent).normalize();
+      const normal=new T.Vector3().crossVectors(tangent,cross);
+      return path[i].clone().addScaledVector(cross,v).addScaledVector(normal,d).toArray();
+    };
+    const rubber=[[-.001,-.0004],[.001,-.0004],[.002,.004],[.005,.0055],[.005,.007],
+      [-.005,.007],[-.005,.0055],[-.002,.004]];
+    loft(g,m.rubber,'civic-wiper-edge',path.map((_,i)=>rubber.map(([v,d])=>at(i,v,d))));
+    const strip=roundRect(0,.010,.016,.007,.002,2);
+    loft(g,m.black,'civic-wiper-spine',path.map((_,i)=>strip.map(([v,d])=>
+      at(i,v,d+.003*Math.sin(Math.PI*i/40)**2))));
+    for(const i of [0,40]){
+      const cap=box(g,m.black,at(i,0,.009),[.009,.012,.017],.003);
+      cap.rotation.x=.514;
+    }
+    const joint=at(20,0,.018),boss=box(g,m.black,joint,[.052,.019,.022],.004);
+    boss.rotation.x=.514;
+    const root=base(pivot,1.098),pin=sample(pivot,1.067).addScaledVector(up,.018);
+    const neck=pin.clone().lerp(new T.Vector3(...joint),.287).addScaledVector(up,.012);
+    rod(g,m.black,root,pin.toArray(),.013,16);
+    rod(g,m.dark,pin.toArray(),neck.toArray(),.008,12);
+    rod(g,m.black,neck.toArray(),joint,.005,10);
+    rod(g,m.satinMetal,pin.toArray(),pin.clone().addScaledVector(up,.003).toArray(),.006,6);
+  }
+  surface(g,m.black,56,8,(u,v)=>{
+    const x=(2*u-1)*.749;
+    const z=lerp(1.063,1.114-.028*(x/.749)**2,v);
+    return base(x,z);
+  },true).name='civic-screen-drain';
 }
 
 export function civicDoorMirror(g,m,side){
