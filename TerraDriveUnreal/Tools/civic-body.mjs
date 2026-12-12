@@ -1,6 +1,6 @@
 // Native-only coachwork fork; browser source remains immutable.
 import {panelJoint} from './coachwork-craft.mjs';
-import {moldedOptic,opticFace} from './vehicle-optics.mjs';
+import {civicNose,civicCornerLights,civicTailLights,civicFinishers,civicDoorMirror} from './civic-sport.mjs';
 export function buildCivic(view, geometry) {
   const { THREE, UP, X_AXIS, clamp, v3, finish, box, roundedBox, roofCap, cylinder, panel, polygon, surface, interpolate, lowerShell, perforatedFace, recessedOpening, sweptBumper, subdivideBendRegions, roundBodyEnds, roundRoofShoulders, frontSkinProjector, curvedLine, roundedOutline, windowPanel, ellipseRing, profile, line, archPoints, sideText, frontText } = geometry;
 
@@ -60,10 +60,10 @@ export function buildCivic(view, geometry) {
     // made in the sheet itself. The four pull handles have depressed cups,
     // rather than black rectangular plaques pasted onto an unbroken door.
     const sculpt=(y,z)=>{
-      const band=THREE.MathUtils.smoothstep(z,-1.16,-.91)*(1-THREE.MathUtils.smoothstep(z,.87,1.12)),crease=.44-z*.047;
+      const band=THREE.MathUtils.smoothstep(z,-1.16,-.91)*(1-THREE.MathUtils.smoothstep(z,.87,1.12)),crease=.395-z*.063;
       const shoulder=.910+.018*Math.exp(-(((z+.40)/1.32)**2));
       const shoulderBand=THREE.MathUtils.smoothstep(z,-2.23,-1.84)*(1-THREE.MathUtils.smoothstep(z,1.63,2.09));
-      let depth=.011*band*Math.exp(-(((y-crease-.052)/.085)**2))+.007*shoulderBand*Math.exp(-(((y-shoulder+.040)/.043)**2));
+      let depth=.023*band*Math.exp(-(((y-crease-.048)/.072)**2))-.010*band*Math.exp(-(((y-crease)/.018)**2))+.009*shoulderBand*Math.exp(-(((y-shoulder+.040)/.043)**2));
       for(const center of handleCenters){const radius=Math.hypot((z-center)/.116,(y-.883)/.044);depth+=.014*(1-THREE.MathUtils.smoothstep(radius,.12,1));}
       return depth;
     };
@@ -255,7 +255,7 @@ export function buildCivic(view, geometry) {
       windowPanel(g,m,[[xb,.976,1.010],[xb,.975,-.269],[xt,1.354,-.255],[side*.694,1.365,-.035],[side*.681,1.334,.327]],.033,.050);
       g.children[frontSealIndex].name='civic-front-side-seal-'+(side>0?'left':'right');
       windowPanel(g,m,[[xb,.976,-.330],[side*.806,.987,-1.148],[side*.697,1.321,-.859],[side*.699,1.351,-.579],[xt,1.355,-.332]],.031,.057);
-      windowPanel(g,m,[[side*.803,.988,-1.177],[side*.799,1.001,-1.495],[side*.697,1.309,-.899]],.034,.050);
+      windowPanel(g,m,[[side*.803,.988,-1.177],[side*.799,1.001,-1.392],[side*.702,1.285,-.924]],.038,.037);
       surface(g,m.paint,6,94,(u,v)=>beltPoint(side,THREE.MathUtils.lerp(-1.583,1.02,v),u),side<0);
       // The principal A-pillar edges are straight from cowl to roof in side
       // projection. The old intermediate control points bowed both edges
@@ -266,17 +266,29 @@ export function buildCivic(view, geometry) {
       // The sedan has a broad stamped C-pillar around the fixed quarter glass.
       // It joins the backlight flange to the side window, rather than leaving
       // the side profile as a thin painted rail around a transparent wedge.
-      ribbon(m.paint,[[.800,.993,-1.570],[.742,1.185,-1.180],[.670,1.349,-.783]].map(mirror),[[.799,1.001,-1.495],[.750,1.177,-1.134],[.697,1.309,-.899]].map(mirror),.010);
+      ribbon(m.paint,[[.800,.993,-1.570],[.742,1.185,-1.180],[.670,1.349,-.783]].map(mirror),[[.799,1.001,-1.392],[.750,1.156,-1.137],[.702,1.285,-.924]].map(mirror),.010);
+      // Close the roof flange above both panes and roll into the wider C post.
+      ribbon(m.paint,[[.683,1.334,.331],[.704,1.382,-.165],[.696,1.371,-.543],[.670,1.349,-.783]].map(mirror),
+        [[.681,1.334,.327],[.694,1.360,-.169],[.699,1.351,-.579],[.699,1.321,-.859]].map(mirror),.002);
+      polygon(g,m.paint,[[.670,1.349,-.783],[.699,1.321,-.859],[.702,1.285,-.924]].map(mirror));
+      const reveal=[[.798,1.001,-1.392],[.753,1.148,-1.151],[.702,1.285,-.924],[.699,1.321,-.859],
+        [.699,1.350,-.58],[.694,1.355,-.28],[.694,1.363,-.035],[.683,1.334,.324],[.807,.976,1.010]];
+      curvedLine(g,m.black,reveal.map(mirror),.008,true);
+      // Feet of the front and rear glass sit in recessed molded corner seals.
+      polygon(g,m.black,[[.754,.960,1.079],[.795,.983,1.024],[.740,.996,1.018],[.696,.956,1.074]].map(mirror));
+      polygon(g,m.black,[[.807,.975,1.012],[.797,1.039,.892],[.807,.980,.854]].map(mirror));
       ribbon(m.paint,[[.683,1.334,.331],[.704,1.382,-.165],[.696,1.371,-.543],[.670,1.349,-.783]].map(mirror),[[.641,1.339,.405],[.678,1.377,-.165],[.670,1.365,-.543],[.638,1.342,-.807]].map(mirror),.008);
       ribbon(m.glossBlack||m.black,[[.807,.975,-.271],[.748,1.18,-.271],[.692,1.356,-.261]].map(mirror),[[.807,.975,-.330],[.748,1.18,-.336],[.692,1.356,-.336]].map(mirror),.001);
+      ribbon(m.black,[[.806,.975,-.244],[.748,1.177,-.243],[.690,1.352,-.232]].map(mirror),
+        [[.806,.976,-.344],[.749,1.187,-.349],[.693,1.347,-.348]].map(mirror),.001);
       curvedLine(g,m.black,[[side*.805,.990,-1.166],[side*.752,1.174,-1.014],[side*.696,1.316,-.880]],.007,true);
-      curvedLine(g,m.black,[[xb,.976,1.016],[xb,.975,-.25],[side*.803,.988,-1.178],[side*.799,1.001,-1.495]],.004,true);
+      curvedLine(g,m.black,[[xb,.976,1.016],[xb,.975,-.25],[side*.803,.988,-1.178],[side*.799,1.001,-1.392]],.006,true);
       // The sedan uses a brazed roof-to-body joint without an applied roof
       // molding. Its painted shoulder supplies the highlight on this edge.
       const hoodSeam=Array.from({length:58},(_,i)=>{const z=THREE.MathUtils.lerp(1.083,2.273,i/57);return [side*hoodWidth(z),z];});
       topSeam(hoodSeam);
       sideSeam(side,[[.974,1.019],[.75,.986],[.42,.920],[.322,.827],[.308,-.24],[.51,-.292],[.805,-.295],[.975,-.295]]);
-      sideSeam(side,[[.975,-.327],[.969,-1.44],[.844,-1.385],[.729,-1.139],[.552,-1.012],[.325,-.979],[.308,-.273]]);
+      sideSeam(side,[[.975,-.327],[.970,-1.304],[.845,-1.284],[.729,-1.139],[.552,-1.012],[.325,-.979],[.308,-.273]]);
       for (const z of handleCenters) {
         surface(g,m.paint,16,40,(u,v)=>{
           const a=u*Math.PI*2,t=v*2-1,zz=z+t*.092,end=clamp((Math.abs(t)-.82)/.18,0,1),cap=Math.sqrt(Math.max(0,1-end*end));
@@ -292,20 +304,14 @@ export function buildCivic(view, geometry) {
       // returns. A straight black rectangular rail made the sedan appear
       // slab-sided. The upper painted shoulder meets the existing door skin.
       const rockerPoint=(z,a)=>{
-        const end=1-THREE.MathUtils.smoothstep(Math.min(z+1.071,.969-z),0,.18),c=Math.cos(a),s=Math.sin(a);
-        const y=.298+.020*end+Math.sign(s)*Math.abs(s)**.52*(.031+.006*end);
-        const x=.873+Math.sign(c)*Math.abs(c)**.48*(.029-.008*end);
+        const end=1-THREE.MathUtils.smoothstep(Math.min(z+.986,.969-z),0,.12),c=Math.cos(a),s=Math.sin(a);
+        const y=.293+.017*end+Math.sign(s)*Math.abs(s)**.67*(.046+.009*end);
+        const x=.857+Math.sign(c)*Math.abs(c)**.68*(.036-.008*end)-.009*s;
         return [side*x,y,z];
       };
-      const rocker=surface(g,m.glossBlack||m.black,52,16,(u,v)=>rockerPoint(THREE.MathUtils.lerp(-1.071,.969,u),v*Math.PI*2),side<0);rocker.name='civic-sport-sculpted-rocker-'+(side>0?'left':'right');
-      for(const [z,reverse] of [[-1.071,side<0],[.969,side>0]])polygon(g,m.black,Array.from({length:17},(_,i)=>rockerPoint(z,(reverse?-1:1)*i*Math.PI/8)));
-      // Gloss-black, door-mounted Sport mirrors; no Touring-only indicator.
-      ribbon(m.black,[[.797,.984,.854],[.858,1.016,.824],[.916,1.026,.815]].map(mirror),[[.810,.969,.820],[.866,.990,.790],[.916,1.008,.786]].map(mirror),.004);
-      const mirrorGroup=new THREE.Group();mirrorGroup.position.set(side*.9180613,1.050,.801);mirrorGroup.rotation.y=-side*.15;g.add(mirrorGroup);
-      const mirrorGeo=new THREE.SphereGeometry(1,24,14);const mirrorPos=mirrorGeo.attributes.position;
-      for(let i=0;i<mirrorPos.count;i++){const x=mirrorPos.getX(i),y=mirrorPos.getY(i),z=mirrorPos.getZ(i);mirrorPos.setXYZ(i,x*.121,(y*.056)*(1-.12*z),z<-.25?-.046:z*.098);}
-      mirrorGeo.computeVertexNormals();finish(new THREE.Mesh(mirrorGeo,m.glossBlack||m.black),mirrorGroup);
-      const mirrorFace=roundedBox(mirrorGroup,m.chrome,0,0,-.048,.189,.073,.006,.020);mirrorFace.rotation.z=side*.045;
+      const rocker=surface(g,m.paint,52,16,(u,v)=>rockerPoint(THREE.MathUtils.lerp(-.986,.969,u),v*Math.PI*2),side<0);rocker.name='civic-sport-sculpted-rocker-'+(side>0?'left':'right');
+      for(const [z,reverse] of [[-.986,side<0],[.969,side>0]])polygon(g,m.black,Array.from({length:17},(_,i)=>rockerPoint(z,(reverse?-1:1)*i*Math.PI/8)));
+      civicDoorMirror(g,m,side);
       for (const az of [f, r]) {
         surface(g,m.paint,48,5,(u,v)=>{
           const a=Math.PI*u,radius=.365+.029*v,y=.334+Math.sin(a)*radius,z=az+Math.cos(a)*radius,p=sidePoint(side,y,z,.0005);
@@ -324,11 +330,11 @@ export function buildCivic(view, geometry) {
       }
       // Angular lamp housings wrap into the fender instead of forming a rectangular light bar.
       const sxp = x => side * x;
-      const lamp=[[.413,.706],[.734,.687],[.850,.711],[.867,.758],[.807,.782],[.444,.777]].map(([x,y])=>[sxp(x),y,front]);
+      const lamp=[[.396,.690],[.452,.666],[.747,.689],[.850,.698],[.866,.753],[.805,.781],[.461,.757]].map(([x,y])=>[sxp(x),y,front]);
       const lampOutline=roundedOutline(lamp,.014);apertures.push(xy(lampOutline));
       recessedOpening(g,m.black,m.black,xy(lampOutline),faceSample,.034,.065);
       frontLamp.patch(m.black,lampOutline,-.032);
-      for(const [cx,cy,w] of [[.490,.728,.086],[.601,.726,.110],[.716,.728,.097]]){
+      for(const [cx,cy,w] of [[.486,.703,.088],[.596,.711,.109],[.709,.719,.099]]){
         // Wide rectangular reflector troughs sit behind the running-light
         // guide. Rounded rectangular sections avoid the three circular
         // projector rings that were unlike this Civic's factory lamps.
@@ -342,75 +348,26 @@ export function buildCivic(view, geometry) {
         frontLamp.patch(cx===.601?m.dark:m.headlampCore,roundedOutline([[sxp(cx-w*.17),cy-.002,front],[sxp(cx+w*.17),cy-.002,front],[sxp(cx+w*.17),cy+.003,front],[sxp(cx-w*.17),cy+.003,front]],.002),-.016);
         for(const direction of [-1,1])flatGuide(frontLamp,m.dark,[[sxp(cx+direction*w*.39),cy-.020,front],[sxp(cx+direction*w*.36),cy+.020,front]],.0010,-.003);
       }
-      flatGuide(frontLamp,m.white,[[sxp(.451),.769,front],[sxp(.789),.772,front],[sxp(.835),.753,front],[sxp(.820),.721,front]],.0034,.011);
-      frontLamp.patch(m.amber,[[sxp(.820),.711,front],[sxp(.849),.720,front],[sxp(.857),.750,front],[sxp(.839),.750,front]],.010);
+      flatGuide(frontLamp,m.white,[[sxp(.445),.737,front],[sxp(.790),.771,front],[sxp(.802),.765,front],[sxp(.783),.702,front]],.0048,.009);
+      frontLamp.patch(m.amber,[[sxp(.801),.701,front],[sxp(.849),.705,front],[sxp(.862),.749,front],[sxp(.823),.762,front]],.008);
+      for(let k=0;k<7;k++){
+        const x=.805+.0068*k;
+        flatGuide(frontLamp,m.civicIndicatorBulb,[[sxp(x),.709,front],[sxp(x+.012),.747,front]],.0016,.011);
+      }
       frontLamp.patch(m.lens,roundedOutline(lamp,.016),.019);
-      const vent=roundedOutline([[sxp(.673),.370,0],[sxp(.830),.386,0],[sxp(.839),.561,0],[sxp(.601),.578,0]],.025);
-      apertures.push(xy(vent));recessedOpening(g,m.black,m.black,xy(vent),faceSample,.043,.13);
-      frontLamp.patch(m.dark,roundedOutline([[sxp(.685),.391,front],[sxp(.811),.401,front],[sxp(.816),.546,front],[sxp(.630),.555,front]],.019),-.028);
-      for(const [y,inner] of [[.427,.675],[.481,.651]])flatGuide(frontLamp,m.black,[[sxp(inner),y,front],[sxp(.802),y+.004,front]],.0032,-.019);
-      // Two actual lamp apertures follow the trunk division. Their red upper
-      // guides and outer descending leg are distinct from the clear optical
-      // chambers; a row of black-and-silver bars is not this sedan's lamp.
-      const lampPoint=([x,y])=>[sxp(x),y,tail];
-      const outerLamp=roundedOutline([[.504,.901],[.730,.916],[.831,.898],[.863,.854],[.823,.761],[.519,.779]].map(lampPoint),.010);
-      const innerLamp=roundedOutline([[.338,.884],[.484,.900],[.502,.788],[.444,.814]].map(lampPoint),.008);
-      for(const outline of [outerLamp,innerLamp]){rearApertures.push(xy(outline));rearReveal(outline);}
-      const clearChamber=roundedOutline([[.533,.877],[.806,.886],[.829,.841],[.803,.786],[.533,.797]].map(lampPoint),.010);
-      rearPatch(m.redPaint,outerLamp,[clearChamber],.003);
-      rearPatch(m.dark,clearChamber,[],-.013);
-      // Fine folded reflector faces retain the broad transparent chamber.
-      // Its facets are shallow and unoutlined, so it no longer reads as a grille.
-      surface(g,m.satinMetal||m.chrome,48,12,(u,v)=>{
-        const x=THREE.MathUtils.lerp(.540,.808,u),bottom=.798-.009*u,top=.875+.009*u;
-        return [sxp(x),THREE.MathUtils.lerp(bottom,top,v),tail+.009-.0015*Math.sin(u*Math.PI*12)**2-.00035*Math.sin(v*Math.PI*3)**2];
-      },side<0);
-      const indicatorX=.730;
-      surface(g,m.chrome,40,8,(u,v)=>{const a=u*Math.PI*2;return [sxp(indicatorX+.036*Math.cos(a)*v),.828+.029*Math.sin(a)*v,tail+.021-.027*v*v];},side<0);
-      // One amber incandescent indicator bulb sits behind the clear outer
-      // chamber. It is passive until turn-indicator controls are implemented.
-      const indicator=new THREE.Mesh(new THREE.SphereGeometry(1,20,14),m.civicIndicatorBulb);indicator.scale.set(.011,.014,.009);finish(indicator,g,sxp(indicatorX),.828,tail-.002);
-      cylinder(g,m.satinMetal||m.chrome,sxp(indicatorX),.810,tail+.004,.006,.014,'y',12);
-      flatGuide(rearLamp,m.red,[[sxp(.517),.893,tail],[sxp(.724),.906,tail],[sxp(.819),.891,tail],[sxp(.848),.851,tail],[sxp(.815),.774,tail]],.0085,.012);
-      flatGuide(rearLamp,m.red,[[sxp(.521),.884,tail],[sxp(.723),.898,tail],[sxp(.810),.881,tail]],.0035,.014);
-      rearPatch(m.redLens||m.lens,outerLamp,[clearChamber],.018);
-      // Reverse bulbs live in the clear trunk-mounted compartments. Their
-      // shared illumination material stays independent of headlamps and brakes.
-      const reverseChamber=roundedOutline([[.374,.860],[.473,.876],[.488,.811],[.446,.825]].map(lampPoint),.006);
-      rearPatch(m.redPaint,innerLamp,[reverseChamber],.003);
-      rearPatch(m.dark,reverseChamber,[],-.015);
-      const reverseFloor=reverseChamber.map(([x,y,z])=>[sxp(.443)+(x-sxp(.443))*.92,.846+(y-.846)*.91,z]);
-      rearPatch(m.satinMetal||m.chrome,reverseFloor,[],-.007);
-      moldedOptic(g,m.reverse,'civic-inset-clear-reverse-lens',
-        opticFace([sxp(.447),.846,tail+.003],.061,.025,.004,.0015),
-        {cells:9,rows:7,relief:.0011});
-      flatGuide(rearLamp,m.red,[[sxp(.350),.882,tail],[sxp(.480),.893,tail]],.0055,.011);
-      rearPatch(m.redLens||m.lens,innerLamp,[reverseChamber],.018);
-      rearPatch(m.lens,outerLamp,[],.022);rearPatch(m.lens,innerLamp,[],.022);
-      // The outer lens continues onto the quarter, tapering forward into the
-      // shoulder. It is a shallow molded cover with ruby guides, not another
-      // rectangular lamp pasted to the side of the car.
-      const wrapOutline=roundedOutline([[tail+.001,.895,0],[-2.205,.918,0],[-2.052,.925,0],[-2.083,.892,0],[-2.205,.817,0],[tail+.001,.764,0]],.006,6);
-      const sideLensPatch=(material,outline,outset)=>{
-        const mesh=perforatedFace(g,material,outline.map(([z,y])=>[z,y]),[],(z,y)=>sidePoint(side,y,z,outset),.016);
-        if(side>0){const ids=mesh.geometry.index.array;for(let i=0;i<ids.length;i+=3)[ids[i+1],ids[i+2]]=[ids[i+2],ids[i+1]];mesh.geometry.computeVertexNormals();}
-        return mesh;
-      };
-      sideLensPatch(m.black,wrapOutline,.003);
-      const rubyOutline=wrapOutline.map(([z,y])=>[-2.225+(z+2.225)*.975,.850+(y-.850)*.975]);
-      sideLensPatch(m.dark,rubyOutline,.005);
-      const wrapGuide=(points,width)=>{
-        const curve=new THREE.CatmullRomCurve3(points.map(([z,y])=>v3(z,y,0)));
-        surface(g,m.red,2,52,(u,v)=>{const p=curve.getPoint(v),t=curve.getTangent(v),d=(u*2-1)*width;return sidePoint(side,p.y+t.x*d,p.x-t.y*d,.010);},side<0);
-      };
-      wrapGuide([[tail+.003,.886],[-2.207,.909],[-2.081,.918]],.0035);
-      wrapGuide([[tail+.006,.777],[-2.205,.829],[-2.087,.902]],.0032);
-      sideLensPatch(m.redLens||m.lens,rubyOutline,.014);
-      const rearCorner=new THREE.CatmullRomCurve3([[side*.835,.895,0],[side*.861,.854,0],[side*.825,.768,0]].map(p=>v3(...p)));
-      for(const [material,outset] of [[m.redPaint,.008],[m.redLens||m.lens,.021]])surface(g,material,8,32,(u,v)=>{
-        const a=rearCorner.getPoint(v),b=sidePoint(side,a.y,tail+.001,outset*.67);a.z=tail-outset;return a.lerp(v3(...b),u).toArray();
-      },side<0);
-      surface(g,m.red,12,3,(u,v)=>{const y=.888+(v-.5)*.007,b=sidePoint(side,y,tail+.001,.011);return [THREE.MathUtils.lerp(side*.825,b[0],u),y,THREE.MathUtils.lerp(tail-.012,b[2],u)];},side>0);
+      const vent=roundedOutline([[sxp(.693),.345,0],[sxp(.836),.375,0],[sxp(.847),.473,0],[sxp(.824),.535,0],[sxp(.566),.553,0]],.020);
+      apertures.push(xy(vent));recessedOpening(g,m.black,m.black,xy(vent),faceSample,.052,.14);
+      const corner=(material,points,d)=>frontLamp.patch(material,points.map(([x,y])=>[sxp(x),y,front]),d);
+      corner(m.dark,[[.698,.368],[.825,.387],[.828,.445],[.810,.519],[.598,.535]],-.040);
+      corner(m.glossBlack,[[.567,.550],[.585,.553],[.808,.543],[.828,.534],[.837,.510],[.815,.508],[.615,.518]],.003);
+      corner(m.black,[[.568,.307],[.683,.350],[.832,.392],[.840,.369],[.800,.335],[.653,.301]],.009);
+      corner(m.glossBlack,[[.581,.302],[.656,.321],[.822,.354],[.838,.370],[.830,.349],[.605,.287]],.014);
+      for(let k=0;k<4;k++){
+        const y=.398+.029*k;
+        flatGuide(frontLamp,m.grille,[[sxp(.69-.015*k),y,front],[sxp(.809),y+.003,front]],.0033,-.021);
+      }
+      civicCornerLights(g,m,side,sidePoint,front,tail);
+      civicTailLights(g,m,side,tail,rearPatch,rearApertures,rearReveal,sidePoint);
     }
     const hoodFrontHalf=hoodWidth(2.273);
     topSeam(Array.from({length:65},(_,i)=>{const x=THREE.MathUtils.lerp(-hoodFrontHalf,hoodFrontHalf,i/64);return [x,2.273+.006*(1-(x/hoodFrontHalf)**2)];}),.0015);
@@ -420,11 +377,11 @@ export function buildCivic(view, geometry) {
     apertures.push(xy(upper));recessedOpening(g,m.dark,m.black,xy(upper),faceSample,.025,.05);
     // The upper grille widens into thin black wings beneath the headlamps,
     // instead of floating as a small isolated trapezoid in a painted wall.
-    const upperMesh=meshGrille(upper,.017,.011);
+    civicNose(g,m,front);
     for(const side of [-1,1])frontLamp.patch(m.glossBlack||m.black,[[side*.355,.708,front],[side*.410,.710,front],[side*.440,.776,front],[side*.422,.755,front]],.005);
-    const lower=roundedOutline([[-.558,.348,0],[.558,.348,0],[.482,.559,0],[-.482,.559,0]],.027);
+    const lower=roundedOutline([[-.576,.329,0],[.576,.329,0],[.484,.559,0],[-.484,.559,0]],.026);
     apertures.push(xy(lower));recessedOpening(g,m.dark,m.black,xy(lower),faceSample,.040,.045);
-    const lowerMesh=meshGrille(lower,.021,.015);
+    const lowerMesh=meshGrille(lower,.019,.018);
     // Close against the actual convex side/rolled-shoulder edge, including
     // its mid-height bulge. A straight vertical edge leaves a visible slit.
     const sideEdge=v=>[.868-.018*(1-v)+.022*Math.sin(v*Math.PI),THREE.MathUtils.lerp(.277,.743,v)];
@@ -454,7 +411,7 @@ export function buildCivic(view, geometry) {
     for(let i=1;i<=26;i++){const x=.821*(1-i/13);rearOuter.push([x,rearTop+.031*(1-(x/.821)**2)]);}
     for(let i=1;i<=8;i++){const a=i/8*Math.PI/2;rearOuter.push([-(.821+.047*Math.sin(a)),rearShoulder+.047*Math.cos(a)]);}
     for(let i=11;i>=1;i--){const h=i/12;rearOuter.push([-(.868-.018*(1-h)+.022*Math.sin(h*Math.PI)),THREE.MathUtils.lerp(.277,rearShoulder,h)]);}
-    const plateWell=roundedOutline([[-.410,.747,tail],[-.325,.575,tail],[.325,.575,tail],[.410,.747,tail]],.022);
+    const plateWell=roundedOutline([[-.345,.750,tail],[-.309,.563,tail],[.309,.563,tail],[.345,.750,tail]],.022);
     const rearBumperDepth=(x,y)=>{
       // The bumper shoulder sweeps upward to the outboard lamp. It catches
       // light above the recessed reflector and folds under on the return.
@@ -465,14 +422,7 @@ export function buildCivic(view, geometry) {
       return folded*(1-THREE.MathUtils.smoothstep(Math.abs(x),.755,.868));
     };
     const rearFacePoint=(x,y)=>[x,y,tail-rearBumperDepth(x,y)];
-    for(const side of [-1,1]){
-      const outline=roundedOutline([[side*.6435,.4445,0],[side*.8325,.4445,0],[side*.8325,.4675,0],[side*.6435,.4675,0]],.006);
-      for(const [material,scale,offset] of [[m.black,1,.003],[m.redPaint,.94,.005]]){
-        const shape=xy(outline.map(([x,y,z])=>[side*.738+(x-side*.738)*scale,.456+(y-.456)*scale,z]));
-        const patch=perforatedFace(g,material,shape,[],(x,y)=>{const p=rearFacePoint(x,y);p[2]-=offset;return p;},.04),ids=patch.geometry.index.array;
-        for(let i=0;i<ids.length;i+=3)[ids[i+1],ids[i+2]]=[ids[i+2],ids[i+1]];patch.geometry.computeVertexNormals();
-      }
-    }
+    civicFinishers(g,m,tail,rearFacePoint);
     const rearClosure=perforatedFace(g,m.paint,rearOuter,[xy(plateWell),...rearApertures],rearFacePoint);
     const rearIds=rearClosure.geometry.index.array;for(let i=0;i<rearIds.length;i+=3)[rearIds[i+1],rearIds[i+2]]=[rearIds[i+2],rearIds[i+1]];rearClosure.geometry.computeVertexNormals();
     const oldRearCap=frontSkin.at(-2);oldRearCap.removeFromParent();oldRearCap.geometry.dispose();
@@ -484,9 +434,8 @@ export function buildCivic(view, geometry) {
     // The trunk lid's tapered cut returns beneath the number-plate recess.
     // Keeping that cut and the bumper joint separate gives the rear body its
     // stamped panels, instead of one uninterrupted painted vertical slab.
-    rearSeam([[-.495,.894],[-.509,.790],[-.469,.671],[-.397,.568],[-.285,.552],[0,.550],[.285,.552],[.397,.568],[.469,.671],[.509,.790],[.495,.894]],.0015);
-    for(const side of [-1,1])rearSeam([[side*.858,.631],[side*.774,.604],[side*.592,.591],[side*.425,.581]],.0014);
-    roundedBox(g,m.black,0,.294,tail-.007,1.48,.082,.059,.017);
+    rearSeam([[-.625,.923],[-.596,.855],[-.522,.663],[-.429,.557],[-.321,.537],[0,.536],[.321,.537],[.429,.557],[.522,.663],[.596,.855],[.625,.923]],.0016);
+    for(const side of [-1,1])rearSeam([[side*.859,.660],[side*.773,.642],[side*.582,.643],[side*.499,.632]],.0016);
     const deckPoint=topPoint;
     for(const side of [-1,1])curvedLine(g,m.dark,[[-1.570,.706],[-1.860,.700],[-2.140,.665],[-2.294,.608]].map(([z,x])=>deckPoint(side*x,z,.0024)),.0024,true);
     // The integrated upswept trailing edge is applied to the continuous skin
@@ -507,14 +456,9 @@ export function buildCivic(view, geometry) {
     rearLamp.patch(m.paint,plateInner,-.052);
     rearLamp.patch(m.black,roundedOutline([[-.1645,.7422],[.1645,.7422],[.1645,.5778],[-.1645,.5778]].map(([x,y])=>[x,y,tail]),.006),-.043);
     rearLamp.patch(m.badge,[[-.1525,.7362,tail],[.1525,.7362,tail],[.1525,.5838,tail],[-.1525,.5838,tail]],-.039);
-    rearLamp.patch(m.black,[[-.084,.746,tail],[.084,.746,tail],[.069,.728,tail],[-.069,.728,tail]],.009);
-    cylinder(g, m.chrome, -0.612, 0.274, tail - 0.042, 0.049, 0.09, 'z', 24);
-    cylinder(g, m.dark, -0.612, 0.274, tail - 0.091, 0.037, 0.008, 'z', 24);
-    view._hondaBadge(g, 0, .718, front+.031, .077, false);
-    view._hondaBadge(g,0,.881,tail-.028,.078,true);
-    const label = new THREE.Group(); label.rotation.y = Math.PI; label.position.z = tail - 0.029; g.add(label);
-    frontText(label,'CIVIC',-.530,.927,.002,.182,.031,'#c0c8c9');
-    frontText(label,'SPORT',.530,.927,.002,.164,.028,'#babfc0');
+    rearLamp.patch(m.black,[[-.033,.754,tail],[.033,.754,tail],[.029,.731,tail],[-.029,.731,tail]],.007);
+    cylinder(g,m.dark,0,.741,tail-.009,.010,.006,'z',32);
+    cylinder(g,m.chrome,0,.741,tail-.012,.005,.003,'z',20);
     for(const side of [-1,1]){
       line(g,m.black,[side*.164,.983,1.070],[side*.356,1.006,1.025],.0035);
       const blade=roundedBox(g,m.black,side*.367,1.009,1.021,side>0?.555:.505,.008,.012,.003);blade.rotation.y=-side*.085;blade.rotation.z=side*.025;
@@ -526,8 +470,8 @@ export function buildCivic(view, geometry) {
       const h=.071*Math.pow(Math.sin(Math.PI*v),1.65),half=.025*Math.pow(Math.sin(Math.PI*v),.72);
       return [half*Math.sin(a),base+h*(1+Math.cos(a))*.5,z];
     },true);
-    const fuelDoor=roundedOutline([[0,.819,-1.642],[0,.946,-1.642],[0,.955,-1.825],[0,.826,-1.841]],.026,7);
-    sideSeam(1,fuelDoor.map(([,y,z])=>[y,z]),.0015,true);
+    const fuelDoor=roundedOutline([[0,.783,-1.340],[0,.942,-1.340],[0,.950,-1.536],[0,.791,-1.545]],.039,8);
+    sideSeam(1,fuelDoor.map(([,y,z])=>[y,z]),.0021,true);
     // Roll the outer roof flange down into the window surround. Its earlier
     // crown was higher than the sheet roof and made two small projecting ears.
     for(const mesh of g.children){if(mesh.material!==m.paint||!mesh.geometry)continue;const p=mesh.geometry.attributes.position;let edited=false;for(let i=0;i<p.count;i++){const x=Math.abs(p.getX(i)),y=p.getY(i);if(x>.675&&x<.74&&y>1.338){const top=1.376-(x-.675)*.475;if(y>top){p.setY(i,top);edited=true;}}}if(edited)mesh.geometry.computeVertexNormals();}
@@ -734,5 +678,5 @@ export function buildCivic(view, geometry) {
     roundedBox(g,m.black,0,1.226,.533,.222,.061,.031,.011);
     roundedBox(g,m.chrome,0,1.226,.515,.198,.043,.006,.005);
     line(g,m.black,[0,1.252,.546],[0,1.312,.494],.009);
-    view.root.userData.coachworkDetail={revision:11,openHexMeshCells:upperMesh.cells+lowerMesh.cells,lowerGrilleProbe:lowerMesh.probe,compoundBumperCheeks:true,convergingBonnetDrawLines:true,crownedTrunkSheet:true,formedRearRecess:true,straightAPillarEdges:true};
+    view.root.userData.coachworkDetail={revision:11,openHexMeshCells:lowerMesh.cells,upperBars:3,lowerBars:6,lowerGrilleProbe:lowerMesh.probe,compoundBumperCheeks:true,convergingBonnetDrawLines:true,crownedTrunkSheet:true,formedRearRecess:true,straightAPillarEdges:true};
   }

@@ -1,0 +1,205 @@
+// 2022–24 US Sport sedan. Lamp coordinates share the fascia's reference
+// plane, before the bumper cheeks, end roll and shoulder draw are applied.
+import {nativeGeometry as geo} from './vehicle-geometry.mjs';
+import {casting} from './casting.mjs';
+import {roundRect,relief,loft,scaleLoop,turned,oval} from './formed-trim.mjs';
+import {moldedOptic,opticFace} from './vehicle-optics.mjs';
+const {surface,roundedOutline,perforatedFace,THREE:T}=geo;
+const lerp=T.MathUtils.lerp;
+
+export function hondaMark(g,chrome,map,width){
+  const loop=roundRect(0,0,.991,.790,.189,9)
+    .map(([u,v])=>[u*(1+v*.168)*width,v*width]);
+  // The perimeter has an undercut with a polished radial crown.
+  loft(g,chrome,'honda-chrome-surround',[[1,-.009],[1.013,.010],[.986,.038],
+    [.942,.044],[.911,.033],[.891,.012],[.891,-.008]].map(([k,d])=>
+      scaleLoop(loop,0,0,k,1-(1-k)*1.22).map(([x,y])=>map(x,y,d*width))));
+  const half=[[0,-.033],[.072,-.039],[.112,-.071],[.136,-.295],[.217,-.295],
+    [.263,-.086],[.303,.157],[.32,.294],[.213,.302],[.164,.116],[.144,.081],[.091,.063],[0,.058]];
+  const pts=half.concat(half.slice(1,-1).reverse().map(([x,y])=>[-x,y]));
+  casting(g,chrome,'honda-bridge',map,pts.map(p=>p.map(v=>v*width)),[],.033*width,.009*width,.001*width);
+}
+
+export function civicNose(g,m,front){
+  const black=m.glossBlack||m.black;
+  // Each louver has a rolled edge and a horizontal return. The lower set
+  // stands just in front of a second, perforated, open honeycomb screen.
+  const rail=(name,y,w,half,depth,rise)=>{
+    const section=[[-1,-.017],[-1,0],[-.66,.003],[.64,.003],[1,0],[1,-.017]];
+    const rings=Array.from({length:49},(_,i)=>{
+      const t=i/24-1;
+      return section.map(([h,z])=>[t*w,y+h*half+rise*t**6,front+z+depth-.002*t*t]);
+    });
+    loft(g,black,name,rings,true);
+  };
+  for(const [y,w,rise] of [[.658,.357,.012],[.693,.391,.009],[.728,.406,.004]])
+    rail('sport-grille-slat',y,w,.0068,.001,rise);
+  for(const z of [-.285,-.152,.152,.285])
+    relief(g,m.black,'sport-radiator-brace',(x,y,d)=>[x,y,front+d],
+      roundRect(z,.702,.009,.11,.002),-.023,-.012,.1);
+  for(let i=0;i<6;i++)rail('sport-lower-blade',.350+i*.037,.566-i*.0150,.0044,-.006,.002);
+  const badge=(x,y,d)=>[x,.723+y,front+.016+d];
+  relief(g,black,'sport-radar-plinth',badge,roundRect(0,0,.128,.108,.024),-.029,.002,.067);
+  hondaMark(g,m.chrome,(x,y,d)=>badge(x,y,d+.002),.112);
+}
+
+// Solid shells following the panel, for both the short side marker and
+// the triangular extension of the tail light ahead of the bumper crease.
+function sideCover(g,side,sidePoint,material,name,coords,offset){
+  const outline=roundedOutline(coords.map(([z,y])=>[z,y,0]),.006,5).map(([z,y])=>[z,y]);
+  const sheet=perforatedFace(g,material,outline,[],(z,y)=>sidePoint(side,y,z,offset),.016);
+  if(side>0){
+    const ix=sheet.geometry.index.array;
+    for(let i=0;i<ix.length;i+=3)[ix[i+1],ix[i+2]]=[ix[i+2],ix[i+1]];
+    sheet.geometry.computeVertexNormals();
+  }
+  sheet.name=name;
+}
+
+export function civicCornerLights(g,m,side,sidePoint,front,tail){
+  const film=(material,name,points,d)=>sideCover(g,side,sidePoint,material,name,points,d);
+  // A single wraparound red leg follows the kink of the quarter stamping.
+  film(m.black,'quarter-pocket',[[tail,.849],[-2.158,.876],[-1.920,.886],[-1.970,.847],
+    [-2.190,.698],[tail,.661]],.002);
+  const ruby=[[tail,.843],[-2.150,.870],[-1.940,.882],[-1.982,.850],[-2.204,.709],[tail,.672]];
+  film(m.redPaint,'quarter-ruby',ruby,.004);
+  film(m.red,'quarter-upper-guide',[[tail,.835],[-2.138,.861],[-1.979,.869],[-2.063,.854],[-2.150,.846],[tail,.816]],.007);
+  film(m.redLens||m.lens,'quarter-lens',ruby,.010);
+  film(m.black,'lamp-wrap-pocket',[[front,.688],[front,.76],[2.073,.792],[1.887,.781],[2.020,.715]],.002);
+  const amber=[[front,.700],[front,.753],[2.068,.783],[1.919,.774],[2.020,.730]];
+  film(m.amber,'sport-corner-reflector',amber,.005);
+  for(let i=0;i<12;i++){
+    const z=2.054+i*.018;
+    const bottom=.730-.030*(z-2.02)/.27,top=.781-.027*(z-2.06)/.23;
+    surface(g,m.civicIndicatorBulb,2,5,(u,v)=>sidePoint(side,lerp(bottom,top,v),z+.007*u,.006+.001*Math.sin(Math.PI*u)),side<0);
+  }
+  film(m.lens,'sport-corner-glass',amber,.009);
+  for(const [mat,d,bot,top] of [[m.black,.002,.698,.755],[m.amber,.008,.706,.749],[m.lens,.014,.701,.755]]){
+    surface(g,mat,6,9,(u,v)=>{
+      const y=lerp(bot,top,v),edge=sidePoint(side,y,front,d*.59);
+      return [lerp(side*(.846+v*.011),edge[0],u),y,front+d*(1-u*u)];
+    },side<0);
+  }
+}
+
+export function civicTailLights(g,m,side,tail,rearPatch,rearApertures,rearReveal,sidePoint){
+  const lamp=points=>roundedOutline(points.map(([x,y])=>[side*x,y,tail]),.006,6);
+  const outer=lamp([[.601,.857],[.790,.861],[.853,.844],[.859,.829],[.841,.683],
+    [.803,.662],[.527,.664]]);
+  const inner=lamp([[.318,.802],[.353,.833],[.431,.846],[.589,.856],
+    [.516,.666],[.453,.691],[.378,.739],[.305,.773]]);
+  const field=lamp([[.596,.795],[.784,.803],[.778,.678],[.550,.681]]);
+  const reverse=lamp([[.376,.781],[.557,.792],[.521,.682],[.469,.705]]);
+  for(const [rim,clear] of [[outer,field],[inner,reverse]]){
+    rearApertures.push(rim.map(([x,y])=>[x,y]));
+    rearReveal(rim);
+    rearPatch(m.redPaint,rim,[clear],.002);
+    rearPatch(m.dark,clear,[],-.020);
+    rearPatch(m.redLens||m.lens,rim,[clear],.011);
+    rearPatch(m.lens,rim,[],.016);
+  }
+  // An angled cut separates the boot from the fender. The clear chambers
+  // have stepped, divided reflectors under a continuous red upper guide.
+  const band=(points,mat,d)=>rearPatch(mat,lamp(points),[],d);
+  band([[.326,.801],[.363,.821],[.438,.831],[.580,.840],[.572,.817],[.420,.808]],m.red,.007);
+  band([[.602,.840],[.785,.844],[.844,.829],[.813,.683],[.790,.679],[.805,.807],[.778,.822],[.594,.818]],m.red,.007);
+  const chrome=m.satinMetal||m.chrome;
+  for(const [k,x0,x1] of [[0,.393,.553],[1,.553,.775]]){
+    for(let j=0;j<3;j++){
+      const where=(u,v,d)=>{
+        const s=(j+v*.917)/3;
+        const x=k?lerp(x0+.046*s,x1,u):lerp(lerp(.478,x0,s),x1-.042*(1-s),u);
+        const bottom=k?.686:.709-.020*u,top=k?.790+.008*u:.774+.011*u;
+        return [side*x,lerp(bottom,top,s),tail+.010-d];
+      };
+      moldedOptic(g,j===0?m.grille:chrome,'civic-stepped-reflector',where,
+        {cells:k?21:13,rows:3,relief:.0027});
+    }
+  }
+  const map=(x,y,d)=>[side*x,y,tail-d];
+  for(const [mat,x,y,rad] of [[m.civicIndicatorBulb,.710,.748,.014],[m.reverse,.492,.749,.016]]){
+    turned(g,chrome,'sport-reflector-bowl',map,x,y,[[.037,-.013],[.034,.001],[.031,.003],[.027,.001],[.016,-.006]],
+      {n:40,aspect:.85,flip:side>0});
+    relief(g,m.dark,'sport-bulb-seat',map,oval(x,y,.020,.017,28),-.013,-.004,.03,side>0);
+    moldedOptic(g,mat,'civic-inset-optic',opticFace([side*x,y,tail+.001],rad*1.6,rad*1.4,.006,.003),
+      {cells:8,rows:6,relief:.0008});
+  }
+  const join=(mat,offset,low,high)=>{
+    surface(g,mat,6,28,(u,v)=>{
+      const y=lerp(low,high,v),x=.840+.015*v;
+      const p=sidePoint(side,y,tail,offset*.63);
+      return [lerp(side*x,p[0],u),y,lerp(tail-offset,p[2],u)];
+    },side>0);
+  };
+  join(m.redPaint,.004,.679,.839);
+  join(m.redLens||m.lens,.014,.679,.839);
+}
+
+export function civicFinishers(g,m,tail,rearFacePoint){
+  // Continuous valance with a real upturned recess around the passenger
+  // side rolled finisher. Both walls of the pipe remain visible from below.
+  const low=x=>.264+.025*Math.pow(Math.abs(x)/.831,3);
+  const high=x=>.317+.018*Math.pow(Math.abs(x)/.831,2)
+    +.043*Math.exp(-Math.pow((x+.612)/.073,4));
+  const throat=x=>Math.sqrt(Math.max(0,.057**2-(x+.612)**2));
+  const rim=x=>throat(x)>.001?.294+throat(x):low(x);
+  surface(g,m.black,184,10,(u,v)=>{
+    const x=lerp(-.82,.82,u),y=lerp(rim(x),high(x),v);
+    return [x,y,tail-.012-.022*Math.sin(v*2.46)];
+  },true);
+  surface(g,m.dark,118,6,(u,v)=>{
+    const x=lerp(-.82,.82,u);
+    return [x,rim(x)+.052*v*v,tail-.012+.108*v];
+  });
+  const face=(u,v,d)=>[-.612-u,.294+v,tail-d];
+  turned(g,m.chrome,'sport-rolled-tip',face,0,0,
+    [[.041,-.135],[.041,-.067],[.050,-.040],[.050,.048],[.049,.055],[.047,.057],[.044,.056],[.043,.052],[.043,.027]],{n:64});
+  turned(g,m.dark,'sport-inner-tip',face,0,0,[[.043,.027],[.041,.009],[.038,.003],[.036,.001]]);
+  relief(g,m.black,'sport-exhaust-throat',face,oval(0,0,.038),-.012,.003,.04);
+  const mount=(u,y,d)=>{
+    const [x,,z]=rearFacePoint(-u,y);
+    return [x,y,z-d];
+  };
+  for(const s of [-1,1]){
+    const center=s*.659;
+    const patch=(mat,name,h,w,d)=>relief(g,mat,name,(u,v,t)=>mount(u+center,v+.475-s*u*.041,t),
+      roundRect(0,0,w,h,h*.41),d-.003,d,.12);
+    patch(m.dark,'sport-bumper-pocket',.037,.256,.0045);
+    patch(m.redPaint,'sport-passive-reflector',.027,.242,.008);
+    moldedOptic(g,m.redLens||m.lens,'sport-return-prisms',(u,v,t)=>{
+      const dx=(u-.5)*.215;
+      return mount(center+dx,.475-s*dx*.041+(v-.5)*.024,.0084+t);
+    },{cells:35,rows:3,relief:.0013});
+  }
+  for(const x of [-.112,.112]){
+    const lamp=(a,b,d)=>[x+a,.727+b,tail+.042-d];
+    relief(g,m.black,'sport-number-light',lamp,roundRect(0,0,.060,.013,.005),-.010,.004,.16);
+    relief(g,m.badge,'sport-number-lens',lamp,roundRect(0,0,.046,.007,.002),.0035,.005,.14);
+  }
+  for(const x of [-.088,.088])relief(g,m.chrome,'sport-plate-screw',
+    (a,b,d)=>[x-a,.686+b,tail+.039-d],oval(0,0,.0048,.0048,12),-.001,.003,.21);
+  const seat=(u,v,d)=>[-u,.830+v,tail-.003-d];
+  relief(g,m.black,'honda-trunk-seat',seat,roundRect(0,0,.102,.079,.018),-.010,.001,.04);
+  hondaMark(g,m.chrome,(x,y,d)=>seat(x,y,d+.002),.107);
+}
+
+export function civicDoorMirror(g,m,side){
+  // A short closed plinth under a two-piece gloss-black mirror pod. The
+  // optical face leans towards the driver and sits inside a turned lip.
+  const base=(u,v,d)=>[side*(.827+d),.965+v,.781-side*u];
+  relief(g,m.black,'sport-door-gasket',base,roundRect(0,0,.139,.061,.024),-.043,.048,.17);
+  const plinth=[[.843,.974,.776,.067,.029],[.873,.981,.777,.061,.024],[.901,.993,.772,.048,.021],
+    [.918,1.018,.764,.043,.020],[.920,1.041,.762,.045,.024]];
+  loft(g,m.black,'sport-mirror-support',plinth.map(([x,y,z,a,b])=>oval(0,0,a,b,32)
+    .map(([u,v])=>[side*x+v,y,z+u])));
+  const skin=(u,v,d)=>[side*.941-u+side*d*.195,1.053+v-u*side*.089,.753-d-side*u*.195];
+  const shell=roundRect(0,0,.221,.110,.044,10);
+  const ring=(sx,sy,d)=>shell.map(([x,y])=>skin(x*sx,y*sy+(d<0?.003:0),d));
+  relief(g,m.black,'sport-mirror-end',skin,scaleLoop(shell,0,0,.045),-.111,-.103,.15);
+  loft(g,m.black,'sport-mirror-lower-shell',[ring(.03,.04,-.110),ring(.53,.52,-.092),
+    ring(.82,.87,-.060),ring(.965,.975,-.024),ring(.970,.992,-.014)]);
+  loft(g,m.glossBlack||m.black,'sport-mirror-shell',[ring(.966,.98,-.014),ring(.99,1,-.011),
+    ring(1,1,.013),ring(.994,.992,.026),ring(.965,.945,.031),ring(.940,.882,.032)]);
+  loft(g,m.black,'sport-mirror-return',[ring(.940,.882,.032),ring(.916,.826,.031),ring(.900,.805,.018)]);
+  relief(g,m.chrome,'sport-mirror-face',skin,scaleLoop(shell,0,0,.906,.809),.015,.021,.025);
+}

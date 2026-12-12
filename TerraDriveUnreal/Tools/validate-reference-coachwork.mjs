@@ -71,6 +71,36 @@ function inspect(spec,view,parts){
       countNamed(ford?'badlands-machined-rail':'jl-machined-arc',parts.rim)===(ford?24:10));
     check('lug circles at both ends of the shared rim',countNamed('flanged-lug',parts.rim)===(ford?12:10));
   }
+  if(spec.bodyStyle==='sedan'){
+    for(const s of [-1,1]){
+      optic('headlamp bowl '+s,front(.492*s,.703),[.022,.040],m.headlampCore);
+      optic('running light blade '+s,front(.738*s,.762),[.002,.014],m.white);
+      optic('lifted boot guide '+s,rear(.477*s,.818),[.003,.015],m.red);
+      optic('reverse chamber '+s,rear(.491*s,.749),[.004,.018],m.reverse);
+      optic('descending stop lamp '+s,rear(.803*s,.718),[.003,.014],m.red);
+      optic('wrapped quarter '+s,side(s,-1.92,.832),[.002,.010],m.redPaint);
+      optic('bumper reflector '+s,rear(s*.690,.460),[.0005,.005],m.redPaint);
+      for(const y of [.658,.693,.728]){
+        const blade=solid(front(.20*s,y)),back=solid(front(.20*s,y+.015));
+        const depth=blade?.point.z-back?.point.z;
+        check('upper bar '+s+' / '+y,blade?.material===m.glossBlack&&back?.material===m.black&&depth>.017&&depth<.037,
+          {depthMm:depth*1000,front:blade?.name,back:back?.name});
+      }
+      const cut=solid(side(s,-.245,.39)),door=solid(side(s,-.245,.47));
+      check('lower swage '+s,s*(cut?.point.x-door?.point.x)>.004,
+        {cut:cut?.point.x,door:door?.point.x});
+    }
+    const {hole,web}=view.root.userData.coachworkDetail.lowerGrilleProbe;
+    const cell=solid(front(...hole)),rib=solid(front(...web)),depth=rib?.point.z-cell?.point.z;
+    check('open screen behind the lower blades',depth>.010&&depth<.032,{depthMm:depth*1000,hole,web});
+    for(const value of ['sport','civic']){
+      const group=body.getObjectByName('civic-fitted-'+value+'-badge');
+      const bounds=new T.Box3().setFromObject(group).applyMatrix4(inverse);
+      check('nameplate above the light guide '+value,bounds.min.y>.855&&bounds.max.y<.912,{y:bounds.min.y});
+    }
+    check('18-inch black split forks',countNamed('civic-sport-fork',parts.rim)===20&&
+      countNamed('flanged-lug',parts.rim)===10&&countNamed('honda-bridge',parts.rim)===2);
+  }
   return {vehicle:spec.id,count:checks.length,checks};
 }
 

@@ -60,7 +60,7 @@ export function casting(g,material,name,map,outer,holes=[],depth=.002,bevel=.000
 }
 
 export function inscription(g,material,name,map,value,width,height,options={}){
-  const {gap=.21,depth=.002,bevel=.00035,slant=0,border=null,line=.0015}=options;
+  const {gap=.21,depth=.002,bevel=.00035,slant=0,border=null,line=.0015,face=null}=options;
   const run=[...value].map(ch=>{
     const p=profiles[ch];
     if(p===undefined)throw new RangeError('Missing cast glyph '+ch);
@@ -74,6 +74,7 @@ export function inscription(g,material,name,map,value,width,height,options={}){
       const pos=([x,y])=>[left+(x-.48+w*.5)*unit+slant*(y-.5)*height,height*(y-.5)];
       const outside=p.outer.map(pos),inside=(p.holes||[]).map(h=>h.map(pos));
       casting(group,material,name+'-face-'+i,map,outside,inside,depth,bevel,border?depth*.4:0);
+      if(face)casting(group,face,name+'-crown-'+i,map,outside,inside,depth*.12,bevel*.35,depth*(border?1.47:1.07));
       if(border)casting(group,border,name+'-keyline-'+i,map,outside,inside,depth*.36,line);
     }
     left+=(w+gap)*unit;

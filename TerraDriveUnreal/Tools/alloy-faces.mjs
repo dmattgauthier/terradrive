@@ -3,6 +3,7 @@
 import {T} from './body-surface.mjs';
 import {loft,oval,relief,turned} from './formed-trim.mjs';
 import {inscription} from './casting.mjs';
+import {hondaMark} from './civic-sport.mjs';
 import {broncoHorse} from './jl-bronco-trim.mjs';
 
 // A tapered arm with a smooth crown, opposed fillets and a stepped return.
@@ -102,6 +103,21 @@ export function removableSUVWheel(g,m,side,w,r,ford){
       part.setIndex(ix);part.computeVertexNormals();
       const lip=new T.Mesh(part,m.silver);
       lip.name='jl-machined-arc';g.add(lip);
+    }
+  }
+}
+export function sportAlloy(g,m,side,w,r){
+  const cap=wheelHub(g,m,side,w,r,5,.1143,.5,.136,.329);
+  hondaMark(g,m.silver,cap,.041);
+  for(let i=0;i<5;i++){
+    const map=wheelPolar(side,w,r,i*2*Math.PI/5);
+    // A crowned Y, flat across the lug bowl, with a separate recessed
+    // inner facet running out to the rolled edge of the black barrel.
+    for(const s of [-1,1]){
+      const profile=[[.276,-.003,.104,.389],[.368,.004,.121,.422],[.480,.030,.157,.443],
+        [.690,.090,.218,.465],[.824,.143,.277,.461],[.894,.176,.328,.442]];
+      // Move the crown beneath the bead at the farther corner.
+      wheelArm(g,m.base,'civic-sport-fork',map,s>0?profile:profile.map(([u,a,b,h])=>[u,-b,-a,h]),.124,.021);
     }
   }
 }

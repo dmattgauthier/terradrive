@@ -79,6 +79,21 @@ export function bodyRefinement(view,spec){
    // forward into the rear door and fade it below the window reveal.
    const haunch=.021*gauss(z,-1.52,.44)*gauss(y,.894,.106)*lower;
    dx+=sign*side*haunch;
+   // Long press through the handles follows the nose into the rear lights.
+   // Carry the changes through both skins, lamp returns and door furniture.
+   const flank=side*lower*smooth(z,-2.14,-1.93)*(1-smooth(z,1.78,2.1));
+   const swage=.926-.025*z-.045*Math.max(0,z-1);
+   dx+=sign*flank*(.010*gauss(y,swage,.022)-.009*gauss(y,swage-.053,.044));
+   // The lower edges sit below the wheel centres. Keep the draw clear of
+   // the tub and hard points. The separate wheels follow the existing rig.
+   const rocker=(1-smooth(y,.302,.416))*smooth(y,.139,.233);
+   dy-=rocker*(.044+.018*door)*(.4+.6*side);
+   dy-=.038*smooth(z,1.86,2.20)*(1-smooth(y,.340,.52))*smooth(y,.152,.26)*(1-side);
+   dy-=.019*(1-smooth(z,-2.21,-1.89))*(1-smooth(y,.39,.59))*smooth(y,.18,.26)*(1-side);
+   // The C post continues back into the deck. Move its glass with it, and
+   // tilt the front screen with a linear shear to keep both rails straight.
+   dz-=.105*gauss(z,-1.522,.514)*smooth(y,.907,.997);
+   dz-=.208*(y-.966)*smooth(z,-.275,.245)*smooth(y,.865,.958);
   }else if(style==='van'){
    // W906 body tapers into the roof and has a broad softly drawn cargo side.
    dx-=sign*cab*side*.042*smooth(y,1.50,2.42);
