@@ -589,7 +589,7 @@ bool TickRearRacks(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bo
     // Compare at a short travelled chord. A timed throttle pulse mixed the
     // steering test with launch torque and sometimes travelled under a metre.
     const double Travel=FVector::Dist2D(V->GetActorLocation(),Origin);
-    const double Arc=Travel*.01*FMath::Tan(-Rear())/FMath::Max(1.f,V->Wheelbase);
+    const double Arc=Travel*.01*FMath::Tan(-Rear())/FMath::Max(1.f,V->SpecValue(TEXT("wheelbase")));
     const double Yaw=V->GetActorForwardVector().Dot(Right);
     UE_LOG(LogTemp,Display,TEXT("TERRA_RACK_HYDRAULIC travelCm=%.3f yawDegrees=%.4f frontRad=%.6f rearRad=%.6f approxDegrees=%.4f"),
         Travel,FMath::RadiansToDegrees(FMath::Asin(Yaw)),Front(),Rear(),FMath::RadiansToDegrees(Arc));
