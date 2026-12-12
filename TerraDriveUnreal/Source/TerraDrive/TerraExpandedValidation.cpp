@@ -497,7 +497,7 @@ bool TickRearRacks(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bo
   static Step Phase=Step::Start;
   static float Age=0;
   static FVector Origin,Forward,Right;
-  static float PeakSlip=0,PeakSpeed=0,NextTrace=0;
+  static float PeakSlip=0,PeakSpeed=0,PeakSide=0,NextTrace=0;
   static TWeakObjectPtr<ACameraActor> View;
   if(Phase==Step::Done)return true;
   auto FrameAxles=[&](bool Monster){
@@ -529,7 +529,7 @@ bool TickRearRacks(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bo
     V->TestBrake=1;
   };
   auto BeginRun=[&](float Throttle){
-    PeakSlip=PeakSpeed=NextTrace=0;
+    PeakSlip=PeakSpeed=PeakSide=NextTrace=0;
     Origin=V->GetActorLocation();
     Forward=V->GetActorForwardVector().GetSafeNormal2D();
     Right=FVector::CrossProduct(FVector::UpVector,Forward);
@@ -578,6 +578,20 @@ bool TickRearRacks(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bo
     Place(10);Next(Step::RestMonster);
   }else if(Phase==Step::RestMonster&&Age>=2){
     Check(TEXT("vehicle swap restores ordinary steering"),ModeNow==Mode::Automatic,Rear());
+    // Check the actual welded Chaos body after the garage and stock resets.
+    const FVector Tensor=V->Chassis->GetInertiaTensor()*.0001;
+    const auto Frame=V->Chassis->BodyInstance.GetMassSpaceToWorldSpace().GetRotation();
+    auto Moment=[&](const FVector& Axis){
+      const FVector N=Frame.UnrotateVector(Axis);
+      return Tensor.Dot(N*N);
+    };
+    const double Roll=Moment(V->GetActorForwardVector()),Pitch=Moment(V->GetActorRightVector());
+    const double YawMoment=Moment(V->GetActorUpVector());
+    UE_LOG(LogTemp,Display,TEXT("TERRA_RACK_MASS kg=%.3f rollKgM2=%.2f pitchKgM2=%.2f yawKgM2=%.2f"),
+      V->Chassis->GetMass(),Roll,Pitch,YawMoment);
+    Check(TEXT("the four 645 lb wheels contribute to roll, pitch and yaw inertia at stock mass"),
+      FMath::Abs(V->Chassis->GetMass()-5443.108)<1&&FMath::Abs(Roll-5843)<80&&
+      FMath::Abs(Pitch-10331)<120&&FMath::Abs(YawMoment-11898)<130,Roll);
     V->TestRearMode=true;Next(Step::TapMonster);
   }else if(Phase==Step::TapMonster&&Age>=.2f){
     FrameAxles(true);
@@ -600,6 +614,7 @@ bool TickRearRacks(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bo
       Side=FMath::Max(Side,FMath::Abs(V->WheelState[I].LateralSpeed));
     }
     PeakSlip=FMath::Max(PeakSlip,Slip);PeakSpeed=FMath::Max(PeakSpeed,Speed);
+    PeakSide=FMath::Max(PeakSide,Side);
     if(Age>=NextTrace){
       UE_LOG(LogTemp,Display,TEXT("TERRA_REAR_PATH crawl=%d t=%.3f travelCm=%.2f speed=%.3f ")
         TEXT("yaw=%.3f pedal=%.3f longSlip=%.4f sideMPS=%.4f"),int(Crawl),Age,Travel,Speed,
@@ -616,8 +631,8 @@ bool TickRearRacks(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bo
     const double BodyRadius=FMath::Sqrt(Radius*Radius+FMath::Square(double(V->AxleOffsetM(0))));
     const double Arc=2*FMath::Asin(FMath::Clamp(Travel*.005/FMath::Max(.01,BodyRadius),0.,1.));
     UE_LOG(LogTemp,Display,TEXT("TERRA_RACK_HYDRAULIC travelCm=%.3f yawDegrees=%.4f frontRad=%.6f rearRad=%.6f ")
-      TEXT("rollingDegrees=%.4f peakMps=%.3f peakSlip=%.4f"),
-      Travel,FMath::RadiansToDegrees(Yaw),Front(),Rear(),Sign*FMath::RadiansToDegrees(Arc),PeakSpeed,PeakSlip);
+      TEXT("rollingDegrees=%.4f peakMps=%.3f peakSlip=%.4f peakSideMps=%.4f"),
+      Travel,FMath::RadiansToDegrees(Yaw),Front(),Rear(),Sign*FMath::RadiansToDegrees(Arc),PeakSpeed,PeakSlip,PeakSide);
     if(Crawl){
       Check(TEXT("independent rear switch yaws the nose right with zero front input"),
         Yaw>.02&&Travel>100&&FMath::Abs(Front())<.001f&&Yaw>Arc*.45&&Yaw<Arc*1.45,Yaw);
@@ -625,7 +640,9 @@ bool TickRearRacks(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bo
     }else{
       // Under power tire forces and transient slip set the curvature.
       Check(TEXT("opposite rear switch steers left under power"),
-        Yaw<-.08&&Travel>=600&&FMath::Abs(Front())<.001f&&Rear()>.12f&&V->GetActorUpVector().Z>.9,Yaw);
+        Yaw<-Arc*.45&&Yaw>-Arc*1.45&&Travel>=600&&FMath::Abs(Front())<.001f&&Rear()>.12f&&V->GetActorUpVector().Z>.9,Yaw);
+      Check(TEXT("powered turn crosses the static friction transition without a sideways kick"),
+        PeakSpeed>1&&PeakSide<PeakSpeed*.45f,PeakSide);
     }
     V->TestRearToggle=V->TestThrottle=0;V->TestBrake=1;
     Next(Crawl?Step::Center:Step::Leave);
@@ -703,6 +720,8 @@ bool Tick(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bool,float)
     }
   }else if(Phase==1){
     V->SelectVehicle(Model);V->ResetUpgrades(false);V->SetNearCamera(true);
+    if(Model==0)Test(TEXT("switching back to the JL restores its own inertia scale"),
+      V->Chassis->BodyInstance.InertiaTensorScale.Equals(FVector::OneVector),V->Chassis->BodyInstance.InertiaTensorScale.Z);
     const auto Spec=V->Terrain->Data->GetArrayField(TEXT("vehicles"))[Model]->AsObject();
     const FString Id=Spec->GetStringField(TEXT("id"));
     CheckStockGeometry(V,*Spec,Test);

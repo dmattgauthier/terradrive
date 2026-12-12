@@ -4,6 +4,7 @@
 #include "TerraTireCarcass.h"
 #include "TerraContact.h"
 #include "TerraCenter.h"
+#include "TerraMonsterMass.h"
 #include "TerraTandem.h"
 #include "TerraDriving.h"
 #include "Camera/CameraComponent.h"
@@ -250,6 +251,17 @@ void ATerraVehicle::SelectVehicle(int Index, bool StoreCurrentProfile) {
   const float HalfWidth=Number(TEXT("bodyWidthM"),Number(TEXT("width"),1.8f))*.42f;
   const float HalfHeight=VehicleIndex==5?CG-Number(TEXT("clearance"),.158f):.22f;
   const float BellyLength=FMath::Min(Length*.36f,Wheelbase*.54f);
+  // Chaos scales the equivalent dimensions of the mass distribution.
+  // Restore the default on every switch, including another garage preset.
+  FVector TensorScale=FVector::OneVector;
+  if(Number(TEXT("monsterTruck"),0)>0){
+    const auto Moments=TerraSim::MonsterMassDistribution(Mass,Wheelbase,Track,Radius,Width,CG,
+      Number(TEXT("clearance"),0),Number(TEXT("bodyWidthM"),0),Number(TEXT("height"),0));
+    if(Moments.X2>0&&Moments.Y2>0&&Moments.Z2>0)
+      TensorScale=FVector(Moments.BoxScale(Moments.X2,BellyLength),Moments.BoxScale(Moments.Y2,HalfWidth),
+        Moments.BoxScale(Moments.Z2,HalfHeight));
+  }
+  Chassis->BodyInstance.InertiaTensorScale=TensorScale;
   Chassis->SetBoxExtent(FVector(BellyLength,HalfWidth,HalfHeight)*100);
   // The central undertray ends near the axles. Raised approach/departure
   // boxes retain full-length object collisions without a square low bumper

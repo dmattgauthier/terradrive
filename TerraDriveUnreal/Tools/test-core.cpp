@@ -10,6 +10,7 @@
 #include "../Source/TerraDrive/TerraBodyFilm.h"
 #include "../Source/TerraDrive/TerraWindscreen.h"
 #include "../Source/TerraDrive/TerraRearSteer.h"
+#include "../Source/TerraDrive/TerraMonsterMass.h"
 #include "../Source/TerraDrive/TerraRecoveryLine.h"
 #include <memory>
 #include <array>
@@ -22,6 +23,22 @@
 static int count=0;
 void check(bool value,const char* name){++count;if(!value){std::cerr<<"FAIL "<<name<<'\n';std::exit(1);}}
 int main(){
+    {
+        constexpr float m=5443.10844f;
+        const auto d=TerraSim::MonsterMassDistribution(m,3.5f,2.72f,.8382f,1.0922f,1.45f,.65f,2.f,3.2004f);
+        // Point masses alone give lower bounds, independent of rim profile.
+        const float assemblies=4*645*.45359237f;
+        check(assemblies*1.36f*1.36f>m*(.84f*.84f+.22f*.22f)/3,"undertray alone underestimates the wheel inertia");
+        check(m*d.Roll()>assemblies*(1.36f*1.36f+.6118f*.6118f),"wheels fit roll budget");
+        check(m*d.Pitch()>assemblies*(1.75f*1.75f+.6118f*.6118f),"wheels fit pitch budget");
+        check(m*d.Yaw()>assemblies*(1.75f*1.75f+1.36f*1.36f),"wheels fit yaw budget");
+        const float a=d.BoxScale(d.X2,1.865376f)*1.865376f,b=d.BoxScale(d.Y2,.84f)*.84f,c=d.BoxScale(d.Z2,.22f)*.22f;
+        check(std::abs(m*(b*b+c*c)/3-5843.19f)<.05f,"neutral roll inertia from fitted box");
+        check(std::abs(m*(a*a+c*c)/3-10330.51f)<.05f,"neutral pitch inertia from fitted box");
+        check(std::abs(m*(a*a+b*b)/3-11897.61f)<.05f,"neutral yaw inertia from fitted box");
+        check(d.Roll()+d.Pitch()>d.Yaw()&&d.Yaw()+d.Roll()>d.Pitch()&&d.Yaw()+d.Pitch()>d.Roll(),"physically realizable principal moments");
+        check(TerraSim::MonsterMassDistribution(0,3,2,1,1,1,0,2,3).X2==0,"bad mass falls back to chassis");
+    }
     {
         using TerraSim::RearMode;
         using TerraSim::RearRack;
