@@ -221,7 +221,7 @@ void MountCheck(ATerraVehicle* V,const FString& Label,TFunctionRef<void(const FS
     return false;
   };
   auto End=[](const FTransform& Part,int Side){return Part.TransformPosition(FVector(0,0,Side*50));};
-  const bool Fork=Id==1||Id==4||Id==7||Id==8;
+  const bool Fork=Id==1||Id==4||Id==7||Id==8,FiveLink=Id==5;
   for(int I=0;Fit&&I<Corners;++I){
     const FTransform Arm=V->SuspensionParts[I*4+3]->GetComponentTransform();
     const FVector A=End(Arm,-1),Ball=End(Arm,1);
@@ -229,28 +229,37 @@ void MountCheck(ATerraVehicle* V,const FString& Label,TFunctionRef<void(const FS
     const float Rest=100.f*(V->SpecValue(TEXT("tireRadius"))+V->SpecValue(TEXT("factoryPortalLiftM"))-V->SpecValue(TEXT("cgHeight")));
     Fit&=AtSeat(A)&&FMath::Abs(Local.Z-Rest+(Id==8?6:4))<.12;
     int Links=0;
-    FVector B=FVector::ZeroVector;
+    FVector B=FVector::ZeroVector,C=FVector::ZeroVector;
     for(int J=0;J<Rods->GetInstanceCount();++J){
       FTransform Link;
-      if(Rods->GetInstanceTransform(J,Link,true)&&End(Link,1).Equals(Ball,.12)&&AtSeat(End(Link,-1))){
+      if(Rods->GetInstanceTransform(J,Link,true)&&AtSeat(End(Link,-1))&&
+          FMath::Abs(FVector::Dist(End(Link,1),Ball)-(FiveLink?8.:0.))<.12){
         B=End(Link,-1);
+        C=End(Link,1);
         Links++;
       }
     }
     Fit&=Links==1;
-    if(Fork&&Links==1){
+    if((FiveLink||Fork)&&Links==1){
+      FVector Tips[2];
       for(int K=0;K<2;K++){
         const auto* Branch=V->HubDetails[I*4+K].Get();
         Fit&=Branch->IsVisible()&&AtSeat(End(Branch->GetComponentTransform(),-1));
+        Tips[K]=End(Branch->GetComponentTransform(),1);
       }
-      const FVector Foot=End(V->SuspensionParts[I*4]->GetComponentTransform(),-1);
+      const FVector Lower=End(V->SuspensionParts[I*4]->GetComponentTransform(),-1);
+      const FVector Foot=FiveLink?FMath::Lerp(B,C,.65):Lower;
+      if(FiveLink){
+        const FVector Top=End(V->SuspensionParts[I*4+1]->GetComponentTransform(),1);
+        Fit&=(Tips[1]-Tips[0]).Equals(C-B,.12)&&Lower.Equals(FMath::Lerp(Foot,Top,.315),.12);
+      }
       int Found=0;
       for(int J=0;J<Pins->GetInstanceCount();++J){
         FTransform Pin;
         if(Pins->GetInstanceTransform(J,Pin,true)&&Pin.GetLocation().Equals(Foot,.12)&&
-            FMath::Abs(Pin.GetScale3D().X-.081)<.0001)++Found;
+            FMath::Abs(Pin.GetScale3D().X-(FiveLink?.062:.081))<.0001)++Found;
       }
-      Fit&=Found==1&&Foot.Equals(FMath::Lerp((A+B)*.5,Ball,.71),.12);
+      Fit&=Found==1&&(FiveLink||Foot.Equals(FMath::Lerp((A+B)*.5,Ball,.71),.12));
     }
     if(Fit)Joined++;
   }

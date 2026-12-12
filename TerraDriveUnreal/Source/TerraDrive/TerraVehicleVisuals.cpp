@@ -26,12 +26,16 @@ struct FControlMounts {
 FControlMounts ControlMounts(const FString& Style,bool Front,float RestZ,float Track){
   const bool Wagon=Style==TEXT("g580")||Style==TEXT("g63");
   const bool EV=Style==TEXT("hummer"),Ford=Style==TEXT("bronco");
-  const bool Split=EV||(Front&&(Wagon||Ford));
+  const bool FiveLink=Style==TEXT("urus");
+  const bool Split=EV||FiveLink||(Front&&(Wagon||Ford));
   const bool High=Style==TEXT("g63");
   const bool Van=Style==TEXT("van");
   const float Half=Wagon?38.f:Ford?33.f:EV?(Front?35.f:49.f):
       Van?35.f:Front?(Style==TEXT("urus")?34.f:31.f):48.f;
-  return {Half,RestZ-(High?6.f:4.f),RestZ+14.f,Track*(Split?.306f:.332f)*100.f,
+  // The Performante's coilover sits on the lower link, inboard of the
+  // steering axis. A strut centred on the hub fouls the 285 at full lock.
+  const float Tower=Track*(FiveLink?.291f:Split?.306f:.332f)*100.f;
+  return {Half,RestZ-(High?6.f:4.f),RestZ+(FiveLink?16.f:14.f),Tower,
           RestZ+(Van?53.f:High?40.f:Split?43.f:39.f),Split};
 }
 
@@ -685,6 +689,7 @@ void ATerraVehicle::UpdateVisualDetails(){
     const bool Solid=Type.Contains(TEXT("solid"))||Type.Contains(TEXT("live axle"))||Type.Contains(TEXT("live rear axle"));
     const bool DeDion=Type.Contains(TEXT("de-dion"),ESearchCase::IgnoreCase)||Type.Contains(TEXT("de dion"),ESearchCase::IgnoreCase);
     const bool Beam=Solid||DeDion,Wishbone=Type.Contains(TEXT("wishbone")),Leaf=Type.Contains(TEXT("leaf"));
+    const bool FiveLink=BodyStyle==TEXT("urus");
     const FVector Hub=Wheels[I]->GetComponentLocation(),AxleHub=Hub+Up*PortalCM;
     const FQuat Steering=FQuat(Up,Overturned?0.f:WheelState[I].Angle)*GetActorQuat();
     const FVector Joint=AxleHub+Steering.RotateVector(FVector(0,-Side*Width*22.f,0));
@@ -698,9 +703,12 @@ void ATerraVehicle::UpdateVisualDetails(){
     const float ShockTopY=!Beam?FrameMount.ShockY:Monster?(Front?40.f:43.f):StockTrack*34.f;
     const FVector Top=At(X,Side*ShockTopY,ShockTopZ);
     const FVector LinkAxle=Monster?AxleHub+Transform.TransformVectorNoScale(FVector(0,-Side*76.f,0)):Joint;
-    const FVector ArmB=LinkAxle-Up*(BodyStyle==TEXT("g63")&&Front?12.f:7.f);
-    const FVector SpringFoot=FMath::Lerp((Pivot(false,false)+Pivot(false,true))*.5,ArmB,.71);
-    const FVector Lower=Wishbone?SpringFoot:LinkAxle+Up*5.f;
+    const FVector AxisX=Steering.GetAxisX();
+    const FVector ArmB=LinkAxle-Up*(BodyStyle==TEXT("g63")&&Front?12.f:7.f)-AxisX*(FiveLink?4.:0.);
+    const FVector ForwardBall=ArmB+AxisX*(FiveLink?8.:0.);
+    const FVector SpringFoot=FiveLink?FMath::Lerp(Pivot(false,true),ForwardBall,.65):
+      FMath::Lerp((Pivot(false,false)+Pivot(false,true))*.5,ArmB,.71);
+    const FVector Lower=FiveLink?FMath::Lerp(SpringFoot,Top,.315):Wishbone?SpringFoot:LinkAxle+Up*5.f;
     Link(I*4,Lower,FMath::Lerp(Lower,Top,.68f),3.2f);
     Link(I*4+1,FMath::Lerp(Lower,Top,.45f),Top,1.4f);
     auto *Coil=SuspensionParts[I*4+2].Get();
@@ -723,9 +731,10 @@ void ATerraVehicle::UpdateVisualDetails(){
     SuspensionParts[I*4+3]->SetVisibility(!Tracks&&!(Expedition&&Leaf));
     if(HubDetails.Num()!=WheelCount()*4)continue;
     for(int Branch=0;Branch<2;++Branch){
-      auto *Part=HubDetails[I*4+Branch].Get();Part->SetVisibility(!Tracks&&Wishbone);
+      auto *Part=HubDetails[I*4+Branch].Get();Part->SetVisibility(!Tracks&&FrameMount.Split);
       const FVector A=Pivot(true,Branch!=0);
-      const FVector Upper=Joint+Up*11.f,UD=Upper-A;Part->SetWorldLocationAndRotation((A+Upper)*.5f,FRotationMatrix::MakeFromZ(UD).ToQuat());
+      const FVector Upper=FiveLink?Joint+Up*16.-Steering.GetAxisY()*(Side*5.)+AxisX*(Branch?4.:-4.):Joint+Up*11.f;
+      const FVector UD=Upper-A;Part->SetWorldLocationAndRotation((A+Upper)*.5f,FRotationMatrix::MakeFromZ(UD).ToQuat());
       Part->SetWorldScale3D(FVector(.038,.038,UD.Size()/100.f));
     }
     auto *Caliper=HubDetails[I*4+2].Get();
@@ -771,7 +780,28 @@ void ATerraVehicle::UpdateVisualDetails(){
     // Lower wishbone fork, separate rear links and ball-joint ends.
     if(!Beam){
       const FVector LowerBall=ArmB,Ahead=Pivot(false,true);
-      Rod(0,Ahead,LowerBall,VehicleIndex==4?2.4f:1.8f);
+      Rod(0,Ahead,ForwardBall,VehicleIndex==4?2.4f:1.8f);
+      if(FiveLink){
+        // Separate inboard bushes and outer ball joints. A clevis carries
+        // the lower end of the strut around the shaft and onto one arm.
+        const FVector Across=(Ahead-ForwardBall).GetSafeNormal();
+        const FVector ForkAxis=FVector::CrossProduct(Across,Up).GetSafeNormal();
+        for(double Sign:{-1.,1.}){
+          const FVector Eye=SpringFoot+Across*(Sign*3.65);
+          const FVector Bend=FMath::Lerp(Eye,Lower,.48)+ForkAxis*(Sign*2.);
+          Rod(0,Eye,Bend,1.7f);
+          Rod(0,Bend,Lower,1.95f);
+          Rod(1,Eye-Across*.95,Eye+Across*.95,1.56f);
+        }
+        Rod(5,SpringFoot-Across*4.4,SpringFoot+Across*4.4,3.1f);
+        Rod(0,LowerBall,ForwardBall,2.75f);
+        Rod(0,(LowerBall+ForwardBall)*.5,Joint,2.65f);
+        const FVector ArmCentre=Joint+Up*16.-Out*5.;
+        Rod(0,Joint,ArmCentre,2.65f);
+        Rod(0,ArmCentre-AxisX*4.,ArmCentre+AxisX*4.,2.45f);
+        Ball(2,ForwardBall,FVector(6.2));
+        for(double Sign:{-1.,1.})Ball(2,ArmCentre+AxisX*(Sign*4.),FVector(5.4));
+      }
       if(Wishbone){
         // The damper pin lies on a bridge spanning the moving fork. Use
         // the same fraction on each branch, including at full steering.
@@ -790,7 +820,7 @@ void ATerraVehicle::UpdateVisualDetails(){
       }
       Ball(2,LowerBall,FVector(7));
       if(Wishbone)Ball(2,Joint+Up*11.f,FVector(6));
-      if(!Front){
+      if(!Front&&!FiveLink){
         Rod(0,At(X-27.f,Side*StockTrack*31.f,-3.f),Joint+Steering.RotateVector(FVector(9,0,6)),1.65f);
         Rod(0,At(X+32.f,Side*StockTrack*30.f,-11.f),Joint+Steering.RotateVector(FVector(-9,0,-1)),1.7f);
       }
@@ -800,12 +830,13 @@ void ATerraVehicle::UpdateVisualDetails(){
     }
     // MacPherson struts have no upper wishbone. A real steering arm and
     // rack tie rod follows the upright angle and vertical wheel travel.
-    if(Front||FMath::Abs(WheelState[I].Angle)>.001f){
+    if(Front||FiveLink||FMath::Abs(WheelState[I].Angle)>.001f){
       const FVector Rack=At(X-20.f,Side*StockTrack*22.f,Beam&&!ModernG?-7.f:AxleRestZ+9.f);
       const FVector SteeringArm=Joint+Steering.RotateVector(FVector(-12,-Side*1.5f,3));
       if(!Expedition){Rod(1,Rack,SteeringArm,1.10f);Ball(2,SteeringArm,FVector(4.2f));
         const FVector BootEnd=FMath::Lerp(Rack,SteeringArm,.34f);Boot(Rack,BootEnd,2.2f);}
-      Rod(0,Joint-Up*7.f,Joint+Up*10.f,2.3f);
+      if(!FiveLink)Rod(0,Joint-Up*7.f,Joint+Up*10.f,2.3f);
+      else Rod(0,Joint,SteeringArm,1.95f);
     }
     // Configured driven axles retain their hardware when a transfer case is
     // shifted into 2H. A factory FWD Civic has no decorative rear halfshafts.
