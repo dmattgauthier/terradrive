@@ -224,18 +224,18 @@ void MountCheck(ATerraVehicle* V,const FString& Label,TFunctionRef<void(const FS
   const bool Fork=Id==1||Id==4||Id==7||Id==8,FiveLink=Id==5;
   for(int I=0;Fit&&I<Corners;++I){
     const FTransform Arm=V->SuspensionParts[I*4+3]->GetComponentTransform();
-    const FVector A=End(Arm,-1),Ball=End(Arm,1);
-    const FVector Local=V->GetActorTransform().InverseTransformPosition(A);
+    const FVector Aft=End(Arm,-1),AftBall=End(Arm,1);
+    const FVector Local=V->GetActorTransform().InverseTransformPosition(Aft);
     const float Rest=100.f*(V->SpecValue(TEXT("tireRadius"))+V->SpecValue(TEXT("factoryPortalLiftM"))-V->SpecValue(TEXT("cgHeight")));
-    Fit&=AtSeat(A)&&FMath::Abs(Local.Z-Rest+(Id==8?6:4))<.12;
+    Fit&=AtSeat(Aft)&&FMath::Abs(Local.Z-Rest+(Id==8?6:4))<.12;
     int Links=0;
-    FVector B=FVector::ZeroVector,C=FVector::ZeroVector;
+    FVector Ahead=FVector::ZeroVector,ForwardBall=FVector::ZeroVector;
     for(int J=0;J<Rods->GetInstanceCount();++J){
       FTransform Link;
       if(Rods->GetInstanceTransform(J,Link,true)&&AtSeat(End(Link,-1))&&
-          FMath::Abs(FVector::Dist(End(Link,1),Ball)-(FiveLink?8.:0.))<.12){
-        B=End(Link,-1);
-        C=End(Link,1);
+          FMath::Abs(FVector::Dist(End(Link,1),AftBall)-(FiveLink?8.:0.))<.12){
+        Ahead=End(Link,-1);
+        ForwardBall=End(Link,1);
         Links++;
       }
     }
@@ -248,10 +248,28 @@ void MountCheck(ATerraVehicle* V,const FString& Label,TFunctionRef<void(const FS
         Tips[K]=End(Branch->GetComponentTransform(),1);
       }
       const FVector Lower=End(V->SuspensionParts[I*4]->GetComponentTransform(),-1);
-      const FVector Foot=FiveLink?FMath::Lerp(B,C,.65):Lower;
+      const FVector Foot=FiveLink?FMath::Lerp(Ahead,ForwardBall,.65):Lower;
       if(FiveLink){
         const FVector Top=End(V->SuspensionParts[I*4+1]->GetComponentTransform(),1);
-        Fit&=(Tips[1]-Tips[0]).Equals(C-B,.12)&&Lower.Equals(FMath::Lerp(Foot,Top,.315),.12);
+        // Compare joint span with joint span, independent of link length.
+        Fit&=(Tips[1]-Tips[0]).Equals(ForwardBall-AftBall,.12)&&Lower.Equals(FMath::Lerp(Foot,Top,.315),.12);
+        // Both sides of the strut fork must run from opposite ends of
+        // the cross pin to the foot of the damper, with no gap at the bend.
+        const FVector Across=(Ahead-ForwardBall).GetSafeNormal();
+        for(double Sign:{-1.,1.}){
+          const FVector Eye=Foot+Across*(Sign*3.65);
+          int Paths=0;
+          for(int J=0;J<Rods->GetInstanceCount();++J){
+            FTransform First;
+            if(!Rods->GetInstanceTransform(J,First,true)||!End(First,-1).Equals(Eye,.12))continue;
+            for(int K=0;K<Rods->GetInstanceCount();++K){
+              FTransform Second;
+              if(Rods->GetInstanceTransform(K,Second,true)&&End(First,1).Equals(End(Second,-1),.12)&&
+                 End(Second,1).Equals(Lower,.12))++Paths;
+            }
+          }
+          Fit&=Paths==1;
+        }
       }
       int Found=0;
       for(int J=0;J<Pins->GetInstanceCount();++J){
@@ -259,7 +277,7 @@ void MountCheck(ATerraVehicle* V,const FString& Label,TFunctionRef<void(const FS
         if(Pins->GetInstanceTransform(J,Pin,true)&&Pin.GetLocation().Equals(Foot,.12)&&
             FMath::Abs(Pin.GetScale3D().X-(FiveLink?.062:.081))<.0001)++Found;
       }
-      Fit&=Found==1&&(FiveLink||Foot.Equals(FMath::Lerp((A+B)*.5,Ball,.71),.12));
+      Fit&=Found==1&&(FiveLink||Foot.Equals(FMath::Lerp((Aft+Ahead)*.5,AftBall,.71),.12));
     }
     if(Fit)Joined++;
   }
