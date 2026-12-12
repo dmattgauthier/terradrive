@@ -100,7 +100,7 @@ function envelope(spec,axles,axle,side,tire){
   }
   angles.sort((a,b)=>a-b);
   const width=axle?(spec.rearTireWidth??spec.tireWidth):spec.tireWidth;
-  const r=Math.max(base,tire.radius),w=Math.max(.5*width,tire.halfWidth*width/spec.tireWidth);
+  const r=Math.max(base,tire.radius),w=Math.max(.5*width,tire.halfWidth);
   const advance=angles.reduce((d,t,i)=>i?Math.max(d,t-angles[i-1]):0,0);
   const margin=.005+2*Math.hypot(r,w)*Math.sin(advance/4);
   return {angles,x,z,low,high,radius:(r+margin)/Math.cos(Math.PI/32),width:2*(w+margin)};
@@ -115,9 +115,10 @@ for(const index of indices){
   try{
     view.root.updateMatrixWorld(true);
     const axles=spec.axleOffsetsM??[spec.wheelbase*.5,-spec.wheelbase*.5];
-    const tire=rotatingEnvelope(parts.tire);
+    const tire=rotatingEnvelope(parts.tire),rear=parts.rearTire?rotatingEnvelope(parts.rearTire):tire;
+    if(spec.rearTireSize)assert.ok(rear.halfWidth>tire.halfWidth);
     for(const axle of axles.keys())for(const side of [-1,1]){
-      const {angles,...shape}=envelope(spec,axles,axle,side,tire);
+      const {angles,...shape}=envelope(spec,axles,axle,side,axle?rear:tire);
       const sweep=prepareWheelSweep(view,shape);
       let minimum=Infinity,worstDeg,firstCollision=null;
       for(const yaw of angles){

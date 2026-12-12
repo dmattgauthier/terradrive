@@ -66,8 +66,15 @@ function matId(m){
  matIds.set(m.uuid,id);mats.push({id,...record});return id;
 }
 function exportObj(name,group,excludeCanvas=false,rimSide=0){
+ let sizeMark=false;
  group.updateMatrixWorld(true);let lines=['# Converted directly from Terra Drive 1.15 source. Metres baked to Unreal centimetres.'],offset=1,slots=[];
  group.traverse(obj=>{if(!obj.isMesh||!obj.visible||(rimSide&&!mountedOn(obj,rimSide)))return;const n=obj.isInstancedMesh?obj.count:1;
+ if(name.endsWith('_tire')){
+   // The last group uses the same rubber material as the tread. Taller
+   // replacements inherit everything except the factory size mark.
+   if(obj.userData.factorySize&&!sizeMark){lines.push('# factory size');sizeMark=true;}
+   if(sizeMark&&!obj.userData.factorySize)throw Error(name+' factory size must be the final group');
+ }
  for(let instance=0;instance<n;instance++){
  const matrix=obj.matrixWorld.clone();if(obj.isInstancedMesh){const im=new THREE.Matrix4();obj.getMatrixAt(instance,im);matrix.multiply(im);}
  const geo=obj.geometry,pa=geo.attributes.position,na=geo.attributes.normal,uv=geo.attributes.uv,normalMatrix=new THREE.Matrix3().getNormalMatrix(matrix);
@@ -116,6 +123,7 @@ const vehicles=[];for(const spec of VEHICLES){const {view,parts}=prepareNativeVe
  exportObj(prefix+'_body',view.root,true);
  exportObj(prefix+'_wheel',view.wheels[0].root,true,1);
  exportObj(prefix+'_tire',parts.tire,true);
+ if(parts.rearTire)exportObj(prefix+'_rear_tire',parts.rearTire,true);
  exportObj(prefix+'_rim',parts.rim,true,1);
  exportObj(prefix+'_rim_right',parts.rim,true,-1);
  const rearRim=staggeredRearRim(spec);

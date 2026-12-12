@@ -351,15 +351,21 @@ for(const v of data.vehicles){
  assert.ok(!data.assets.some(a=>[1,2,3].some(stage=>a.name===v.asset+'_tire_'+stage)),v.name+' compounds share factory size geometry');
 }
 // Explicit diameter kits retain the real stock wheel bead; compound stage
-// changes width/traction in native code and shares one immutable mesh per size.
-for(const v of data.vehicles){
+// changes width/traction and shares one immutable mesh per axle fit and size.
+for(const v of data.vehicles)for(const end of v.rearTireSize?['','_rear']:['']){
+ if(v.id==='urus-performante')assert.equal(v.rearTireSize,'325/35R22');
  const stockIn=v.tireRadius*2/.0254;if(stockIn>=50)continue;
  const bead=Number(v.tireSize.match(/R(\d+)/)[1])*.0254*.5*.97*100;
- const stock=fs.readFileSync(path.join(root,'SourceAssets',v.asset+'_tire.obj'),'utf8').split('\n').filter(l=>l.startsWith('v ')).map(l=>l.slice(2).split(' ').map(Number));
+ const stockText=fs.readFileSync(path.join(root,'SourceAssets',v.asset+end+'_tire.obj'),'utf8');
+ assert.ok(stockText.includes('# factory size'),'raised factory size on '+v.asset+end);
+ const stock=stockText.split('\n').filter(l=>l.startsWith('v ')).map(l=>l.slice(2).split(' ').map(Number));
  const stockMin=stock.reduce((a,p)=>Math.min(a,Math.hypot(p[0],p[2])),Infinity),stockWidth=stock.reduce((a,p)=>[Math.min(a[0],p[1]),Math.max(a[1],p[1])],[Infinity,-Infinity]);
  for(const fit of v.tireFits){
-  const name=v.asset+'_tire_size'+fit.stage+'_0';assert.ok(data.assets.some(a=>a.name===name),'explicit tire mesh '+name);
-  const positions=fs.readFileSync(path.join(root,'SourceAssets',name+'.obj'),'utf8').split('\n').filter(l=>l.startsWith('v ')).map(l=>l.slice(2).split(' ').map(Number));
+  const name=v.asset+end+'_tire_size'+fit.stage+'_0';assert.ok(data.assets.some(a=>a.name===name),'explicit tire mesh '+name);
+  const kitText=fs.readFileSync(path.join(root,'SourceAssets',name+'.obj'),'utf8');
+  assert.ok(!kitText.includes('# factory size'),'no stock size on '+name);
+  const positions=kitText.split('\n').filter(l=>l.startsWith('v ')).map(l=>l.slice(2).split(' ').map(Number));
+  assert.ok(positions.length<stock.length,'stock size geometry was omitted');
   const radial=positions.map(p=>Math.hypot(p[0],p[2])),min=radial.reduce((a,b)=>Math.min(a,b),Infinity),max=radial.reduce((a,b)=>Math.max(a,b),0),diameter=fit.diameterInches,width=positions.reduce((a,p)=>[Math.min(a[0],p[1]),Math.max(a[1],p[1])],[Infinity,-Infinity]);
   assert.ok(Math.abs(min-stockMin)<.02,v.name+' explicit kit bead stays seated');assert.ok(Math.abs(max-diameter*.0254*50)<.6,v.name+' explicit kit reaches selected diameter');assert.deepEqual(width,stockWidth,v.name+' size mesh avoids applying width scale twice');assert.ok(min<=bead+.05,v.name+' unchanged bead seat');
  }

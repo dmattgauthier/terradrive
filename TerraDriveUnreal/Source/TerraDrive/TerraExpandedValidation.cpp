@@ -99,7 +99,7 @@ bool StockWheelClears(const ATerraVehicle* V,int WheelIndex,const TArray<FBodyTr
     Bounds+=Triangle.A;Bounds+=Triangle.B;Bounds+=Triangle.C;
     if(Zone.Intersect(Bounds))Nearby.Add(&Triangle);
   }
-  if(!RearOnly&&Nearby.IsEmpty())return false;
+  if(!Target.SlotField&&Nearby.IsEmpty())return false;
 
   for(int I=0;I<=Steps;++I){
     const double Angle=MinAngle+Step*I;
@@ -174,18 +174,19 @@ void CheckStockTireClearance(ATerraVehicle* V,const FJsonObject& Spec,const FSto
   const bool FactoryTires=V->Garage&&!V->Tracks&&V->UpgradeStage(TerraSim::TireSize)==0&&
     V->UpgradeStage(TerraSim::Tires)==0&&V->UpgradeStage(TerraSim::Wheels)==0&&
     V->UpgradeStage(TerraSim::Suspension)==0&&TerraTireProbeValidation::Load()&&TerraTireProbeValidation::Matches(V);
-  const auto Envelope=TerraTireProbeValidation::MeshEnvelope(V);
-  const bool CookedTargetReady=!Triangles.IsEmpty()&&Envelope.RadiusCM>0&&Envelope.HalfWidthCM>0&&
+  const bool CookedTargetReady=!Triangles.IsEmpty()&&
     (!RearOnly||(TargetSlots.Num()==Target.SlotCount&&MatchedSlots.Num()==Target.SlotCount));
   const FString ModelId=Spec.GetStringField(TEXT("id"));
   const bool Coupe=ModelId==TEXT("subaru-22b-sti");
   for(int I=RearOnly?2:0;I<V->WheelCount();++I){
+    const auto Envelope=TerraTireProbeValidation::MeshEnvelope(V,I);
     const double BumpCM=V->BumpTravel(I<2)*100;
     const double ReboundCM=V->ReboundTravel(I/2)*100;
     // Keep the coupe's independent 180 mm stroke assertion in addition
     // to the per-axle checks below and the full-body triangle sweeps.
     const bool Stroke=!Coupe||FMath::IsNearlyEqual(ReboundCM+BumpCM,18.,.01);
-    const bool Pass=FactoryTires&&CookedTargetReady&&BumpCM>0&&ReboundCM>0&&Stroke&&
+    const bool Pass=FactoryTires&&CookedTargetReady&&Envelope.RadiusCM>0&&Envelope.HalfWidthCM>0&&
+      BumpCM>0&&ReboundCM>0&&Stroke&&
       StockWheelClears(V,I,Triangles,Envelope,BumpCM,ReboundCM,Target);
     const FString Label=RearOnly?FString::Printf(TEXT("stock Grave Digger rear tire %d clears cooked %s by 5 mm through full travel and steering"),I,Target.Name):
       Coupe?FString::Printf(TEXT("stock 22B tire %d clears cooked body by 5 mm over 180 mm total travel and full steering"),I):
@@ -271,6 +272,11 @@ void CheckTireFitments(ATerraVehicle* V,const FJsonObject& Spec,
     for(int Axle=1;Axle<V->AxleCount();++Axle)
       Separated&=V->AxleOffsetM(Axle-1)-V->AxleOffsetM(Axle)>Diameter*.0254f+.05f;
     Probes&=TerraTireProbeValidation::Matches(V);
+    if(V->VehicleIndex==5){
+      const auto Front=TerraTireProbeValidation::MeshEnvelope(V,0),Rear=TerraTireProbeValidation::MeshEnvelope(V,2);
+      Probes&=Rear.HalfWidthCM>Front.HalfWidthCM+1.8&&FMath::IsNearlyEqual(Rear.RadiusCM,Front.RadiusCM,.1)&&
+        FMath::IsNearlyEqual(V->Wheels[0]->GetComponentScale().Y,V->Wheels[2]->GetComponentScale().Y,.001);
+    }
     const UStaticMesh* FittedRim=V->Rims[0]->GetStaticMesh().Get();
     RimPreserved&=FittedRim&&FMath::IsNearlyEqual(double(FittedRim->GetBounds().SphereRadius),RimRadius,.01);
     const float ExpectedRise=(Diameter-Stock)*.0127f+.035f*Required;
@@ -283,7 +289,7 @@ void CheckTireFitments(ATerraVehicle* V,const FJsonObject& Spec,
     for(int Compound=1;Compound<=V->UpgradeMaxStage(TerraSim::Tires);++Compound){
       V->SetUpgrade(TerraSim::Tires,Compound,false);
       const FVector CompoundScale=V->Wheels[0]->GetComponentScale();
-      IndependentCompound&=V->UpgradeStage(TerraSim::Tires)==Compound&&V->UpgradeStage(TerraSim::TireSize)==Size&&
+      IndependentCompound&=TerraTireProbeValidation::Matches(V)&&V->UpgradeStage(TerraSim::Tires)==Compound&&V->UpgradeStage(TerraSim::TireSize)==Size&&
         FMath::IsNearlyEqual(V->TireDiameter(),Diameter,.01f)&&V->Wheels[0]->GetStaticMesh().Get()==Mesh&&
         FMath::IsNearlyEqual(CompoundScale.X,Scale.X,.0001)&&FMath::IsNearlyEqual(CompoundScale.Z,Scale.Z,.0001)&&
         V->Tuning.Grip>Grip;

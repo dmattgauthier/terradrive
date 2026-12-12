@@ -53,8 +53,8 @@ async function bodySamples(name,spec){
  return {sha256,samples:[...cells.values()]};
 }
 
-function measureClearance(spec,fit,tire,body){
- const r=Math.max(tire.radiusM,tire.maxRadialM),axles=fit.axleOffsetsM;
+function measureClearance(spec,fit,tire,body,rear=tire){
+ const axles=fit.axleOffsetsM;
  const front=fit.maximumSteeringDegrees*deg,rear=front*(spec.bodyStyle==='hummer'?-.25:spec.bodyStyle==='urus'?-.12:0);
  const span=axles.length===3?axles[0]-(axles[1]+axles[2])*.5:spec.wheelbase;
  const ratio=1.21*Math.sqrt(tire.radiusM/spec.tireRadius);
@@ -67,7 +67,8 @@ function measureClearance(spec,fit,tire,body){
   const jounce=(axle?spec.suspension.bumpRearM:spec.suspension.bumpFrontM)??.58*baseTravel;
   const compression=Math.min(stop,Math.max(.055,jounce+.0315*stage));
   const y=spec.tireRadius+compression-.035*stage;
-  const halfWidth=tire.maxAxialHalfWidthM*ratio*(axle?(spec.rearTireWidth??spec.tireWidth)/spec.tireWidth:1);
+  const mesh=axle?rear:tire;
+  const r=Math.max(mesh.radiusM,mesh.maxRadialM),halfWidth=mesh.maxAxialHalfWidthM*ratio;
   const reach=r+halfWidth+.08;
   for(const side of [-1,1]){
    const nearby=body.samples.filter(p=>side*p[0]>0&&Math.abs(p[2]-z)<reach);
@@ -124,7 +125,10 @@ for(const [index,spec] of manifest.vehicles.entries()){
    check(fit.axleOffsetsM[0]===spec.axleOffsetsM[0]&&fit.axleOffsetsM[1]===spec.axleOffsetsM[1]&&spec.axleOffsetsM[2]-fit.axleOffsetsM[2]<.15,label+' bounded tandem axle shift');
    check(fit.axleOffsetsM[1]-fit.axleOffsetsM[2]>=fit.diameterInches*.0254+.08-1e-9,label+' 80 mm tandem tire gap');
   }
-  const clearance=measureClearance(spec,fit,tire,bodies.get(fit.bodyAsset));
+  const rear=tireStages.rearStages?.[i+1];
+  if(spec.rearTireSize)check(rear?.sha256===assets.get(spec.asset+'_rear_tire_size'+fit.stage+'_0')?.sha256&&
+    rear.maxAxialHalfWidthM>tire.maxAxialHalfWidthM&&Math.abs(rear.maxRadialM-fit.diameterInches*.0127)<.005,label+' rear tread has independent width and same selected diameter');
+  const clearance=measureClearance(spec,fit,tire,bodies.get(fit.bodyAsset),rear);
   check(clearance.minimumSeparatingClearanceM>=.005,label+' sampled 5 mm minimum clearance at full bump and steering '+JSON.stringify(clearance));
   previousInches=fit.diameterInches;previousSuspension=fit.minimumSuspensionStage;
   fits.push({...fit,...clearance});

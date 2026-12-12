@@ -46,9 +46,13 @@ function verifyTireProbes(vehicles, byName) {
     if (row?.id !== vehicle.id || !Array.isArray(row.stages) || row.stages.length !== radii.length) {
       throw new Error(`${file} does not cover the exported tire fits for ${vehicle.id}`);
     }
-    for (const [stage, radius] of radii.entries()) {
-      const name = vehicle.asset + (stage === 0 ? '_tire' : `_tire_size${stage}_0`);
-      const asset = byName.get(name), probe = row.stages[stage];
+    if (vehicle.rearTireSize && row.rearStages?.length !== radii.length) {
+      throw new Error(`${file} missing rear tire fits for ${vehicle.id}`);
+    }
+    const sets = vehicle.rearTireSize ? [['', row.stages], ['_rear', row.rearStages]] : [['', row.stages]];
+    for (const [end, rows] of sets) for (const [stage, radius] of radii.entries()) {
+      const name = vehicle.asset + end + (stage === 0 ? '_tire' : `_tire_size${stage}_0`);
+      const asset = byName.get(name), probe = rows[stage];
       if (probe?.stage !== stage || probe.asset !== name || !isHash(asset?.sha256) || probe.sha256 !== asset.sha256 ||
           probe.radiusM !== radius || !Array.isArray(probe.pointsCm) || !inRange(probe.pointsCm.length, 24, 96) ||
           !probe.pointsCm.every(point => Array.isArray(point) && point.length === 3 && point.every(Number.isFinite))) {

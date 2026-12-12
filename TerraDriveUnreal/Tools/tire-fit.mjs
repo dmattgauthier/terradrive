@@ -149,6 +149,8 @@ export async function bakeTireFits(root,manifest){
  }
  for(const spec of manifest.vehicles){
   const fits=deriveTireFits(spec),base=assetMap.get(spec.asset+'_tire');
+  const rear=spec.rearTireSize?assetMap.get(spec.asset+'_rear_tire'):null;
+  if(spec.rearTireSize&&!rear)throw Error('Missing rear tire '+spec.id);
   spec.tireFits=fits;
   if(!fits.length)continue;
   const body=assetMap.get(spec.asset+'_body');
@@ -158,7 +160,7 @@ export async function bakeTireFits(root,manifest){
    spec.suspension.travelRear??spec.suspension.travel,spec.suspension.bumpFrontM,spec.suspension.bumpRearM,
    spec.trackFront,spec.trackRear,bead];
   const prior=previous?.version===version?previous.vehicles.find(v=>v.id===spec.id&&v.bodySha256===body.sha256&&
-   v.stockTireSha256===base.sha256&&v.liner===liner.id&&JSON.stringify(v.tireFits)===JSON.stringify(fits)&&
+   v.stockTireSha256===base.sha256&&v.rearTireSha256===rear?.sha256&&v.liner===liner.id&&JSON.stringify(v.tireFits)===JSON.stringify(fits)&&
    JSON.stringify(v.geometryInputs)===JSON.stringify(geometryInputs)):null;
   const cacheValid=asset=>{
    if(!asset)return false;
@@ -179,19 +181,21 @@ export async function bakeTireFits(root,manifest){
    geometry.push({name,...result});
    variants.push({name,slots:result.slots,sha256:result.sha256});
   }
-  let tire=null;
-  for(const fit of fits){
-   const name=spec.asset+'_tire_size'+fit.stage+'_0';
-   const cached=prior?.variants.find(v=>v.name===name);
-   if(cacheValid(cached))variants.push(cached);
-   else{
-    tire??=fs.readFileSync(path.join(out,base.name+'.obj'),'utf8');
-    const obj=resizeTireObj(tire,spec.tireRadius*100,fit.diameterInches*1.27,bead);
-    variants.push(makeAsset(out,name,obj,base.slots));
+  for(const mold of rear?[base,rear]:[base]){
+   let tire=null;
+   for(const fit of fits){
+    const name=mold.name+'_size'+fit.stage+'_0';
+    const cached=prior?.variants.find(v=>v.name===name);
+    if(cacheValid(cached))variants.push(cached);
+    else{
+     tire??=fs.readFileSync(path.join(out,mold.name+'.obj'),'utf8').split('\n# factory size\n',1)[0];
+     const obj=resizeTireObj(tire,spec.tireRadius*100,fit.diameterInches*1.27,bead);
+     variants.push(makeAsset(out,name,obj,mold.slots));
+    }
    }
   }
   manifest.assets.push(...variants);
-  results.push({id:spec.id,bodySha256:body.sha256,stockTireSha256:base.sha256,liner:liner.id,geometryInputs,geometry,tireFits:fits,variants});
+  results.push({id:spec.id,bodySha256:body.sha256,stockTireSha256:base.sha256,rearTireSha256:rear?.sha256,liner:liner.id,geometryInputs,geometry,tireFits:fits,variants});
   console.log(JSON.stringify({tireFit:spec.id,sizes:fits.map(f=>[f.diameterInches,f.minimumSuspensionStage]),cutFaces:geometry.map(body=>body.cutFaces)}));
  }
  const report={version,method:'Full bump, steering and tread-width envelopes cut into opaque coachwork; stock and trimmed meshes remain distinct',vehicles:results};

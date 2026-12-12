@@ -254,9 +254,6 @@ void ATerraVehicle::SelectVehicle(int Index, bool StoreCurrentProfile) {
   Tracks = false;
   FrontLocked = RearLocked = CenterLocked = DescentAssist = LowRange = false;
   FourDrive = VehicleIndex != 2 && VehicleIndex != 3;
-  for (auto W : Wheels)
-    W->SetStaticMesh(LoadObject<UStaticMesh>(
-        nullptr, *(TEXT("/Game/Meshes/") + Asset + TEXT("_tire"))));
   // Each wheel has an unbroken barrel and one outboard spoke casting.
   // Side-specific parts preserve lettering, dish and the native spin axis.
   UStaticMesh* LeftRim=LoadObject<UStaticMesh>(nullptr,*(TEXT("/Game/Meshes/")+Asset+TEXT("_rim")));
@@ -295,11 +292,12 @@ void ATerraVehicle::SetTracks(bool Enabled) {
   Tracks = Enabled;
   if (Tracks&&HasFourDrive())
     FourDrive = true;
-  FString Asset = Spec->GetStringField(TEXT("asset"));
-  for (auto W : Wheels)
-    W->SetStaticMesh(LoadObject<UStaticMesh>(
-        nullptr, *(TEXT("/Game/Meshes/") + Asset +
-                   (Tracks ? TEXT("_track") : TEXT("_tire")))));
+  // ApplyUpgrades restores both axle-specific tire molds when tracks come off.
+  if(Tracks){
+    const FString Asset=Spec->GetStringField(TEXT("asset"));
+    auto* Track=LoadObject<UStaticMesh>(nullptr,*(TEXT("/Game/Meshes/")+Asset+TEXT("_track")));
+    for(auto W:Wheels)W->SetStaticMesh(Track);
+  }
   Chassis->SetMassOverrideInKg(NAME_None, Mass + (Tracks ? 380 : 0));
   ApplyUpgrades();
   Notice =

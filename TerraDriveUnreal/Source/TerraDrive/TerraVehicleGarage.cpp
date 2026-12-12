@@ -289,16 +289,21 @@ void ATerraVehicle::ApplyUpgrades(){
   const FString BaseAsset=Spec->GetStringField(TEXT("asset"));
   const auto LoadMesh=[](const FString& Name){return LoadObject<UStaticMesh>(nullptr,*(TEXT("/Game/Meshes/")+Name));};
   FTireFit Fit;
-  UStaticMesh* TireMesh=nullptr;
   if(!Tracks){
+    UStaticMesh *TireMesh=nullptr,*RearMesh=nullptr;
+    auto LoadTires=[&](const FString& Suffix){
+      TireMesh=LoadMesh(BaseAsset+Suffix);
+      RearMesh=StaggeredRims?LoadMesh(BaseAsset+TEXT("_rear")+Suffix):TireMesh;
+      if(!RearMesh)TireMesh=nullptr;
+    };
     if(FindTireFit(Spec.Get(),SizeStage,Fit)&&UpgradeStage(TerraSim::Suspension)>=Fit.MinimumSuspension){
-      TireMesh=LoadMesh(BaseAsset+FString::Printf(TEXT("_tire_size%d_0"),SizeStage));
+      LoadTires(FString::Printf(TEXT("_tire_size%d_0"),SizeStage));
       if(TireMesh&&!Fit.BodyAsset.IsEmpty()&&!LoadMesh(Fit.BodyAsset))TireMesh=nullptr;
       // The factory fallback can keep the game playable, but only the fitted
       // selection is safe to persist when its assets are available.
       if(!TireMesh)GarageTireFitUnavailable=true;
     }
-    if(!TireMesh){SizeStage=0;Fit=FTireFit();TireMesh=LoadMesh(BaseAsset+TEXT("_tire"));}
+    if(!TireMesh){SizeStage=0;Fit=FTireFit();LoadTires(TEXT("_tire"));}
     const FString BodyAsset=Fit.BodyAsset.IsEmpty()?BaseAsset+TEXT("_body"):Fit.BodyAsset;
     if(!Body->GetStaticMesh()||Body->GetStaticMesh()->GetName()!=BodyAsset){
       if(auto* NewBody=LoadMesh(BodyAsset)){
@@ -309,7 +314,7 @@ void ATerraVehicle::ApplyUpgrades(){
         ConfigureCoachworkCollision();
       }
     }
-    for(auto Wheel:Wheels)Wheel->SetStaticMesh(TireMesh);
+    for(int I=0;I<Wheels.Num();++I)Wheels[I]->SetStaticMesh(I<2?TireMesh:RearMesh);
   }
   TireKitSteeringDegrees=Fit.Diameter>0?Fit.Steering:Number(TEXT("stockSteeringDegrees"),SteeringLockDegrees);
   if(Fit.Diameter>0){
@@ -360,7 +365,7 @@ void ATerraVehicle::ApplyUpgrades(){
   Chassis->SetAngularDamping(.6f*Tuning.Stability);
   Chassis->SetCenterOfMass(FVector(0,0,-2.f*Builds[VehicleIndex].Stage[TerraSim::Frame]));
   for(int I=0;I<Wheels.Num();++I){
-    const float AxleWidth=I>=2?Number(TEXT("rearTireWidth"),Number(TEXT("tireWidth"),.285f))/Number(TEXT("tireWidth"),.285f):1.f;
+    const float AxleWidth=I>=2&&!StaggeredRims?Number(TEXT("rearTireWidth"),Number(TEXT("tireWidth"),.285f))/Number(TEXT("tireWidth"),.285f):1.f;
     Wheels[I]->SetRelativeScale3D(Tracks?FVector::OneVector:FVector(TireVisualScale,WidthVisualScale*AxleWidth,TireVisualScale));
     Wheels[I]->SetBoundsScale(Tracks?1.f:1.08f);
   }
