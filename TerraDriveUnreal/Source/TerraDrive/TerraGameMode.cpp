@@ -254,7 +254,7 @@ void ATerraGameMode::Tick(float Dt) {
     if(TerraMechanicalValidation::Tick(V,Dt,Check,Capture))FinishValidation();
     return;
   }
-  if(FParse::Param(FCommandLine::Get(),TEXT("TerraCoachworkOnly"))){
+  if(FParse::Param(FCommandLine::Get(),TEXT("TerraCoachworkOnly"))||FParse::Param(FCommandLine::Get(),TEXT("TerraOrbitOnly"))){
     if(TerraCoachworkValidation::Tick(V,Dt,Check,Capture))FinishValidation();
     return;
   }
