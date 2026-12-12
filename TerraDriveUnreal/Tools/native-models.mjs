@@ -12,37 +12,99 @@ function add(g,geo,mat,p=[0,0,0]){const m=new THREE.Mesh(geo,mat);m.position.set
 function box(g,mat,p,s){return add(g,new THREE.BoxGeometry(...s),mat,p);}
 function rod(g,mat,a,b,r=.025,segments=12){const va=new THREE.Vector3(...a),vb=new THREE.Vector3(...b);const m=add(g,new THREE.CylinderGeometry(r,r,va.distanceTo(vb),segments),mat);m.position.copy(va).add(vb).multiplyScalar(.5);m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),vb.sub(va).normalize());return m;}
 
+// Optional protection uses the area between adjacent axles. Stations in
+// body-local metres are shared with the folded floors and native frame.
+//   rear, front, half tray, lower face, mount x/y, slider x/y, radius
+const shields={
+  jeep:        [-.771,.757,.624,.293,.526,.424,.903,.409,.032],
+  bronco:      [-.752,.730,.647,.291,.543,.417,.925,.408,.034],
+  sedan:       [-.866,.851,.685,.153,.57,.192,.84,.177,.016],
+  van:         [-1.211,1.185,.646,.245,.52,.320,.970,.391,.035],
+  hummer:      [-.860,.853,.792,.243,.65,.268,1.027,.363,.037],
+  urus:        [-.864,.855,.727,.163,.57,.198,.942,.203,.018],
+  earthcruiser:[-.921,.914,.673,.359,.43,.545,1.004,.491,.040],
+  g580:        [-.724,.716,.742,.237,.56,.271,.929,.377,.031],
+  g63:         [-.694,.676,.689,.451,.56,.657,.99,.588,.035],
+  g63six:      [SIX_PICKUP.stepRearZ+.035,SIX_PICKUP.stepFrontZ-.035,.691,.501,.543,.681,1.035,.616,.038],
+  monster:     [-.577,.565,.531,.708,.46,.822,.71,.786,.035],
+  subaru22b:   [-.739,.722,.614,.131,.54,.162,.788,.173,.019]
+};
+
+function fitProtection(armor,spec,offset){
+  const style=spec.bodyStyle,six=style==='g63six';
+  const [aft,fore,w,base,anchor,top,rail,level,r]=shields[style];
+  const a=aft+offset,b=fore+offset,y=base-spec.cgHeight;
+  const mid=(a+b)*.5,run=b-a;
+  const flat=['sedan','subaru22b','urus'].includes(style);
+  const closed=style==='g580'||style==='hummer';
+  // Brake-formed tray with clipped corners, turned edge and drain slots.
+  // The existing front guards stay with the vehicle. A second full-width
+  // ramp cannot articulate with the front tires.
+  const sheet=new THREE.Shape();
+  const dz=run*.5-.012,cut=flat?.054:.086;
+  const points=[[-w+cut,-dz],[w-cut,-dz],[w,-dz+cut],[w,dz-cut],
+                [w-cut,dz],[-w+cut,dz],[-w,dz-cut],[-w,-dz+cut]];
+  points.forEach(([x,z],i)=>sheet[i?'lineTo':'moveTo'](x,z));
+  sheet.closePath();
+  if(!closed)for(const side of [-1,1])for(const f of [-.305,.305]){
+    const hole=new THREE.Path(),x=side*(anchor-.127),z=run*f;
+    hole.absarc(x-.036,z,.009,Math.PI/2,3*Math.PI/2,false);
+    hole.absarc(x+.036,z,.009,-Math.PI/2,Math.PI/2,false);
+    hole.closePath();
+    sheet.holes.push(hole);
+  }
+  const press=add(armor,new THREE.ExtrudeGeometry(sheet,{depth:.007,bevelSegments:2,
+    curveSegments:6,bevelEnabled:true,bevelSize:.0014,bevelThickness:.0014}),steel,[0,y,mid]);
+  press.rotation.x=-Math.PI/2;
+  press.name='optional-formed-undertray';
+
+  const rise=top-base,sill=level-spec.cgHeight;
+  const count=closed?5:3;
+  // Form continuous returned flanges on the long edges. The battery
+  // shield has a solid centre, additional cross stays and no drain holes.
+  for(const side of [-1,1]){
+    const x=side*rail,sx=side*anchor;
+    const height=Math.min(flat?.018:.044,rise);
+    box(armor,steel,[side*(w-.004),y+height*.5,mid],[.009,height,run-2*cut-.025]);
+    const stiff=box(armor,steel,[side*(anchor-.044),y+.016,mid],[.033,.027,run-.081]);
+    stiff.name='undertray-flange-'+side;
+    const slider=flat?box(armor,steel,[x,sill,mid],[r*2.7,r*1.57,run]):
+      rod(armor,steel,[x,sill,a],[x,sill,b],r,20);
+    const tag=six?'g63-six-armor-':'optional-';
+    slider.name=tag+'slider-'+side;
+    for(let j=0;j<count;j++){
+      const z=THREE.MathUtils.lerp(a+.145,b-.145,j/(count-1));
+      const upright=box(armor,steel,[sx,y+rise*.5+.005,z],[.055,rise+.002,.063]);
+      upright.name='tray-attachment-'+side+'-'+j;
+      const mount=rod(armor,steel,[sx,y+rise*.66,z],[x,sill,z],Math.min(.023,.66*r),12);
+      mount.name=tag+'slider-mount-'+side;
+      // Captive washers and shallow hex heads visible from below.
+      add(armor,new THREE.CylinderGeometry(.019,.016,.004,20),steel,[sx,y-.002,z]);
+      add(armor,new THREE.CylinderGeometry(.011,.010,.006,6),chrome,[sx,y-.005,z])
+        .name='tray-fastener-'+side+'-'+j;
+    }
+    for(const z of [a,b]){
+      const dz=z===a?.084:-.084;
+      if(!flat)rod(armor,steel,[x,sill,z],[x-side*.073,sill+.021,z+dz],r*.94,20);
+      else box(armor,steel,[x-side*.024,sill+.006,z],[.092,.024,.025]);
+    }
+  }
+}
+
 export function vehicleAdditions(spec){
   const armor=new THREE.Group(),equipment=new THREE.Group(),half=spec.width*.50;
+  const datum=spec.cgHeight,offset=spec.bodyStyle==='g63six'?0:(.5-spec.frontWeightFraction)*spec.wheelbase;
+  fitProtection(armor,spec,offset);
   if(['monster','subaru22b'].includes(spec.bodyStyle)){
-    // Native originals already contain their factory bumper and cage. Upgrade
-    // armor stays within the axles rather than borrowing another car's overhang.
-    const monster=spec.bodyStyle==='monster',y=(monster?.72:.14)-spec.cgHeight,z=(.5-spec.frontWeightFraction)*spec.wheelbase;
-    box(armor,steel,[0,y,z],[monster?1.12:1.25,.035,spec.wheelbase*.64]);
-    for(const s of [-1,1])rod(armor,steel,[s*(monster?.71:.78),y+.05,z-spec.wheelbase*.24],[s*(monster?.71:.78),y+.05,z+spec.wheelbase*.24],monster?.035:.025);
-    for(const s of [-1,1])rod(equipment,chrome,[s*.40,y+.17,-spec.length*.41+z],[s*.40,y+.17,-spec.length*.41+z-.045],monster?.035:.016);
+    const monster=spec.bodyStyle==='monster';
+    const y=(monster?.89:.31)-datum,z=-spec.length*.41+offset;
+    for(const s of [-1,1]){
+      const x=s*(monster?.235:.40);
+      rod(equipment,chrome,[x,y,z],[x,y,z-.045],monster?.035:.016);
+    }
     return {armor,equipment};
   }
-  const datum=spec.cgHeight,offset=spec.bodyStyle==='g63six'?0:(.5-spec.frontWeightFraction)*spec.wheelbase;
   const front=(hardtopEnds(spec)?.front??(spec.bodyStyle==='g63six'?2.99:spec.bodyStyle==='earthcruiser'?2.70:['g580','g63'].includes(spec.bodyStyle)?2.332:spec.bodyStyle==='van'?3.03:spec.bodyStyle==='hummer'?spec.length*.47:2.43))+offset;
-  const low=(spec.bodyStyle==='g63six'?.46:spec.bodyStyle==='sedan'?.20:.33)-datum;
-  // Folded belly plate, fasteners, tubular rock sliders and three outriggers.
-  box(armor,steel,[0,low,-.15+offset],[spec.bodyStyle==='g63six'?1.39:half*1.48,.045,spec.wheelbase*.72]);
-  for(const side of [-1,1]){
-    const six=spec.bodyStyle==='g63six';
-    const x=side*(half+.035);
-    const a=six?SIX_PICKUP.stepRearZ+.035:-spec.wheelbase*.34+offset;
-    const b=six?SIX_PICKUP.stepFrontZ-.035:spec.wheelbase*.33+offset;
-    const rail=rod(armor,steel,[x,low+.12,a],[x,low+.12,b],spec.bodyStyle==='sedan'?.028:.043);
-    if(six)rail.name='g63-six-armor-slider-'+side;
-    // Keep both ends and all mounts within the wheel-to-wheel opening.
-    for(const z of [a+.15,(a+b)/2,b-.15]){
-      const mount=rod(armor,steel,[side*half*.62,low,z],[x,low+.12,z],.024);
-      if(six)mount.name='g63-six-armor-slider-mount-'+side;
-    }
-    for(const z of [a,b])add(armor,new THREE.CylinderGeometry(.018,.018,.014,6),chrome,[side*half*.55,low-.03,z]);
-  }
-  const bash=box(armor,chrome,[0,low+.17,front-.29],[half*1.22,.045,.38]);bash.rotation.x=-.35;
   if(['earthcruiser','g580','g63','g63six'].includes(spec.bodyStyle)){
     const rear=(spec.bodyStyle==='g63six'?-2.89:spec.bodyStyle==='earthcruiser'?-3.30:['g580','g63'].includes(spec.bodyStyle)?-2.292:-2.37)+offset;
     box(equipment,steel,[0,.34-datum,rear],[.23,.055,.09]);

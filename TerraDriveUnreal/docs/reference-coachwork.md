@@ -127,6 +127,12 @@ The Wrangler, Bronco, Civic, Sprinter, Urus, both combustion AMGs, Grave Digger 
 
 The Civic, Sprinter and trail vehicles use raised display names in their rear license recesses. These are original model labels. The geometry check inspects the rear-facing triangles of each character after the corner forming pass.
 
+### Upgrade protection
+
+The original one-size undertray entered the rear wheel envelope on most vehicles. It could also reach the front tire when turned on the Wrangler, Hummer and others. The 6×6 tray extended over its middle axle. The new plate sizes use each frame and the shortest clear span between neighbouring wheel openings. Their angled outriggers join three or five bracket stations per side. The two electric trucks use sealed centres. [GMC's underbody kit](https://accessories.gmc.com/product/underbody-skid-shield-package-86782341), a [Bronco skid system](https://broncoforge.com/products/ford-bronco-4-door-bellypan-skid-plate-system-rock-hard-4x4) and the [RCI Wrangler mount drawings](https://rcimetalworks.com/media/rci/install-guides/18-Jeep-JLU-Wrangler-Rock-Slider-Installation-Guide.pdf#page=10) inform the sheet returns, recessed heads and outriggers. These are original upgrade designs. The stock front guards and mechanical reinforcements stay on the vehicle.
+
+After export, run `node Tools/validate-armor.mjs` to test all 12 sets, each tire kit and four wheel offsets. The checker uses both axles' actual tread extrema, including the wider rear on the Performante. It encloses the largest compound, adds 5 mm and a pad for motion between sampled angles, and sweeps vertically through the accessories. It checks the open drain slots, closed electric trays and attachment stacks separately. This is a geometric clearance check. It does not certify real equipment.
+
 ## Rims, discs and calipers
 
 Wheel offset (ET) is the distance from the rim center plane to the hub pad. The disc friction plane sits inboard of that pad by the catalog height less half the disc thickness. The values below are in millimeters. A single offset applies at both ends. I used replacement-part catalogs for dimensions, keeping the surface finish of the original equipment.
