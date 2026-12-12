@@ -12,6 +12,7 @@
 #include "Engine/World.h"
 #include "GameFramework/HUD.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInterface.h"
@@ -60,6 +61,48 @@ bool IntersectsTireSweep(const FBodyTriangle& Triangle,TConstArrayView<FPlane> P
     Swap(Polygon,Clipped);
   }
   return true;
+}
+
+// Frame and driveline instances are assembled by the garage, outside the
+// imported coachwork. Use their installed transforms and the dimensions of
+// the 1 m engine primitives. Circumscribe the pipes to include the material
+// between angular samples even when the native cylinder starts on a seam.
+bool AppendMountedParts(const ATerraVehicle* V,TArray<FBodyTriangle>& Triangles){
+  const int Before=Triangles.Num();
+  if(!Before||V->UnderbodyMeshes.Num()!=4)return false;
+  for(int Group=0;Group<V->UnderbodyMeshes.Num();++Group){
+    const auto* Component=V->UnderbodyMeshes[Group].Get();
+    if(!Component||!Component->GetStaticMesh())return false;
+    const bool Pipe=Group>=2;
+    if(Component->GetStaticMesh()->GetName()!=(Pipe?TEXT("Cylinder"):TEXT("Cube")))return false;
+    const int Sides=Pipe?24:4;
+    const double Radius=50./FMath::Cos(UE_DOUBLE_PI/Sides);
+    for(int Instance=0;Instance<Component->GetInstanceCount();++Instance){
+      FTransform World;
+      if(!Component->GetInstanceTransform(Instance,World,true)||World.ContainsNaN())return false;
+      const auto Local=World.GetRelativeTransform(V->GetActorTransform());
+      if(Local.GetScale3D().GetMin()<=0)return false;
+      const FVector Bottom=Local.TransformPosition(FVector(0,0,-50));
+      const FVector Top=Local.TransformPosition(FVector(0,0,50));
+      auto Corner=[&](int I){
+        const double Angle=(2*I+1)*UE_DOUBLE_PI/Sides;
+        return Local.TransformVector(FVector(Radius*FMath::Cos(Angle),Radius*FMath::Sin(Angle),0));
+      };
+      FVector A=Corner(0);
+      for(int I=1;I<=Sides;++I){
+        const FVector B=Corner(I);
+        Triangles.Add({Bottom,Bottom+B,Bottom+A});
+        Triangles.Add({Top,Top+A,Top+B});
+        Triangles.Add({Bottom+A,Bottom+B,Top+A});
+        Triangles.Add({Bottom+B,Top+B,Top+A});
+        A=B;
+      }
+    }
+  }
+  UE_LOG(LogTemp,Display,TEXT("TERRA_STOCK_INSTALLED_MESH vehicle=%d body=%d underbody=%d"),
+    V->VehicleIndex,Before,Triangles.Num()-Before);
+  // The monster truck's tube frame and collectors belong to its body mesh.
+  return V->VehicleIndex==10||Triangles.Num()>Before;
 }
 
 bool StockWheelClears(const ATerraVehicle* V,int WheelIndex,const TArray<FBodyTriangle>& Body,
@@ -174,8 +217,9 @@ void CheckStockTireClearance(ATerraVehicle* V,const FJsonObject& Spec,const FSto
   const bool FactoryTires=V->Garage&&!V->Tracks&&V->UpgradeStage(TerraSim::TireSize)==0&&
     V->UpgradeStage(TerraSim::Tires)==0&&V->UpgradeStage(TerraSim::Wheels)==0&&
     V->UpgradeStage(TerraSim::Suspension)==0&&TerraTireProbeValidation::Load()&&TerraTireProbeValidation::Matches(V);
-  const bool CookedTargetReady=!Triangles.IsEmpty()&&
-    (!RearOnly||(TargetSlots.Num()==Target.SlotCount&&MatchedSlots.Num()==Target.SlotCount));
+  const bool CookedTargetReady=RearOnly?
+    !Triangles.IsEmpty()&&TargetSlots.Num()==Target.SlotCount&&MatchedSlots.Num()==Target.SlotCount:
+    AppendMountedParts(V,Triangles);
   const FString ModelId=Spec.GetStringField(TEXT("id"));
   const bool Coupe=ModelId==TEXT("subaru-22b-sti");
   for(int I=RearOnly?2:0;I<V->WheelCount();++I){

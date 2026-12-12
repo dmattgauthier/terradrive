@@ -16,7 +16,7 @@ namespace TerraMechanicalValidation {
 namespace {
 constexpr int PortalStages=4;
 constexpr int MigrationChecks=9,PersistenceChecks=3,CapabilityChecksPerVehicle=8,
-  StationaryChecksPerTrial=10,GrowthChecksPerVehicle=PortalStages-1,SpinChecksPerVehicle=4,HubFitChecks=1,BodyFitChecks=5,
+  StationaryChecksPerTrial=10,GrowthChecksPerVehicle=PortalStages-1,SpinChecksPerVehicle=4,HubFitChecks=1,BodyFitChecks=13,
   TrackTireChecksPerVehicle=4,TrackCapableVehicles=ATerraVehicle::VehicleCount-3;
 struct FState {
   TWeakObjectPtr<ATerraVehicle> Vehicle;
@@ -285,6 +285,51 @@ void SpinChecks(ATerraVehicle* V,TFunctionRef<void(const FString&,bool,float)> C
     Calipers&=Caliper->IsVisible()&&Caliper->GetComponentQuat().Equals(Steering,.001f)&&
         Caliper->GetComponentLocation().Equals(WheelCenter,.1f)&&
         Caliper->GetStaticMesh()->GetName()==Base+(I%2?TEXT("_caliper_right"):TEXT("_caliper"));
+  }
+  const float Midpoint=(V->AxleOffsetM(0)+V->AxleOffsetM(V->AxleCount()-1))*50.f;
+  const float Drop=V->SpecValue(TEXT("cgHeight"))*100.f;
+  const auto* Pipes=V->UnderbodyMeshes.IsValidIndex(2)?V->UnderbodyMeshes[2].Get():nullptr;
+  auto Termination=[&](const FVector& End,float Outer){
+    int Count=0;
+    for(int I=0;Pipes&&I<Pipes->GetInstanceCount();++I){
+      FTransform T;
+      if(Pipes->GetInstanceTransform(I,T,false)&&T.TransformPosition(FVector(0,0,50)).Equals(End,.12)&&
+          FMath::Abs(50.*T.GetScale3D().X-Outer)<.04)++Count;
+    }
+    return Count==1;
+  };
+  if(V->VehicleIndex<=3||V->VehicleIndex==11||V->VehicleIndex==6){
+    // Authored inlet centres before the body is moved to its CG. The EXP
+    // instead terminates the pipe below the passenger-side cargo locker.
+    FVector Port;
+    float R=3.f;
+    switch(V->VehicleIndex){
+      case 0:Port=FVector(-176.7,-31.9,50.8);break;
+      case 1:Port=FVector(-176.3,-31.9,50.8);break;
+      case 2:Port=FVector(-162.4,-26.4,27.3);R=2.55f;break;
+      case 3:Port=FVector(-226.9,55.7,35.7);R=3.5f;break;
+      case 6:Port=FVector(-304.3,62,43);R=3.5f;break;
+      default:Port=FVector(-180.6,-34.8,25.4);break;
+    }
+    Port+=FVector(Midpoint,0,-Drop);
+    Check(Label+TEXT("single exhaust follows the installed silencer or rear outlet"),Termination(Port,R),Port.X);
+  }else if(V->VehicleIndex==5){
+    int Pairs=0;
+    for(float S:{-1.f,1.f})if(Termination(FVector(-240.4,S*64.7,-19.3),2.6f)&&
+          Termination(FVector(-237.3,S*79.9,-19.),2.6f))++Pairs;
+    Check(Label+TEXT("twin feeds split behind the four dark tailpipe bores"),Pairs==2,Pairs);
+  }else if(V->VehicleIndex==4){
+    const auto* Covers=V->UnderbodyMeshes.IsValidIndex(1)?V->UnderbodyMeshes[1].Get():nullptr;
+    int Recessed=0,Protruding=0;
+    for(int I=0;Covers&&I<Covers->GetInstanceCount();++I){
+      FTransform T;if(!Covers->GetInstanceTransform(I,T,false))continue;
+      const FVector Size=T.GetScale3D()*100.;
+      if(FMath::Abs(T.GetLocation().X-Midpoint)>103.||Size.Y<60.)continue;
+      const double AboveFloor=T.GetLocation().Z+Drop-Size.Z*.5-V->SpecValue(TEXT("clearance"))*100.;
+      if(AboveFloor<3.)++Protruding;
+      if(AboveFloor>20.&&AboveFloor<24.)++Recessed;
+    }
+    Check(Label+TEXT("3X pack modules sit above the outer shield pressings"),Recessed==14&&Protruding==0,Recessed);
   }
   if(V->VehicleIndex==7||V->VehicleIndex==8||V->VehicleIndex==9){
     const float Front=V->AxleOffsetM(0)*100.f;

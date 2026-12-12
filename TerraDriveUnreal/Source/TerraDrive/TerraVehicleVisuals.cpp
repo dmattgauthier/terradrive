@@ -1,4 +1,5 @@
 #include "TerraVehicle.h"
+#include <initializer_list>
 #include "Components/StaticMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/BoxComponent.h"
@@ -115,12 +116,17 @@ void ATerraVehicle::UpdateUnderbodyDetails(const FString& Style,TerraSim::MotorL
   const float Front=AxleOffsetM(0)*100.f,Rear=AxleOffsetM(AxleCount()-1)*100.f;
   const float Span=Front-Rear,Middle=(Front+Rear)*.5f;
   const float HalfRail=Number(TEXT("bodyWidthM"),Number(TEXT("width"),1.8f))*(Unibody?34.f:28.f);
+  const bool Expedition=Style==TEXT("earthcruiser"),Van=Style==TEXT("van");
+  const bool Trail=Style==TEXT("jeep")||Style==TEXT("bronco");
+  const bool Boxer=Style==TEXT("subaru22b"),Sport=Style==TEXT("sedan"),Urus=Style==TEXT("urus");
+  const float FrontRail=Sport||Boxer?31.f:Trail?33.f:Van?35.f:34.f;
+  const float BackRail=Trail||Van?49.f:Boxer?51.f:54.f;
+  const float WaistRail=FMath::Min(HalfRail,Van?52.f:57.f);
   const float Clearance=Number(TEXT("clearance"),.22f),Floor=(Clearance-CG)*100.f;
   const float CaseZ=TransferHeight(CG,Clearance),CaseX=TransferLocation(Wheelbase,Transverse,Front);
   const float RailZ=ModernG?(Six?68.1f:Squared?65.7f:38.6f)-CG*100.f:Floor+(Unibody?12.f:15.f);
   if(!Monster){
     for(float Side:{-1.f,1.f}){
-      const float Y=Side*HalfRail,Wide=Unibody?12.f:8.f;
       if(ModernG){
         // Reinforcement along the inside of the formed rails. Their front
         // ends turn in ahead of the footwell to leave the tire sweep clear.
@@ -140,19 +146,78 @@ void ATerraVehicle::UpdateUnderbodyDetails(const FString& Style,TerraSim::MotorL
         Brace(Bend,Nose);
         continue;
       }
-      Panel(FramePanel,FVector(Middle,Y,RailZ),FVector(Span-34.f,Wide+Frame,Unibody?7.f:12.f));
-      for(float Axle:{Front,Rear}){
-        const FVector Start(Axle+FMath::Sign(Middle-Axle)*17.f,Y,RailZ);
-        const FVector End(Axle-FMath::Sign(Middle-Axle)*29.f,Y*.81f,RailZ+11.f);
-        const FVector Delta=End-Start;
-        Panel(FramePanel,(Start+End)*.5f,FVector(Delta.Size(),Wide+Frame,8.f),FRotationMatrix::MakeFromX(Delta).ToQuat());
+      // The EXP's channel sections and the 3X battery perimeter are formed
+      // with the body. Line the inner faces instead of adding a second,
+      // wider ladder frame under the steering knuckles.
+      const float Web=Frame+(Unibody?8.f:6.8f);
+      auto WebSegment=[&](const FVector& A,const FVector& B,float Height){
+        const FVector Delta=B-A;
+        Panel(FramePanel,(A+B)*.5f,FVector(Delta.Size()+.6f,Web,Height),
+              FRotationMatrix::MakeFromX(Delta).ToQuat());
+      };
+      if(Expedition){
+        const float Z=54.5f-CG*100.f;
+        const FVector Turn1(Middle+66.f,Side*43.f,Z),Turn2(Middle+109.f,Side*31.5f,Z);
+        WebSegment(FVector(Middle-306.f,Side*43.f,Z),Turn1,19.f);
+        WebSegment(Turn1,Turn2,19.f);
+        WebSegment(Turn2,FVector(Middle+224.f,Side*31.5f,Z),19.f);
+        continue;
+      }
+      if(Hummer){
+        const FVector Nose(Middle+111.f,Side*35.f,Floor+21.f);
+        const FVector Waist(Middle+91.f,Side*75.f,Floor+14.f);
+        const FVector Tail(Middle-95.f,Side*75.f,Floor+14.f);
+        const FVector Bend(Middle-117.f,Side*50.f,Floor+19.f);
+        WebSegment(FVector(Front+33.f,Side*35.f,Floor+25.f),Nose,10.f);
+        WebSegment(Nose,Waist,10.f);WebSegment(Waist,Tail,10.f);WebSegment(Tail,Bend,10.f);
+        WebSegment(Bend,FVector(Rear-31.f,Side*50.f,Floor+25.f),10.f);
+        continue;
+      }
+      // Hold the frame inboard over the entire steered wheel. The raised
+      // rear kick-up spans the axle and the exhaust at full jounce.
+      const float Depth=Unibody&&!Van?7.f:11.f;
+      const float NoseY=Side*FrontRail,RearY=Side*BackRail;
+      const float RaisedFront=RailZ+(Trail?22.f:Unibody?8.f:13.f);
+      const float RaisedRear=RailZ+(Trail?23.f:Van?27.f:7.f);
+      const FVector Tail(Rear-43.f,RearY,RaisedRear),Heel(Rear+23.f,RearY,RaisedRear);
+      const FVector Foot(Rear+55.f,Side*WaistRail,RailZ);
+      const FVector Toe(Front-68.f,Side*WaistRail,RailZ);
+      const FVector Bend(Front-46.f,NoseY,RailZ+3.f),Over(Front-22.f,NoseY,RaisedFront);
+      WebSegment(Tail,Heel,Depth);
+      WebSegment(Heel,Foot,Depth);WebSegment(Foot,Toe,Depth);
+      WebSegment(Toe,Bend,Depth);WebSegment(Bend,Over,Depth);
+      WebSegment(Over,FVector(Front+47.f,NoseY,RaisedFront),Depth);
+      // Lower flange and two formed attachment pads on either sill.
+      Panel(FramePanel,(Foot+Toe)*.5f-FVector(0,0,Depth*.48f),FVector(Toe.X-Foot.X,Web+1.6f,.85f));
+      for(float F:{.22f,.78f}){
+        const FVector Point=FMath::Lerp(Foot,Toe,F);
+        Panel(FramePanel,Point+FVector(0,Side*6.f,1.f),FVector(9.f,15.f,Depth*.71f));
+        Pipe(RubberPipe,Point+FVector(0,Side*10.f,3.f),Point+FVector(0,Side*10.f,8.f),3.6f);
       }
     }
-    for(float Axle:{Front-22.f,Middle,Rear+28.f}){
-      const float HalfSpan=ModernG&&Axle>Middle?39.f:HalfRail;
-      Panel(FramePanel,FVector(Axle,0,RailZ+1.f),FVector(Unibody?18.f:12.f,HalfSpan*2.f,8.f));
+    if(ModernG){
+      for(float Axle:{Front-22.f,Middle,Rear+28.f}){
+        const float HalfSpan=Axle>Middle?39.f:HalfRail;
+        Panel(FramePanel,FVector(Axle,0,RailZ+1.f),FVector(12.f,HalfSpan*2.f,8.f));
+      }
+    }else if(!Expedition){
+      auto Bridge=[&](float X,float Y,float Z,float Length=10.f){
+        Panel(FramePanel,FVector(X,0,Z),FVector(Length,2*Y,7.f));
+      };
+      if(Hummer){
+        Bridge(Front+30.f,35.f,Floor+25.f);
+        Bridge(Rear-28.f,50.f,Floor+25.f);
+      }else{
+        const float FrontZ=RailZ+(Trail?22.f:8.f);
+        const float RearZ=RailZ+(Trail?23.f:Van?27.f:7.f);
+        Bridge(Front+39.f,FrontRail,FrontZ);
+        Bridge(Front-25.f,FrontRail,FrontZ);
+        Bridge(Middle+12.f,WaistRail,RailZ+2.f,Unibody?14.f:10.f);
+        Bridge(Rear+56.f,WaistRail,RailZ+3.f);
+        Bridge(Rear-40.f,BackRail,RearZ);
+      }
     }
-    const float SkidWidth=(ModernG?88.f:HalfRail*2.f)*(BodyStage?1.05f:.83f);
+    const float SkidWidth=(ModernG?88.f:Expedition?78.f:FrontRail*2.f+3.f)*(BodyStage?1.05f:.94f);
     if(Hummer){
       // Join the 3X motor cover to the rear edge of the formed silver
       // apron in hummer-body.mjs. A flat truck skid intercepted the ramp
@@ -226,62 +291,166 @@ void ATerraVehicle::UpdateUnderbodyDetails(const FString& Style,TerraSim::MotorL
         }
       }else Motor(FVector(AxleX+12.f,0,MotorZ),12.f);
     }
-    const float PackLength=Span*(Hummer?.73f:G580?.64f:.58f),PackWidth=HalfRail*2.f*(Hummer?1.08f:G580?.88f:.90f);
-    const bool ShaftTunnel=Layout==TerraSim::MotorLayout::Single;
-    const float PackX=Middle-(ShaftTunnel?27.f:0.f);
-    // A single-motor conversion retains the longitudinal driveshaft.
-    // Keep the pack and its two shields out of the shaft and joint tunnel.
-    const float TrayWidth=ShaftTunnel?(PackWidth-36.f)*.5f:PackWidth;
-    const float TrayOffset=ShaftTunnel?18.f+TrayWidth*.5f:0.f;
-    for(int Tray=0;Tray<(ShaftTunnel?2:1);++Tray){
-      const float Y=(Tray?1.f:-1.f)*TrayOffset;
-      Panel(FramePanel,FVector(PackX,Y,Floor+10.f),FVector(PackLength,TrayWidth,17.f));
-      Panel(AlloyPanel,FVector(PackX,Y,Floor+2.f),FVector(PackLength+9.f,TrayWidth+7.f,3.f+Frame));
-      for(float Offset:{-.34f,0.f,.34f})
-        Panel(FramePanel,FVector(PackX+PackLength*Offset,Y,Floor),FVector(3.6f,TrayWidth*.87f,2.2f));
-    }
-    for(float Side:{-1.f,1.f}){
-      Panel(FramePanel,FVector(PackX,Side*(PackWidth*.5f-4.f),Floor+.5f),FVector(PackLength-7.f,3.f,3.f));
-      for(float Offset:{-.36f,-.18f,0.f,.18f,.36f})
-        Panel(FramePanel,FVector(PackX+Offset*PackLength,Side*(PackWidth*.5f-4.f),Floor+.3f),FVector(3.6f,3.6f,2.f));
-      Pipe(RubberPipe,FVector(PackX-PackLength*.45f,Side*(PackWidth*.5f+3.f),Floor+12),
-        FVector(PackX+PackLength*.45f,Side*(PackWidth*.5f+3.f),Floor+12),1.45f);
+    if(Hummer){
+      // The five stamped shields and structural case already form the
+      // lower surface. Recess the upper cell modules above those ribs.
+      for(int Row=-3;Row<=3;++Row){
+        for(float S:{-1.f,1.f}){
+          const FVector Module(Middle+26.f*Row,S*37.f,Floor+15.f);
+          Panel(FramePanel,Module,FVector(25.f,69.f,14.f));
+          Panel(AlloyPanel,Module+FVector(0,0,7.5f),FVector(24.f,67.f,1.f));
+        }
+      }
+      for(float S:{-1.f,1.f})Pipe(RubberPipe,FVector(Middle-94.f,S*73.f,Floor+22.f),
+        FVector(Middle+91.f,S*73.f,Floor+22.f),1.55f);
+    }else{
+      const float PackLength=Span*(G580?.64f:.58f),PackWidth=HalfRail*2.f*(G580?.88f:.90f);
+      const bool ShaftTunnel=Layout==TerraSim::MotorLayout::Single;
+      const float PackX=Middle-(ShaftTunnel?27.f:0.f);
+      // A single-motor conversion retains the longitudinal driveshaft.
+      // Keep the pack and its two shields out of the shaft and joint tunnel.
+      const float TrayWidth=ShaftTunnel?(PackWidth-36.f)*.5f:PackWidth;
+      const float TrayOffset=ShaftTunnel?18.f+TrayWidth*.5f:0.f;
+      for(int Tray=0;Tray<(ShaftTunnel?2:1);++Tray){
+        const float Y=(Tray?1.f:-1.f)*TrayOffset;
+        Panel(FramePanel,FVector(PackX,Y,Floor+10.f),FVector(PackLength,TrayWidth,17.f));
+        Panel(AlloyPanel,FVector(PackX,Y,Floor+2.f),FVector(PackLength+9.f,TrayWidth+7.f,3.f+Frame));
+        for(float Offset:{-.34f,0.f,.34f})
+          Panel(FramePanel,FVector(PackX+PackLength*Offset,Y,Floor),FVector(3.6f,TrayWidth*.87f,2.2f));
+      }
+      for(float Side:{-1.f,1.f}){
+        Panel(FramePanel,FVector(PackX,Side*(PackWidth*.5f-4.f),Floor+.5f),FVector(PackLength-7.f,3.f,3.f));
+        for(float Offset:{-.36f,-.18f,0.f,.18f,.36f})
+          Panel(FramePanel,FVector(PackX+Offset*PackLength,Side*(PackWidth*.5f-4.f),Floor+.3f),FVector(3.6f,3.6f,2.f));
+        Pipe(RubberPipe,FVector(PackX-PackLength*.45f,Side*(PackWidth*.5f+3.f),Floor+12),
+          FVector(PackX+PackLength*.45f,Side*(PackWidth*.5f+3.f),Floor+12),1.45f);
+      }
     }
   }else if(!Monster){
-    const bool Boxer=Style==TEXT("subaru22b");
-    const float EngineX=Front+(Boxer?22.f:7.f),EngineY=Transverse?-15.f:0.f;
-    Panel(FramePanel,FVector(EngineX,EngineY,CaseZ+11.f),FVector(Transverse?34.f:59.f,Transverse?71.f:Boxer?67.f:46.f,35.f));
+    const float EngineX=Front+(Boxer?22.f:7.f),EngineY=Transverse?11.f:0.f;
+    Panel(FramePanel,FVector(EngineX,EngineY,CaseZ+11.f),FVector(Transverse?34.f:59.f,Transverse?45.f:Boxer?67.f:46.f,35.f));
     Panel(AlloyPanel,FVector(EngineX-4.f,EngineY,CaseZ-3.f),FVector(Boxer?35.f:31.f,Boxer?41.f:31.f,7.f));
     for(float Offset:{-10.f,-5.f,0.f,5.f,10.f})
       Panel(FramePanel,FVector(EngineX+Offset-4.f,EngineY,CaseZ-7.f),FVector(1.7f,Boxer?37.f:27.f,2.f));
     if(Transverse){
-      Pipe(SteelPipe,FVector(Front-8.f,9.f,CaseZ+2.f),FVector(Front-8.f,36.f,CaseZ+2.f),12.5f);
+      Pipe(SteelPipe,FVector(Front-8.f,-8.f,CaseZ+2.f),FVector(Front-8.f,-31.f,CaseZ+2.f),12.5f);
+      for(float Y:{-12.f,-17.f,-22.f,-27.f})Pipe(SteelPipe,FVector(Front-8.f,Y-.48f,CaseZ+2.f),
+        FVector(Front-8.f,Y+.48f,CaseZ+2.f),13.4f);
     }else{
       Pipe(SteelPipe,FVector(CaseX,0,CaseZ),FVector(CaseX+24.f,0,CaseZ+1.f),8.2f);
       Pipe(SteelPipe,FVector(CaseX+20.f,0,CaseZ),FVector(EngineX-26.f,0,CaseZ+5.f),10.f);
       Pipe(SteelPipe,FVector(EngineX-33.f,0,CaseZ+4.f),FVector(EngineX-22.f,0,CaseZ+6.f),15.f);
     }
-    const bool SideExit=Squared||Six;
-    const bool Twin=SideExit||Style==TEXT("urus");
-    const float TankY=Transverse?0.f:-HalfRail*.54f,TankWidth=Transverse?HalfRail*1.48f:HalfRail*.71f;
-    const float TankX=Rear+(AxleCount()==3?56.f:33.f);
-    Panel(FramePanel,FVector(TankX,TankY,Floor+13.f),FVector(48.f,TankWidth,17.f));
-    for(float Offset:{-15.f,15.f})
-      Panel(AlloyPanel,FVector(TankX+Offset,TankY,Floor+4.f),FVector(3.f,TankWidth+3.f,2.1f));
-    for(float Side:{-1.f,1.f}){
-      if(!Twin&&Side<0)continue;
-      const float Y=Side*HalfRail*.69f,ExitX=Squared?Middle-34.f:Six?14.6f:Rear-Number(TEXT("length"),4.8f)*18.f;
+    // The two trucks run long tanks along the passenger rail. The W906
+    // carries its tank on the other side. Leave a separate shaft tunnel
+    // between the two lobes on the AWD cars.
+    auto Tank=[&](float X,float Y,float Length,float TankWidth,float Depth,float Lower){
+      const float Base=Floor+Lower;
+      Panel(FramePanel,FVector(X,Y,Base+Depth*.5f),FVector(Length,TankWidth,Depth));
+      Panel(FramePanel,FVector(X,Y,Base+Depth*.47f),FVector(Length+2.f,TankWidth+2.f,1.65f));
+      for(float Offset:{-.31f,.31f}){
+        const float StrapX=X+Length*Offset;
+        Panel(AlloyPanel,FVector(StrapX,Y,Base-.48f),FVector(3.8f,TankWidth+2.6f,1.05f));
+        for(float S:{-1.f,1.f}){
+          Panel(AlloyPanel,FVector(StrapX,Y+S*(TankWidth*.5f+.78f),Base+.5f*Depth),
+                FVector(3.8f,1.1f,Depth+1.8f));
+        }
+      }
+    };
+    if(Trail){
+      Tank(Rear+104.f,29.f,137.f,32.f,20.f,4.f);
+      Panel(FramePanel,FVector(Rear+104.f,29.f,Floor+1.8f),FVector(141.f,36.f,2.f));
+    }else if(Van){
+      Tank(Rear+113.f,-28.5f,158.f,34.f,22.f,6.f);
+    }else if(Sport){
+      Tank(Rear+54.f,3.5f,49.f,68.f,16.f,5.f);
+    }else if(Boxer||Urus){
+      for(float S:{-1.f,1.f})Tank(Rear+53.f,S*(Boxer?23.f:36.f),51.f,Boxer?26.f:31.f,19.f,5.f);
+      Panel(FramePanel,FVector(Rear+53.f,0,Floor+26.f),FVector(40.f,Boxer?27.f:46.f,5.f));
+    }else if(Expedition){
+      Tank(Rear-71.f,0,85.f,64.f,25.f,12.f);
+    }else{
+      Tank(Six?AxleOffsetM(1)*100.f+44.f:Rear+37.f,-HalfRail*.54f,48.f,HalfRail*.71f,17.f,5.f);
+    }
+
+    // Sleeve each change of direction so adjacent cylinders meet even on
+    // an abrupt kick over a rear axle. The last station is the inlet in
+    // the emitted body mesh, in the same CG frame as the suspension.
+    auto Feed=[&](std::initializer_list<FVector> Stations,float Bore){
+      FVector A=*Stations.begin();
+      for(auto It=Stations.begin()+1;It!=Stations.end();++It){
+        const FVector B=*It;
+        const FVector D=(B-A).GetSafeNormal();
+        Pipe(SteelPipe,A,B,Bore);
+        if(It+1!=Stations.end())Pipe(SteelPipe,B-D*1.6f,B+D*1.6f,Bore+.32f);
+        A=B;
+      }
+    };
+    auto BoxPipe=[&](float X,float Y,float Z,float Length,float R){
+      const FVector Center(X,Y,Z),Delta(Length*.5f,0,0);
+      Pipe(SteelPipe,Center+Delta,Center-Delta,R);
+      for(float Side:{-1.f,1.f}){
+        const FVector Rim=Center+Delta*Side;
+        Pipe(SteelPipe,Rim-FVector(.46,0,0),Rim+FVector(.46,0,0),R+.46f);
+      }
+    };
+    if(Trail||Van||Transverse||Boxer||Expedition){
+      const float Y=Van?27.f:Expedition?24.f:Transverse?-8.f:-28.f;
+      const float H=Floor+(Van?12.f:Trail?11.f:8.f);
+      const float R=Van||Expedition?3.5f:Transverse?2.55f:3.f;
+      const float CatX=Front-58.f;
+      Feed({FVector(Front+7.f,Transverse?11.f:Y*.68f,CaseZ+12.f),FVector(Front-28.f,Y*.86f,CaseZ+4.f),
+            FVector(CatX+13.f,Y,H),FVector(CatX-13.f,Y,H)},R);
+      BoxPipe(CatX,Y,H,21.f,R+2.f);
+      const FVector Start(CatX-13.f,Y,H);
+      auto AtHeight=[&](float X,float Lateral,float Height){return FVector(X,Lateral,Height-CG*100.f);};
+      if(Trail){
+        // High bridge over the live axle. The two silencers have different
+        // shell lengths and share the same diameter inlet.
+        const float Inlet=Style==TEXT("bronco")?-176.3f:-176.7f;
+        Feed({Start,FVector(Rear+62.f,Y,H),AtHeight(Rear+31.f,-28.f,49.f),
+              AtHeight(Rear+12.f,-27.f,62.2f),AtHeight(Rear-12.f,-27.f,62.2f),
+              AtHeight(Middle+Inlet,-31.9f,50.8f)},R);
+        BoxPipe(Middle+4.f,Y,H,44.f,5.8f);
+      }else if(Van){
+        Feed({Start,FVector(Rear+67.f,Y,H),AtHeight(Rear+32.f,36.f,44.f),
+              AtHeight(Rear+14.f,38.f,57.f),AtHeight(Rear-14.f,38.f,57.f),
+              AtHeight(Rear-30.f,44.f,45.f),AtHeight(Middle-226.9f,55.7f,35.7f)},R);
+        BoxPipe(Middle-12.f,Y,H,68.f,10.f);
+      }else if(Transverse){
+        Feed({Start,FVector(Rear+123.f,Y,H),FVector(Rear+87.f,-37.f,H),
+              AtHeight(Rear+38.f,-39.f,22.5f),AtHeight(Rear-8.f,-36.f,23.f),
+              AtHeight(Middle-162.4f,-26.4f,27.3f)},R);
+        BoxPipe(Middle+28.f,Y,H,31.f,5.3f);
+      }else if(Boxer){
+        Feed({Start,FVector(Rear+105.f,Y,H),FVector(Rear+85.f,-42.f,H),
+              AtHeight(Rear+16.f,-43.f,20.f),AtHeight(Rear-22.f,-41.f,20.5f),
+              AtHeight(Middle-180.6f,-34.8f,25.4f)},R);
+        BoxPipe(Middle+22.f,Y,H,32.f,5.5f);
+      }else{
+        Feed({Start,FVector(Rear+50.f,Y,H),AtHeight(Rear+26.f,33.f,54.f),
+              AtHeight(Rear+12.f,33.f,68.f),AtHeight(Rear-12.f,33.f,68.f),
+              AtHeight(Rear-37.f,51.f,48.f),AtHeight(Rear-66.f,62.f,44.f),
+              AtHeight(Rear-136.f,62.f,43.f)},R);
+        BoxPipe(Middle+17.f,Y,H,58.f,7.f);
+        const FVector Tip=AtHeight(Rear-136.f,62.f,43.f);
+        Pipe(RubberPipe,Tip,Tip-FVector(.45,0,0),3.05f);
+        Pipe(SteelPipe,Tip+FVector(18,0,0),Tip+FVector(18,-14,12),.86f);
+      }
+    }else for(float Side:{-1.f,1.f}){
+      const float Y=Side*(Urus?13.4f:HalfRail*.48f);
+      const float ExitX=Squared?Middle-34.f:Six?14.6f:Rear-29.f;
       const float CatX=FMath::Lerp(Front,ExitX,.26f),MufflerX=FMath::Lerp(Front,ExitX,.74f),PipeZ=Floor+9.f;
-      Pipe(SteelPipe,FVector(Front+9.f,Y*.55f,CaseZ+10.f),FVector(CatX,Y,PipeZ),3.0f);
-      Pipe(SteelPipe,FVector(CatX,Y,PipeZ),FVector(CatX-19.f,Y,PipeZ),5.2f);
-      Pipe(SteelPipe,FVector(CatX-19.f,Y,PipeZ),FVector(MufflerX+14.f,Y,PipeZ),3.0f);
-      Pipe(SteelPipe,FVector(MufflerX+14.f,Y,PipeZ),FVector(MufflerX-12.f,Y,PipeZ),6.5f);
-      if(Style==TEXT("urus")){
+      Feed({FVector(Front+9.f,Side*19.f,CaseZ+10.f),FVector(CatX,Y,PipeZ),FVector(MufflerX-12.f,Y,PipeZ)},3.f);
+      BoxPipe(CatX-9.f,Y,PipeZ,18.f,5.2f);
+      BoxPipe(MufflerX+1.f,Y,PipeZ,26.f,6.5f);
+      if(Urus){
         // The authored dark backing slopes across each bore. Its deepest point
         // over a 2.6 cm feed radius is X=-246.8 cm (inner) or -244.1 cm (outer).
         // Leave room behind the entire backing so a chrome cap cannot show through.
         const FVector Split(-217.f,Side*71.f,PipeZ+11.f);
-        Pipe(SteelPipe,FVector(MufflerX-12.f,Y,PipeZ),Split,3.f);
+        Feed({FVector(MufflerX-12.f,Y,PipeZ),FVector(Rear+15.f,Y,PipeZ),
+              FVector(Rear-19.f,Side*31.f,PipeZ+3.f),FVector(Rear-34.f,Side*54.f,PipeZ+7.f),Split},3.f);
         for(const FVector Socket:{FVector(-240.4f,Side*64.7f,-19.3f),FVector(-237.3f,Side*79.9f,-19.f)}){
           const FVector Neck=Socket+FVector(10.f,0,0);
           Pipe(SteelPipe,Split,Neck,2.6f);
@@ -289,7 +458,7 @@ void ATerraVehicle::UpdateUnderbodyDetails(const FString& Style,TerraSim::MotorL
         }
         continue;
       }
-      if(SideExit){
+      if(Squared||Six){
         // The pickup is drawn in CG-relative metres. The wagon's outlets
         // are located relative to the midpoint between the two axles.
         const float OutletX=Six?14.6f:Middle-32.3f;
@@ -302,12 +471,6 @@ void ATerraVehicle::UpdateUnderbodyDetails(const FString& Style,TerraSim::MotorL
         }
         continue;
       }
-      const FVector ExitStart(ExitX+15.f,Y,PipeZ+7.f);
-      Pipe(SteelPipe,FVector(MufflerX-12.f,Y,PipeZ),ExitStart,3.0f);
-      // The visible finishers are authored with the body. This run feeds
-      // them while staying inside the sill or rear bumper envelope.
-      const FVector ExitEnd(ExitX,Y,PipeZ+6.f);
-      Pipe(SteelPipe,ExitStart,ExitEnd,3.6f);
     }
   }
   for(int I=0;I<UnderbodyGroupCount;++I){
