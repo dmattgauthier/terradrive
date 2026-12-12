@@ -50,9 +50,11 @@ void OrbitFrame(ATerraVehicle* V){
   const double Height=FMath::Max(H,Box.Max.Z-Floor);
   const bool Close=State.Pose>=Around;
   const double Angle=FMath::DegreesToRadians(Close?25.+6.5*(State.Pose-Around):360.*State.Pose/Around);
-  const double Radius=Close?W*1.22:FMath::Max(FMath::Sqrt(L*L+W*W)*1.59,Height*3.73);
+  const bool Tube=State.Car==10;
+  // The monster's four tires extend far outside the fibreglass shell.
+  const double Radius=Close?W*1.22:FMath::Max(FMath::Sqrt(L*L+W*W)*1.59,Height*(Tube?4.32:3.73));
   const auto Target=T.TransformPosition(FVector(Box.GetCenter().X+(Close?.28*L:0),Close?-.344*W:0,
-    Floor+(Close?.526:.51)*Height));
+    Floor+(Close?.526:Tube?.465:.51)*Height));
   const FVector Eye=Target+T.TransformVectorNoScale(FVector(FMath::Cos(Angle)*Radius,-FMath::Sin(Angle)*Radius,Height*(Close?.46:.49)));
   PlaceCamera(V,Eye,(Target-Eye).Rotation(),Close?31.f:40.f);
 }
@@ -97,7 +99,10 @@ void Frame(ATerraVehicle* V){
   }
   case Approach:
     Target=T.TransformPosition(FVector(Box.Max.X-21,0,CenterZ-Height*.12));
-    Eye=Target+(F*.958-S*.29)*(Width*1.57)-U*(Height*.065);
+    if(State.Car==10){
+      Target=T.TransformPosition(FVector(Box.Max.X-36,0,CenterZ+Height*.087));
+      Eye=Target+(F*.958-S*.29)*(Height*2.24)-U*(Height*.114);
+    }else Eye=Target+(F*.958-S*.29)*(Width*1.57)-U*(Height*.065);
     break;
   case Departure:
     Eye=Target-(S*.644+F*.765)*Size*1.58+U*(Height*.083);
@@ -203,6 +208,13 @@ bool Tick(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bool,float)
   if(State.Phase==0){
     V->SetGarage(true);V->SelectVehicle(State.Car);V->ResetUpgrades(false);
     V->Terrain->SetRain(false);V->SetGarage(false);V->TeleportZone(1);
+    if(FParse::Param(FCommandLine::Get(),TEXT("TerraOrbitOnly"))){
+      // Clear the sign and gate posts at the entrance to the road course.
+      // Use the same level asphalt station as recovery and damage tests.
+      FVector P=V->GetActorLocation()+FVector(3000,0,0);
+      P.Z+=V->Terrain->Height(P.X,P.Y)-V->Terrain->Spawns[1].Z;
+      V->SetActorLocation(P,false,nullptr,ETeleportType::TeleportPhysics);
+    }
     V->TestDriverInput=false;
     V->TestThrottle=V->TestSteer=0;V->TestBrake=1;
     int Count=0;
