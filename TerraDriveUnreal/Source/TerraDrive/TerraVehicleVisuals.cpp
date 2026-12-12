@@ -539,15 +539,15 @@ void ATerraVehicle::UpdateUnderbodyDetails(const FString& Style,TerraSim::MotorL
       BoxPipe(MufflerX+1.f,Y,PipeZ,26.f,6.5f);
       if(Urus){
         // The authored dark backing slopes across each bore. Its deepest point
-        // over a 2.6 cm feed radius is X=-246.8 cm (inner) or -244.1 cm (outer).
+        // over a 2.6 cm feed radius is X=-243.0 cm (inner) or -241.1 cm (outer).
         // Leave room behind the entire backing so a chrome cap cannot show through.
         // Keep the bend inboard of the steered 325 section until the
-        // whole feed is aft of the swept wheel. Branch into the original
+        // whole feed is aft of the swept wheel. Branch into the lowered
         // sockets only after this bend, including on full rebound.
         const FVector Split(Rear-49.f,Side*68.f,PipeZ+11.f);
         Feed({FVector(MufflerX-12.f,Y,PipeZ),FVector(Rear+15.f,Y,PipeZ),
               FVector(Rear-19.f,Side*31.f,PipeZ+3.f),FVector(Rear-37.f,Side*53.f,PipeZ+7.f),Split},3.f);
-        for(const FVector Socket:{FVector(-240.4f,Side*64.7f,-19.3f),FVector(-237.3f,Side*79.9f,-19.f)}){
+        for(const FVector Socket:{FVector(-237.4f,Side*70.6f,-26.8f),FVector(-235.5f,Side*81.6f,-26.8f)}){
           const FVector Neck=Socket+FVector(7.f,0,0);
           Pipe(SteelPipe,Split,Neck,2.6f);
           Pipe(SteelPipe,Neck,Socket,2.6f);

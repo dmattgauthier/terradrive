@@ -188,9 +188,9 @@ FUnderbodyReadback ReadUnderbody(const ATerraVehicle& Vehicle) {
             const FVector End=Instance.TransformPosition(FVector(0,0,Axis.X<0?50.:-50.));
             if(End.X>=-235.)continue;
             ++Parts.RearPipeEnds;
-            const bool Outer=FMath::Abs(End.Y)>72.;
-            const FVector2D BoreYZ(Outer?79.9:64.7,Outer?-18.45:-19.04);
-            const double BackingX=Outer?-244.17:-246.81;
+            const bool Outer=FMath::Abs(End.Y)>76.;
+            const FVector2D BoreYZ(Outer?81.6:70.6,-26.8);
+            const double BackingX=Outer?-241.1:-243.0;
             const double BackingClearance=End.X-BackingX;
             if(BackingClearance>=4.5&&BackingClearance<=8.&&FMath::Abs(FMath::Abs(End.Y)-BoreYZ.X)<1.&&
                FMath::Abs(End.Z-BoreYZ.Y)<1.5&&FMath::Abs(Axis.X)>.99)

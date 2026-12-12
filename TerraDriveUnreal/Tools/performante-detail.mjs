@@ -190,41 +190,48 @@ export function rearHardware(g,m,tail,diffuser){
       surface(g,grille,1,2,(u,v)=>panel(x+u*.003,1.059+v*.009,.008),s>0).name='urus-taillight-ribs';
     }
     const guide=(name,path)=>mappedPolygon(g,m.red,path,(x,y)=>panel(x,y,.003),[],s>0,7).name=name;
-    guide('urus-horizontal-led',[[.387,1.079],[.399,1.086],[.764,1.089],[.792,1.081],
-      [.763,1.072],[.408,1.071]]);
-    guide('urus-upper-led',[[.735,1.083],[.856,1.114],[.879,1.104],[.770,1.077]]);
-    guide('urus-lower-led',[[.750,1.080],[.776,1.084],[.874,1.052],[.862,1.043],[.836,1.046]]);
+    guide('urus-horizontal-led',[[.386,1.082],[.399,1.094],[.784,1.095],[.806,1.084],
+      [.787,1.071],[.401,1.069]]);
+    guide('urus-upper-led',[[.736,1.086],[.856,1.115],[.879,1.102],[.791,1.075]]);
+    guide('urus-lower-led',[[.754,1.086],[.790,1.089],[.875,1.056],[.855,1.042],[.839,1.044]]);
     for(let j=0;j<9;j++){
       surface(g,m.reverse,2,2,(u,v)=>panel(.690+.0091*(j+u),1.049+.008*v,
         .005-.0012*Math.sin(u*Math.PI)),s>0).name='urus-reverse-flute';
     }
     // Layer the two planes of the lower extractor and the swept exhaust
     // cheeks around the true throat, leaving the bore unobstructed.
-    const points=[[.451,.538],[.563,.551],[.761,.553],[.905,.585],[.934,.528],
-      [.893,.496],[.614,.506],[.51,.493]];
-    mappedPolygon(g,carbon,points,(x,y)=>panel(x,y,-.003),[],s>0,10)
+    const points=[[.487,.532],[.563,.544],[.767,.543],[.913,.561],[.934,.528],
+      [.919,.461],[.681,.431],[.617,.494],[.536,.487]];
+    mappedPolygon(g,carbon,points,(x,y)=>diffuser(s*x,y,-.009),[],s>0,9)
       .name='urus-aero-shoulder';
-    const lower=[[.444,.298],[.541,.331],[.853,.336],[.896,.307],[.764,.280],[.473,.263]];
-    mappedPolygon(g,black,lower,(x,y)=>diffuser(s*x,y,-.007),[],s>0,9)
-      .name='urus-rear-vent-return';
-    surface(g,carbon,24,7,(u,v)=>{
-      const x=lerp(.492,.884,u),y=.319+.009*(u-.5)+.010*Math.sin(u*Math.PI);
-      return diffuser(s*x,y-.044*v,-.023*(1-v)+.004*v);
-    },s<0).name='urus-rear-valance-fold';
+    const lens=[[.569,.531],[.738,.539],[.914,.556],[.907,.521],[.725,.499],[.617,.497]];
+    mappedPolygon(g,m.rubber,lens,(x,y)=>diffuser(s*x,y,-.014),[],s>0,9);
+    mappedPolygon(g,m.passiveReflector,scaleLoop(lens,.763,.525,.95,.77),
+      (x,y)=>diffuser(s*x,y,-.018),[],s>0,9).name='urus-bumper-reflector';
+    const flange=(x,y,d)=>diffuser(-x,y,-.010-d);
+    turned(g,m.rubber,'urus-rear-park-bezel',flange,-s*.818,.465,[[.011,-.003],[.011,.002],[.008,.004]],{n:18});
+    relief(g,m.rubber,'urus-rear-park-head',flange,oval(-s*.818,.465,.008,.008,16),-.001,.003);
+    const port=(x,y,d)=>diffuser(-x,y,-.038-d);
+    relief(g,m.rubber,'urus-service-plug',port,roundRect(-s*.542,.361,.068,.040,.004),-.013,-.002,.12);
+    const lower=[[.576,.432],[.679,.467],[.925,.483],[.888,.405],[.805,.433],[.695,.415],[.651,.386]];
+    mappedPolygon(g,black,lower,(x,y)=>diffuser(s*x,y,-.006),[],s>0,8).name='urus-rear-vent-return';
   }
-  const ledge=(u,v)=>{
-    const x=lerp(-.527,.527,u),edge=smooth(Math.abs(x),.420,.527);
-    return diffuser(x,.522-.027*v-.039*edge,-.008-.013*Math.sin(v*Math.PI));
-  };
-  surface(g,carbon,68,8,ledge).name='urus-diffuser-brow';
-  for(let j=-9;j<=9;j++){
-    const x=j*.046;
-    const tab=(a,b,d)=>diffuser(-x-a,.469+b,-.002-d);
-    relief(g,grille,'urus-diffuser-lattice',tab,oval(0,0,.011,.010,6),-.003,.004,.16);
+  // Keep the body-colour strip below the gate. The glossy opening beneath
+  // it carries three narrow vertical dividers and a rolled carbon ledge.
+  const duct=[[-.561,.529],[-.463,.606],[.463,.606],[.561,.529]];
+  const surround=(x,y,d)=>diffuser(-x,y,-.006-d);
+  mappedPolygon(g,black,duct,(x,y)=>surround(x,y,.002),[],false,11).name='urus-diffuser-brow';
+  mappedPolygon(g,dark,scaleLoop(duct,0,.56,.935,.78),(x,y)=>surround(x,y,.007),[],false,14)
+    .name='urus-rear-slot-shadow';
+  for(const x of [-.301,0,.301]){
+    relief(g,black,'urus-valance-divider',surround,[[x-.013,.534],[x+.013,.534],[x+.005,.601],[x-.005,.601]],
+      .004,.026,.11);
   }
+  surface(g,carbon,74,6,(u,v)=>diffuser(1.137*(u-.5),.532-.018*v,-.015-.018*Math.sin(v*Math.PI)))
+    .name='urus-rear-valance-fold';
   // Two-part recess at the liftgate release, with its rear-facing camera.
-  const latch=(u,v,d)=>tail(-u,.891+v,-.001-d);
-  relief(g,black,'urus-liftgate-button',latch,roundRect(.0,0,.136,.031,.009),-.002,.011,.085);
+  const latch=(u,v,d)=>tail(-u,.883+v,-.001-d);
+  relief(g,black,'urus-liftgate-button',latch,roundRect(.0,0,.064,.022,.006),-.002,.011,.085);
   turned(g,dark,'urus-park-camera',latch,0,0,[[.017,.009],[.016,.013],[.012,.015],[.010,.014]]);
   relief(g,m.lens,'urus-park-glass',latch,oval(0,0,.010),.012,.016,.25);
 }
@@ -300,7 +307,7 @@ export function closeDeck(g,m,tail,sidePoint,belt,deck){
   }
 }
 
-export function performanteFloor(g,m,wy,rocker=null,s=0,splitter=null){
+export function performanteFloor(g,m,wy,rocker=null,s=0,splitter=null,rearLip=null){
   if(rocker){
     // Earth-facing closing strip from the side skirt to the tray.
     surface(g,m.rubber,67,8,(u,v)=>{
@@ -334,6 +341,14 @@ export function performanteFloor(g,m,wy,rocker=null,s=0,splitter=null){
     const ribs=.005*(1+Math.cos(x*44))*smooth(Math.abs(x),.30,.38);
     const y=.187+ribs+.069*(1-smooth(Math.abs(x),.113,.215))*(1-smooth(z,1.88,2.25))
       +.041*smooth(z,1.88,2.38)+.109*(1-smooth(z,-2.47,-1.92));
+    // Expand behind the wheels to meet the formed diffuser. Keep the
+    // underside below the bores. The old vertical return bisected both
+    // inboard openings and projected through the bumper at the corners.
+    if(z< -2.06){
+      const past=(-2.06-z)/.375,p=rearLip(u);
+      return [lerp(x,p[0],past*past),lerp(y,p[1]-.030,past*past),
+        lerp(-2.06,p[2]+.048,past)];
+    }
     return [x,y,z];
   };
   surface(g,m.rubber,68,72,underside).name='urus-drawn-undertray';
@@ -360,9 +375,10 @@ export function performanteFloor(g,m,wy,rocker=null,s=0,splitter=null){
       const q=splitter(.5+.5*p[0]/.974,1);
       return p.map((a,k)=>lerp(a,q[k],v));
     }
-    p[1]+=v*.077;p[2]-=.016*v;return p;
+    const q=rearLip(u);
+    return p.map((a,k)=>lerp(a,q[k],v));
   },end===0).name='urus-tray-end-return';
   for(const u of [0,1])surface(g,m.rubber,72,5,(v,h)=>{
-    const p=underside(u,v);p[1]+=.109*h;return p;
+    const p=underside(u,v);p[1]+=h*lerp(.003,.109,smooth(v,0,.088));return p;
   },u===1);
 }

@@ -476,8 +476,8 @@ void SpinChecks(ATerraVehicle* V,TFunctionRef<void(const FString&,bool,float)> C
     Check(Label+TEXT("single exhaust follows the installed silencer or rear outlet"),Termination(Port,R),Port.X);
   }else if(V->VehicleIndex==5){
     int Pairs=0;
-    for(float S:{-1.f,1.f})if(Termination(FVector(-240.4,S*64.7,-19.3),2.6f)&&
-          Termination(FVector(-237.3,S*79.9,-19.),2.6f))++Pairs;
+    for(float S:{-1.f,1.f})if(Termination(FVector(-237.4,S*70.6,-26.8),2.6f)&&
+          Termination(FVector(-235.5,S*81.6,-26.8),2.6f))++Pairs;
     Check(Label+TEXT("twin feeds split behind the four dark tailpipe bores"),Pairs==2,Pairs);
   }else if(V->VehicleIndex==4){
     const auto* Covers=V->UnderbodyMeshes.IsValidIndex(1)?V->UnderbodyMeshes[1].Get():nullptr;

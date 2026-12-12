@@ -298,6 +298,15 @@ function inspect(spec,view,parts){
     check('body width including pulls and wheel moldings',countNamed('urus-side-mirror')===2&&
       Math.abs(bare.max.x-1.013)<.001&&Math.abs(bare.min.x+1.013)<.001,
       {widthM:bare.max.x-bare.min.x,leftM:bare.max.x,rightM:bare.min.x});
+    check('three dividers in separate bumper opening',countNamed('urus-valance-divider')===3&&
+      solid(rear(.150,.56))?.name==='urus-rear-slot-shadow'&&
+      solid(rear(0,.56))?.name==='urus-valance-divider');
+    check('five shallow guard ribs',countNamed('urus-drawn-diffuser-rib')===5&&
+      solid(rear(.130,.361))?.name==='urus-diffuser-guard');
+    for(const x of [-.33,-.185,-.04])for(const z of [-2.036,-2.019,-1.993,-1.966]){
+      const pane=roof(x,z)[0];
+      check('clear backlight '+x+' / '+z,pane?.name==='urus-formed-rear-glass',{first:pane?.name});
+    }
     check('right fuel flap only',solid(side(-1,-1.65,1.221))?.name==='urus-tank-door-seal'&&
       solid(side(1,-1.65,1.221))?.material===m.paint);
     for(const s of [-1,1]){
@@ -326,11 +335,15 @@ function inspect(spec,view,parts){
       const guide=front(.713*s,.919);
       check('open light guide beneath cover '+s,guide[0]?.name==='urus-formed-clear-headlamp-cover'&&
         solid(guide)?.name==='urus-headlamp-lower-light-guide'&&solid(guide).distance-guide[0].distance>.002);
-      optic('horizontal rear guide '+s,rear(s*.71,1.080),[.004,.014],m.red);
+      check('seam between fixed and moving lamps '+s,solid(rear(s*.711,1.080))?.name==='urus-lamp-gate-seal');
+      for(const x of [.680,.744])optic('horizontal rear guide '+s+' / '+x,rear(s*x,1.080),[.004,.014],m.red);
+      optic('lower fork '+s,rear(s*.870,1.055),[.003,.013],m.red);
       optic('upper fork '+s,rear(s*.856,1.102),[.003,.013],m.red);
       optic('segmented reverse optics '+s,rear(s*.733,1.054),[.004,.013],m.reverse);
       optic('quarter lens '+s,side(s,-2.235,1.107),[.001,.008],m.red);
-      check('no tail skin over end casting '+s,solid(rear(s*.610,.519))?.name==='urus-aero-shoulder');
+      check('bumper reflector sits in the outer cheek '+s,
+        solid(rear(s*.76,.522))?.name==='urus-bumper-reflector');
+      check('no tail skin over end casting '+s,solid(rear(s*.683,.481))?.name==='urus-aero-shoulder');
     }
     const rim=parts.rim;
     rim.updateWorldMatrix(true,true);

@@ -197,6 +197,12 @@ I matched the V8 Performante's doorway to its wheel centres using the [right sid
 
 The [Performante dimensions](https://www.lamborghini-hannover.de/modelle/urus/urus-performante.html) set two independent width checks. The wheel arch lips define the 2,026 mm outer span of the body including the new pulls. The two mirror housings bring the total to 2,181 mm. The previous panel deformation added up to another 15 mm above each rear arch after fitting the rear quarter. The finished profile now comes from one set of sections.
 
+### Performante rear hardware
+
+The [straight rear view](https://img.cdn.dragon2000.net/C3943/U385/IMG_18216-medium.jpg) shows the outer lamp joints in line with the liftgate, a dark three-divider duct just below it, outboard reflectors and a broad lower guard. I used the [lit left quarter](https://img.cdn.dragon2000.net/C3943/U385/IMG_18238-medium.jpg) to estimate the thickness and direction of the light guides and the swept aerial. This car has a clear backlight with no exposed wiper. The earlier model had a thin exterior bar. I retained the eight embedded defroster lines.
+
+I lowered the four bores and moved them outward, kept the titanium rims separate and measured clearance again after the whole-body draw bends the lower bumper toward the rear axle. The source test probes the entire 52 mm feed section at each dark backing. The packaged mechanical and carcass tests check the actual pipe ends, including the electric conversion. Outlet centres and tube sizes are reconstruction choices. The plate has original game lettering.
+
 ## Inside the vehicles
 
 I used the controls and trim in these photographs to lay out the cabins. Screen artwork, stitch spacing, dial graphics, button groups, steering ratios and viewing positions are original approximations. The 4xe photograph is useful for the shape of the shared Wrangler dashboard. The EXP uses the contemporary NPR base cab as a guide. Rigs, trim and instrumentation vary across Monster Jam teams and events.
