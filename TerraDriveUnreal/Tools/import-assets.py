@@ -273,6 +273,7 @@ material('Native_Chrome',[.45,.53,.57],.25,.88)
 exec(compile(open(os.path.join(root,'Tools','automotive-materials.py'),encoding='utf8').read(),'automotive-materials.py','exec'),globals())
 
 exec(compile(open(os.path.join(root,'Tools','close-rocks.py'),encoding='utf8').read(),'close-rocks.py','exec'))
+runpy.run_path(os.path.join(root, 'Tools', 'body-weather.py'))
 carcass_recipe = runpy.run_path(os.path.join(root, 'Tools', 'tire-carcass-materials.py'))
 carcass_slots = carcass_recipe['build_tire_carcass_materials'](data)
 bind_mesh_materials = carcass_recipe['bind_mesh_materials']

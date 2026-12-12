@@ -89,6 +89,7 @@ void ATerraVehicle::RepairDamage(){
   PanelImpacts.Empty();
   DamageVisualCache.Reset();
   if(DamageBody){DamageBody->ClearAllMeshSections();DamageBody->SetVisibility(false);}
+  RefreshWeatherPanels();
   if(DamageScars){DamageScars->ClearAllMeshSections();DamageScars->SetVisibility(false);}
   if(Body)Body->SetVisibility(true,false);
   UpdateLamps();
@@ -132,6 +133,7 @@ void ATerraVehicle::RegisterDamageImpact(FVector Impulse,const FHitResult& Hit,b
 void ATerraVehicle::RebuildDamageVisuals(){
   DamageVisualCache.Reset();
   if(DamageBody){DamageBody->ClearAllMeshSections();DamageBody->SetVisibility(false);}
+  RefreshWeatherPanels();
   if(DamageScars){DamageScars->ClearAllMeshSections();DamageScars->SetVisibility(false);}
   Body->SetVisibility(true,false);
   DeformedVertexCount=0;MaximumDentCM=0;
@@ -187,6 +189,10 @@ int ATerraVehicle::ApplyPanelImpact(const FPanelImpact& Impact,bool UploadBody){
     // than creating a pristine copy and immediately uploading changed sections.
     if(FirstDent)DamageBody->CreateMeshSection(Section,S.Positions,S.Triangles,S.Normals,S.UV,TArray<FColor>(),S.Tangents,false);
     else if(UploadBody&&ChangedSection)DamageBody->UpdateMeshSection(Section,S.Positions,S.Normals,S.UV,TArray<FColor>(),S.Tangents);
+    // Existing weather uses the deformed coordinates, including later
+    // impacts on a previously dirty panel. Unchanged sections stay resident.
+    if(UploadBody&&ChangedSection&&DentedLayer&&DentedLayer->IsVisible()&&DentedLayer->GetMaterial(Section)==BodyLayer.Get())
+      DentedLayer->UpdateMeshSection(Section,S.Positions,S.Normals,S.UV,TArray<FColor>(),S.Tangents);
     if(ChangedSection){
       if(Cast<UMaterialInstanceDynamic>(DamageBody->GetMaterial(Section)))S.LampDamage=FMath::Max(S.LampDamage,R.Severity);
     }
@@ -226,7 +232,7 @@ int ATerraVehicle::ApplyPanelImpact(const FPanelImpact& Impact,bool UploadBody){
     DamageScars->CreateMeshSection(Scar,P,T,Normals,UV,TArray<FColor>(),TArray<FProcMeshTangent>(),false);
     DamageScars->SetMaterial(Scar,LoadObject<UMaterialInterface>(nullptr,S.Glass?TEXT("/Game/Materials/Native_Chrome"):TEXT("/Game/Materials/Native_RunningGearRubber")));
   }
-  if(UploadBody)UpdateDamageVisuals();
+  if(UploadBody){UpdateDamageVisuals();if(FirstDent)RefreshWeatherPanels();}
   return Changed;
 }
 void ATerraVehicle::UpdateDamageVisuals(){

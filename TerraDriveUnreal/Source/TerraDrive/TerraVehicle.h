@@ -24,6 +24,8 @@ class URectLightComponent;
 class UMaterialInstanceDynamic;
 class UPhysicalMaterial;
 class UProceduralMeshComponent;
+class UTexture2D;
+struct FTerraBodyWeather;
 struct FTerraDamageVisualCache;
 struct FTerraRolledBodySupport {
   FVector BodyLocalPoint=FVector::ZeroVector,SurfaceLocalPoint=FVector::ZeroVector,SurfaceLocalNormal=FVector::UpVector;
@@ -53,7 +55,7 @@ struct FTerraParcel {
   FVector Aspect=FVector(1,1,.65f),Spin=FVector::ZeroVector;
   float Drag=.45f;
   uint8 Bounces=0;
-  uint8 Kind = 0;
+  uint8 Kind = 0, Surface = 0;
 };
 UCLASS()
 class TERRADRIVE_API ATerraVehicle : public APawn {
@@ -100,6 +102,12 @@ public:
   TerraSim::DamageState StructuralDamage;
   int DamageEventCount=0,DeformedVertexCount=0;
   float MaximumDentCM=0;
+  UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> DentedLayer;
+  UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> BodyLayer;
+  UPROPERTY(Transient) TObjectPtr<UTexture2D> BodyDepositMap;
+  void ClearCoachworkWeather();
+  // Peak channel coverage on the indicated side, for the native contact test.
+  FLinearColor PanelFilm(bool Right) const;
   void RepairDamage();
   void SetDamageEnabled(bool Enabled,bool Persist=true);
   FString DamageDescription() const;
@@ -297,6 +305,13 @@ private:
   void CompleteCourse(const FTerraRoute& Route);
   bool RequireControlRelease=false,RecoveryBrakeHold=false;
   TSharedPtr<FTerraDamageVisualCache> DamageVisualCache;
+  TSharedPtr<FTerraBodyWeather> BodyWeather;
+  FTerraBodyWeather& WeatherState();
+  void CoatFromWheel(int I,const FTerraParcel& P,float Fan,float Release);
+  void CoatAtImpact(const FTerraParcel& P,const FVector& Point);
+  void RefreshWeatherPanels();
+  void BindWeatherPanels();
+  void UpdateCoachworkWeather(float Dt);
   bool PrepareDamageMesh();
   bool TireCarcassEnabled=true;
   float TireSectionWidth(int Wheel) const;

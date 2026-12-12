@@ -7,6 +7,8 @@
 #include "../Source/TerraDrive/TerraDriving.h"
 #include "../Source/TerraDrive/TerraTandem.h"
 #include "../Source/TerraDrive/TerraSoilVariation.h"
+#include "../Source/TerraDrive/TerraBodyFilm.h"
+#include <memory>
 #include <array>
 #include <utility>
 #include <cstdlib>
@@ -17,6 +19,51 @@
 static int count=0;
 void check(bool value,const char* name){++count;if(!value){std::cerr<<"FAIL "<<name<<'\n';std::exit(1);}}
 int main(){
+    {
+        using namespace TerraBodyFilm;
+        const Body b{24,-1,235,102,-70,190};
+        const auto left=Project(b,24,-103,-22),right=Project(b,24,101,-22);
+        check(std::abs(left.U-.25f)<1e-6f&&std::abs(right.U-.75f)<1e-6f&&std::abs(right.V-48.f/190)<1e-6f,
+            "local deposit coordinates respect asymmetric body bounds and ground plane");
+        check(std::abs(left.TexelsPerCM-Columns*InvTurn/235)<1e-5f,"side splash width respects the local panel scale");
+        check(Project(b,259,-1,0).TexelsPerCM>left.TexelsPerCM,"bumper stamps keep the same physical width");
+        check(!Grid::Maximum(Composition(1,0,true))&&!Grid::Maximum(Composition(4,0,false))
+            &&!Grid::Maximum(Composition(2,4,false))&&!Grid::Maximum(Composition(0,5,false)),
+            "sealed surfaces, rigid rock, stones and blades do not paint the car");
+        check(Composition(2,1,false).Water>Composition(2,0,false).Water&&
+            Composition(0,0,false).Dust>0&&Composition(5,3,false).Dust>0&&Composition(6,2,false).Snow==1,
+            "water, soil, sand and snow keep separate coverage");
+        auto g=std::make_unique<Grid>();
+        g->Land(b,20,-101,220,{1,0,0,1},1,22,19);
+        g->Land(b,20,-101,-210,{1,0,0,1},1,22,19);
+        g->Land(b,20,-101,-22,{},1,22,19);
+        check(g->Peak==0,"out of bounds and empty deposits leave the map untouched");
+        g->Land(b,-211,-1,25,{1,0,0,0},1,22,19);
+        check(g->Cells[Rows/2][0].Mud>.9f&&std::abs(g->Cells[Rows/2][0].Mud-g->Cells[Rows/2][Columns-1].Mud)<1e-4f,
+            "rear bumper wraps continuously across the UV seam");
+        const auto dust=Composition(5,3,false),clay=Composition(2,0,true);
+        g->Land(b,24,-103,-22,dust,1,20,11);
+        auto& sill=g->Cells[int(left.V*Rows)][int(left.U*Columns)];
+        const float dry=sill.Dust;
+        check(dry>.6f&&g->Cells[int(right.V*Rows)][int(right.U*Columns)].Dust==0,"deposits stay on the loaded side");
+        for(int i=0;i<180;++i)g->Land(b,24,-103,-22,clay,.35f,23,18);
+        check(sill.Mud>.68f&&sill.Dust<.01f&&sill.Water>.99f&&g->Peak<=1,"wet mud displaces dust without exceeding the available coverage");
+        const auto fresh=sill;
+        g->Weather(12,false,15);
+        check(sill.Mud>fresh.Mud*.97f&&sill.Water<.37f,"a dry trail leaves the dirt as its water evaporates");
+        g->Weather(30,true,11);
+        check(sill.Mud<fresh.Mud*.5f,"rain and airflow wash deposits off");
+        g->Weather(600,true,12);
+        check(g->Peak==0&&sill.Mud==0,"fully rinsed panels release their layer");
+        check(TrailingArc(.42f,0,10,.45f,0,1).Spread==0,"a stopped tread has no launch velocity");
+        const auto f=TrailingArc(.42f,13,4,.45f,.25f,1),r=TrailingArc(.42f,-13,-4,.45f,.25f,1);
+        check(f.Along<-.42f&&f.Above>0&&std::abs(f.Along+r.Along)<1e-6f&&f.Above==r.Above,"reverse wheel direction mirrors the throw in the tread plane");
+        const auto q=TrailingArc(.42f,13,0,.45f,.25f,1),h=TrailingArc(.42f,13,4,3,.25f,1);
+        check(q.Along>f.Along&&h.Above<f.Above,"translational airflow retards drops, stronger drag lowers the arc");
+        const float t=.42f*1.70f/13,k=.45f,vel=13*std::sin(.97f+.38f*.25f);
+        const double height=-.42*std::cos(.97+.38*.25)+(vel+9.81/k)*(1-std::exp(-double(k)*t))/k-9.81*t/k;
+        check(std::abs(f.Above-height)<.00002,"flight height follows gravity and linear drag in metres");
+    }
     {
         using TerraSim::TransmissionWheelSpeed;
         for(float sign:{-1.f,1.f}){

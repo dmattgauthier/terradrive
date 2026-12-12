@@ -136,9 +136,15 @@ const vehicles=[];for(const spec of VEHICLES){const {view,parts}=prepareNativeVe
  const track=createTrackModule({...spec,tracks:{length:1.35,width:.48}},view.materials);track.track.update({rotation:0});exportObj(prefix+'_track',track.root);
  const bodyMaterials=assets.find(a=>a.name===prefix+'_body').slots.map(id=>mats.find(m=>m.id===id));
  const lamps=bodyMaterials.filter(m=>['brake','reverse'].includes(m.role)).map(m=>({material:m.id,role:m.role}));
+ // Reference the source slot, not an importer's numeric section order.
+ // The monster truck has separately UV-mapped exterior artwork.
+ const weatherSlots=bodyMaterials.filter(m=>m.opacity===1&&(!m.role||m.role==='paint')&&
+   (['paint','plastic','black','satinMetal','metal','carbon','rubber'].includes(m.automotive)||
+    m.diffuse?.startsWith('vehicle/TD_'))).map(m=>m.id);
+ if(!weatherSlots.length)throw Error('Missing exterior finishes on '+prefix);
  const exhaustSlots=bodyMaterials.filter(m=>m.role==='exhaust').map(m=>m.id);
  const rearReservoirSlots=bodyMaterials.filter(m=>m.role==='rearReservoir').map(m=>m.id);
- vehicles.push({...spec,asset:prefix,lamps,caliperPorts,wheelSeatCM:100*hub,rearSeatCM:100*brakeSpec(spec.id,false).hub,
+ vehicles.push({...spec,asset:prefix,lamps,weatherSlots,caliperPorts,wheelSeatCM:100*hub,rearSeatCM:100*brakeSpec(spec.id,false).hub,
    staggeredRims:!!rearRim,journalRadiusCM:100*bore,...(exhaustSlots.length?{exhaustSlots}:{}),
   ...(rearReservoirSlots.length?{rearReservoirSlots}:{}),nativeModel:{...view.root.userData.nativeFidelity,construction:view.root.userData.nativeConstruction,handedRims:true,upgradeTireBeads:true,bodyShape:spec.bodyStyle==='urus'?{...view.root.userData.visualModel,refinement:view.root.userData.bodyRefinement}:view.root.userData.bodyRefinement}});
  view.dispose();console.log('Vehicle exported',spec.name);}

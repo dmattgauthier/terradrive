@@ -195,6 +195,7 @@ void ATerraVehicle::SelectVehicle(int Index, bool StoreCurrentProfile) {
     BatteryProfiles[VehicleIndex]=BatterySOC;
     FuelProfiles[VehicleIndex]=FuelFraction;
   }
+  ClearCoachworkWeather();
   VehicleIndex = (Index + List.Num()) % List.Num();
   Spec = List[VehicleIndex]->AsObject();
   ResizeWheelComponents();
@@ -605,6 +606,7 @@ void ATerraVehicle::Input(float Dt) {
   if (Press(A::Rain))
     Terrain->SetRain(!Terrain->Rain);
   if (Press(A::ResetTerrain)) {
+    ClearCoachworkWeather();
     Terrain->ResetSoil();
     RepairDamage();
     Parcels.Empty();

@@ -1,0 +1,237 @@
+#include "TerraCoachworkValidation.h"
+#include "TerraVehicle.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
+#include "Components/BoxComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "GameFramework/HUD.h"
+#include "GameFramework/PlayerController.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "ProceduralMeshComponent.h"
+#include "StaticMeshResources.h"
+
+namespace TerraCoachworkValidation {
+namespace {
+enum View { FrontHub,RearHub,Approach,Departure,Cabin,Driver,Soil,Underbody,ViewCount };
+const TCHAR* Labels[]={TEXT("front-hub"),TEXT("rear-hub"),TEXT("approach"),TEXT("departure"),
+                       TEXT("cabin"),TEXT("driver"),TEXT("soil"),TEXT("underbody")};
+static_assert(UE_ARRAY_COUNT(Labels)==ViewCount);
+struct FState {
+  TWeakObjectPtr<ATerraVehicle> Vehicle;
+  TWeakObjectPtr<ACameraActor> Camera;
+  int Car=0,Phase=0,Pose=0;
+  float Time=0;
+  FTransform Rest;
+  void Next(int Step){Time=0;Phase=Step;}
+} State;
+
+void Frame(ATerraVehicle* V){
+  if(!State.Camera.IsValid())State.Camera=V->GetWorld()->SpawnActor<ACameraActor>();
+  const FVector F=V->GetActorForwardVector(),S=V->GetActorRightVector(),U=V->GetActorUpVector();
+  const auto& T=V->Body->GetComponentTransform();
+  const FBox Box=V->Body->GetStaticMesh()->GetBoundingBox();
+  const double R=V->SpecValue(TEXT("tireRadius"),.42f)*100;
+  const double Height=V->SpecValue(TEXT("height"),1.9f)*100;
+  const double CenterZ=Height*.50-V->SpecValue(TEXT("cgHeight"),.76f)*100;
+  const double Width=Box.GetSize().Y;
+  const double Size=FMath::Max(Box.GetSize().X,Height*1.778);
+  float Field=40;
+  FVector Target=T.TransformPosition(FVector(Box.GetCenter().X,0,CenterZ));
+  FVector Eye=Target-S*Size*1.63+U*6;
+  switch(State.Pose){
+  case FrontHub:case RearHub:{
+    const bool Front=State.Pose==FrontHub;
+    const int Wheel=Front?0:V->WheelCount()-1;
+    Target=V->Wheels[Wheel]->GetComponentLocation();
+    Eye=Target+(Front?-S:S)*(R*6.38)+U*(R*.31)+(Front?F:-F)*(R*.53);
+    break;
+  }
+  case Approach:
+    Target=T.TransformPosition(FVector(Box.Max.X-21,0,CenterZ-Height*.12));
+    Eye=Target+(F*.958-S*.29)*(Width*1.57)-U*(Height*.065);
+    break;
+  case Departure:
+    Eye=Target-(S*.644+F*.765)*Size*1.58+U*(Height*.083);
+    break;
+  case Cabin:{
+    // Camera anchors in centimetres, from the steering column centre in
+    // each body. The 22B is right hand drive. The tube chassis is central.
+    static const FVector Column[]={
+      {11,-42,114},{11,-43,117},{61,-39,92},{159,-46,137},
+      {50,-49,129},{10,-40,103},{190,-51,156},{21,-40,114},
+      {21,-40,114},{87,-40,134},{36,0,247},{35,34,89}};
+    static_assert(UE_ARRAY_COUNT(Column)==ATerraVehicle::VehicleCount);
+    const auto& C=Column[State.Car];
+    const double Ground=-100*V->SpecValue(TEXT("cgHeight"),.76f);
+    Target=T.TransformPosition(FVector(C.X+24,C.Y*.48,Ground+C.Z));
+    Eye=T.TransformPosition(FVector(C.X-(State.Car==10?36:59),C.Y*.10,Ground+C.Z+25));
+    Field=92;
+    break;
+  }
+  case Underbody:
+    Eye=Target-U*(Size*1.68+Height*.42);
+    break;
+  default: break;
+  }
+  const auto Rotation=State.Pose==Underbody?FRotationMatrix::MakeFromXY(Target-Eye,F).Rotator():(Target-Eye).Rotation();
+  State.Camera->SetActorLocationAndRotation(Eye,Rotation);
+  State.Camera->GetCameraComponent()->SetFieldOfView(Field);
+  if(auto* PC=Cast<APlayerController>(V->GetController())){
+    PC->SetViewTarget(State.Camera.Get());
+    if(auto* H=PC->GetHUD())H->bShowHUD=false;
+  }
+}
+
+// Use the production contact, parcel and texture upload path. No material
+// parameter is set by the fixture and no particle is inserted by the test.
+void Spray(ATerraVehicle* V,bool Loaded,int Surface,int Steps){
+  const float Radius=V->SpecValue(TEXT("tireRadius"),.42f);
+  for(int I=0;I<V->WheelCount();++I){
+    auto& W=V->WheelState[I];
+    W.ContactValid=I%2==0;
+    W.Load=Loaded?5500:0;W.LongSpeed=6;W.LateralSpeed=0;W.Omega=14/Radius;
+    W.Slip=1.33f;W.Footprint=.32f;W.Constructed=false;
+    W.ForceForward=V->GetActorForwardVector();W.PointVelocity=W.ForceForward*6;
+    W.Center=V->Wheels[I]->GetComponentLocation();
+    W.Contact=W.Center-V->GetActorUpVector()*(Radius*100);
+    W.Ground=V->Terrain->Sample(W.Contact);
+    W.Ground.Surface=Surface;W.Ground.Normal=V->GetActorUpVector();W.Ground.Water=0;
+  }
+  for(int I=0;I<Steps;++I)V->AdvanceSprayForValidation(.05f);
+  for(auto& W:V->WheelState)W.ContactValid=false;
+  for(int I=0;I<44;++I)V->AdvanceSprayForValidation(.05f);
+}
+
+bool Attached(ATerraVehicle* V,int& Count){
+  Count=0;bool Paint=false;
+  for(int I=0;I<V->Body->GetNumMaterials();++I){
+    auto* M=V->Body->GetMaterial(I);
+    auto* Overlay=V->Body->GetOverlayMaterial(true,I);
+    if(!M||!Overlay)continue;
+    ++Count;
+    const FString Name=M->GetName();
+    if(Overlay!=V->BodyLayer.Get()||M->GetBlendMode()!=BLEND_Opaque||Cast<UMaterialInstanceDynamic>(M))return false;
+    if(Name.Contains(TEXT("_paint_")))Paint=true;
+  }
+  const auto& Slots=V->Terrain->Data->GetArrayField(TEXT("vehicles"))[State.Car]->AsObject()->GetArrayField(TEXT("weatherSlots"));
+  return Count==Slots.Num()&&Paint;
+}
+
+void Impact(ATerraVehicle* V){
+  const auto* Mesh=V->Body->GetStaticMesh();
+  const auto Box=Mesh->GetBoundingBox();
+  const auto& Positions=Mesh->GetRenderData()->LODResources[0].VertexBuffers.PositionVertexBuffer;
+  const FVector Side(Box.GetCenter().X,Box.Min.Y,-20);
+  FVector Point=Side;double Best=DBL_MAX;
+  for(uint32 I=0;I<Positions.GetNumVertices();++I){
+    const FVector P(Positions.VertexPosition(I));
+    const double D=FVector::DistSquared(P,Side);if(D<Best){Best=D;Point=P;}
+  }
+  FHitResult Hit;Hit.ImpactPoint=V->Body->GetComponentTransform().TransformPosition(Point);
+  Hit.ImpactNormal=V->GetActorRightVector();
+  V->SetDamageEnabled(true,false);
+  V->RegisterDamageImpact(Hit.ImpactNormal*(600.f*V->Mass),Hit,false);
+  V->AdvanceSprayForValidation(.15f);
+}
+
+bool DentsFollow(ATerraVehicle* V){
+  auto* Layer=V->DentedLayer.Get();
+  if(!Layer||!Layer->IsVisible()||Layer->GetCollisionEnabled()!=ECollisionEnabled::NoCollision||
+     !V->DamageBody||!V->DamageBody->IsVisible()||V->DeformedVertexCount==0)return false;
+  int Panels=0;
+  for(int I=0;I<Layer->GetNumSections();++I){
+    const auto* Film=Layer->GetProcMeshSection(I);const auto* Metal=V->DamageBody->GetProcMeshSection(I);
+    if(!Film||Film->ProcVertexBuffer.IsEmpty())continue;
+    if(!Metal||Metal->ProcVertexBuffer.Num()!=Film->ProcVertexBuffer.Num()||Film->bEnableCollision)return false;
+    for(int J=0;J<Film->ProcVertexBuffer.Num();++J){
+      if(!Film->ProcVertexBuffer[J].Position.Equals(Metal->ProcVertexBuffer[J].Position,.001))return false;
+    }
+    ++Panels;
+  }
+  return Panels>0;
+}
+}
+
+bool Tick(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bool,float)> Check,TFunctionRef<void(const TCHAR*)> Capture){
+  if(State.Vehicle.Get()!=V){State=FState();State.Vehicle=V;}
+  State.Time+=Dt;
+  const FString Label=FString::Printf(TEXT("Coachwork %d "),State.Car);
+  if(State.Phase==0){
+    V->SetGarage(true);V->SelectVehicle(State.Car);V->ResetUpgrades(false);
+    V->Terrain->SetRain(false);V->SetGarage(false);V->TeleportZone(1);
+    V->TestDriverInput=false;
+    V->TestThrottle=V->TestSteer=0;V->TestBrake=1;
+    int Count=0;
+    Attached(V,Count);
+    Check(Label+TEXT("fresh selection has clear paint and no retained overlays"),
+          Count==0&&V->PanelFilm(false)==FLinearColor::Transparent&&V->PanelFilm(true)==FLinearColor::Transparent,Count);
+    State.Pose=0;State.Next(1);return false;
+  }
+  if(State.Phase==1){
+    if(State.Time<2)return false;
+    V->SetActorTickEnabled(false);V->Chassis->SetSimulatePhysics(false);
+    State.Rest=V->GetActorTransform();
+    Spray(V,false,2,12);
+    Check(Label+TEXT("unloaded wheelspin cannot dirty the body"),V->PanelFilm(false).R==0,V->PanelFilm(false).R);
+    Frame(V);State.Next(2);return false;
+  }
+  if(State.Phase==2){
+    if(State.Time<1.45f)return false;
+    const bool Interior=State.Pose==Cabin;
+    const bool Active=V->Body->WasRecentlyRendered(.4f)&&
+        (State.Pose!=FrontHub||V->Wheels[0]->WasRecentlyRendered(.4f))&&
+        (State.Pose!=RearHub||V->Wheels[V->WheelCount()-1]->WasRecentlyRendered(.4f));
+    Check(Label+FString(Labels[State.Pose])+TEXT(" shows the fitted geometry"),
+          Active&&(!Interior||V->Body->Bounds.GetBox().IsInside(State.Camera->GetActorLocation())),State.Pose);
+    Capture(*FString::Printf(TEXT("coachwork-%d-%s.png"),State.Car,Labels[State.Pose]));
+    State.Next(3);return false;
+  }
+  if(State.Phase==3){
+    if(State.Time<.24f)return false;
+    if(++State.Pose==ViewCount){
+      V->SetActorTransform(State.Rest,false,nullptr,ETeleportType::TeleportPhysics);
+      V->Chassis->SetSimulatePhysics(true);V->SetActorTickEnabled(true);
+      if(++State.Car==ATerraVehicle::VehicleCount)return true;
+      State.Next(0);return false;
+    }
+    if(State.Pose==Soil){
+      Spray(V,true,2,83);
+      const auto L=V->PanelFilm(false),R=V->PanelFilm(true);
+      Check(Label+TEXT("loaded left wheels leave wet mud on that side"),L.R>.11f&&L.A>.04f&&R.R<L.R*.4f&&L.B==0,L.R-R.R);
+      int Count=0;
+      const bool Bound=Attached(V,Count);
+      Check(Label+TEXT("only nominated opaque exterior materials carry the layer"),Bound,Count);
+    }
+    if(State.Pose==Underbody){
+      if(State.Car==0){
+        Impact(V);
+        Check(TEXT("Weather layer tracks the deformed panel without collision"),DentsFollow(V),V->DeformedVertexCount);
+        V->SetDamageEnabled(false,false);
+        Check(TEXT("Repair restores the dirty static body and retires the dent layer"),
+            V->Body->IsVisible()&&(!V->DentedLayer||!V->DentedLayer->IsVisible())&&V->PanelFilm(false).R>.10f,V->PanelFilm(false).R);
+        const float Before=V->PanelFilm(false).R;
+        V->Terrain->SetRain(true);
+        for(int Step=0;Step<12;++Step)V->AdvanceSprayForValidation(3);
+        Check(TEXT("Rain rinses the mud without new contacts"),V->PanelFilm(false).R<Before*.5f,V->PanelFilm(false).R);
+        V->Terrain->SetRain(false);
+        V->ClearCoachworkWeather();Spray(V,true,5,40);
+        const auto Sand=V->PanelFilm(false);
+        Check(TEXT("Dune contact leaves dry dust"),Sand.G>.05f&&Sand.R==0&&Sand.B==0&&Sand.A==0,Sand.G);
+        V->ClearCoachworkWeather();Spray(V,true,6,40);
+        const auto Snow=V->PanelFilm(false);
+        Check(TEXT("Snow contact leaves ice without mud"),Snow.B>.12f&&Snow.R==0&&Snow.G==0,Snow.B);
+        V->ClearCoachworkWeather();
+        int Count=0;Attached(V,Count);
+        Check(TEXT("Terrain reset cleanup removes the complete weather layer"),Count==0&&V->PanelFilm(false)==FLinearColor::Transparent,Count);
+      }
+      // Lift the frozen assembly only for the inspection frame. The chassis
+      // is restored before simulation resumes and no terrain is displaced.
+      V->SetActorLocation(State.Rest.GetLocation()+FVector(0,0,1900),false,nullptr,ETeleportType::TeleportPhysics);
+    }
+    Frame(V);State.Next(2);
+  }
+  return false;
+}
+}
