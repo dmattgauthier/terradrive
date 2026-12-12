@@ -96,6 +96,10 @@ ATerraVehicle::ATerraVehicle() {
   Body->SetupAttachment(Chassis);
   Body->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
   Body->SetCollisionResponseToAllChannels(ECR_Ignore);
+  Handwheel = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Handwheel"));
+  Handwheel->SetupAttachment(Chassis);
+  Handwheel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+  Handwheel->SetCanEverAffectNavigation(false);
   Protection=CreateDefaultSubobject<UStaticMeshComponent>(TEXT("UpgradeArmor"));
   Protection->SetupAttachment(Chassis);
   Protection->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -204,6 +208,7 @@ void ATerraVehicle::SelectVehicle(int Index, bool StoreCurrentProfile) {
   Body->SetStaticMesh(LoadObject<UStaticMesh>(
       nullptr, *(TEXT("/Game/Meshes/") + Asset + TEXT("_body"))));
   ConfigureLamps();
+  ReadCockpit();
   Protection->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,*(TEXT("/Game/Meshes/")+Asset+TEXT("_armor"))));
   TrailEquipment->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,*(TEXT("/Game/Meshes/")+Asset+TEXT("_equipment"))));
   Mass = Number(TEXT("mass"), 2100);
@@ -645,12 +650,19 @@ void ATerraVehicle::Input(float Dt) {
   Throttle=Demand.Throttle;Brake=Demand.Brake;
   float MX = 0, MY = 0;
   PC->GetInputMouseDelta(MX, MY);
-  if (Down(A::CameraOrbit)) {
+  if (Press(A::CameraNear)) CycleCamera();
+  if (UsingCockpit()) {
+    if (Down(A::CameraOrbit)) {
+      LookYaw=FMath::Clamp(LookYaw+MX*.22f,-78.f,78.f);
+      LookPitch=FMath::Clamp(LookPitch+MY*.20f,-40.f,25.f);
+    } else {
+      LookYaw=FMath::FInterpTo(LookYaw,0.f,Dt,8.f);
+      LookPitch=FMath::FInterpTo(LookPitch,0.f,Dt,8.f);
+    }
+  } else if (Down(A::CameraOrbit)) {
     CameraYaw += MX * .22f;
     CameraPitch = FMath::Clamp(CameraPitch + MY * .2f, -50.f, 5.f);
   }
-  if (Press(A::CameraNear))
-    NearCamera = !NearCamera;
   if (Down(A::Crawl)) Throttle *= .28f;
 }
 void ATerraVehicle::Simulate(float Dt) {
@@ -728,6 +740,7 @@ void ATerraVehicle::Simulate(float Dt) {
   if (LowRange) TotalTorque *= FMath::Clamp(8.f-FMath::Abs(Speed),0.f,1.f);
   const float SteerAngle =
       Steer * FMath::DegreesToRadians(TireKitSteeringDegrees) / (1 + FMath::Abs(Speed) * .025f) + DamageSteeringOffset();
+  RackRadians=SteerAngle;
   const float RearSteerAngle=RearSteering(SteerAngle,Speed);
   float TotalLoad = 0;
   ContactCount = 0;
@@ -1183,6 +1196,7 @@ void ATerraVehicle::Simulate(float Dt) {
   LastRegenPowerW=0;
   if(Electric){float Consumed=0;for(int I=0;I<Count;++I){Consumed+=FMath::Max(0.f,(LastWheelDriveNm[I]-WheelShaftCouplingNm(I))*WheelState[I].Omega);LastRegenPowerW+=LastWheelRegenNm[I]*FMath::Abs(WheelState[I].Omega)*.82f;}
     LastRegenPowerW=FMath::Min(LastRegenPowerW,Regeneration.RecoveredPowerW);
+    MotorLoad=Consumed/FMath::Max(1.f,EV.PowerW);
     LastElectricDrawW=Consumed/FMath::Max(.5f,EV.Efficiency)+350.f;
   }
   UpdateEnergy(Dt);
@@ -1254,9 +1268,16 @@ void ATerraVehicle::Tick(float Dt) {
     CameraArm->SetWorldLocation(GetActorLocation()+FVector(0,0,-15));
     CameraArm->SetWorldRotation(FRotator(GaragePitch,GetActorRotation().Yaw+GarageYaw,0));
     UpdateLamps();
+    UpdateCockpit();
     return;
   }
   SpawnCooldown = FMath::Max(0.f, SpawnCooldown - Dt);
+  SurfaceName =
+      Terrain->Data
+          ->GetArrayField(TEXT("surfaces"))[WheelState[0].Ground.Surface]
+          ->AsString();
+  UpdateCockpit();
+  if(UsingCockpit())return;
   CameraArm->bEnableCameraLag = SpawnCooldown <= 0;
   // Keep the boom pivot above a rolled chassis instead of rotating its local
   // mounting offset through the ground. Inverted loop contact needs a view
@@ -1323,10 +1344,6 @@ void ATerraVehicle::Tick(float Dt) {
     CameraArm->SocketOffset=ViewRotation.UnrotateVector(Focus-SweepOrigin);
   }
   CameraArm->TargetArmLength=Distance;CameraArm->SetWorldLocation(SweepOrigin);CameraArm->SetWorldRotation(ViewRotation);
-  SurfaceName =
-      Terrain->Data
-          ->GetArrayField(TEXT("surfaces"))[WheelState[0].Ground.Surface]
-          ->AsString();
 }
 void ATerraVehicle::BodyHit(UPrimitiveComponent *Hit, AActor *OtherActor,
                             UPrimitiveComponent *Other, FVector Impulse,

@@ -310,6 +310,7 @@ void ATerraVehicle::ApplyUpgrades(){
         Body->EmptyOverrideMaterials();
         Body->SetStaticMesh(NewBody);
         ConfigureLamps();
+        ReadCockpit();
         RebuildDamageVisuals();
         ConfigureCoachworkCollision();
       }

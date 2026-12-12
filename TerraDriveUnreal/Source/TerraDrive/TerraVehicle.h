@@ -96,6 +96,8 @@ public:
   FString CoachworkCollisionSource;
   UPROPERTY() TObjectPtr<UPhysicalMaterial> UndertrayMaterial;
   UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Body;
+  UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Handwheel;
+  UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> Instruments;
   UPROPERTY(VisibleAnywhere) TObjectPtr<UProceduralMeshComponent> DamageBody;
   UPROPERTY(VisibleAnywhere) TObjectPtr<UProceduralMeshComponent> DamageScars;
   bool DamageEnabled=true;
@@ -274,14 +276,16 @@ public:
   void OrbitGarageCamera(float YawDelta,float PitchDelta);
   void ZoomGarageCamera(float Steps);
   void SetGarageView(int View);
-  void SetNearCamera(bool Near){NearCamera=Near;}
+  void SetNearCamera(bool Near){NearCamera=Near;DriverView=false;}
+  void CycleCamera();
+  bool UsingCockpit() const {return DriverView&&!Garage&&CockpitReady;}
   TSharedPtr<STerraGarage> GetGarageWidget() const { return GarageWidget; }
   void UpdateWheelVisuals();
   FVector GarageViewState() const { return FVector(GarageYaw,GaragePitch,GarageDistance); }
   float ExpectedRideHeight() const { return CG+Tuning.Lift+Radius-Number(TEXT("tireRadius"),.42f); }
   float BumpTravel(bool Front) const { return LoadedBumpM[Front?0:1]; }
   float ReboundTravel(int Axle) const { return LoadedReboundM[Axle?1:0]; }
-  void ResetContactTelemetry() { TerrainBodyHits=ObjectBodyHits=0;TerrainImpactMPS=ObjectImpactMPS=0;NextBodyDiagnosticTime=0;BodyGroundContactCount=0;PendingBodyGroundContacts.Reset();RolledBodySupports.Reset(); }
+  void ResetContactTelemetry() { RackRadians=MotorLoad=0;TerrainBodyHits=ObjectBodyHits=0;TerrainImpactMPS=ObjectImpactMPS=0;NextBodyDiagnosticTime=0;BodyGroundContactCount=0;PendingBodyGroundContacts.Reset();RolledBodySupports.Reset(); }
   TerraSim::UpgradeSetup Builds[VehicleCount];
   UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> BrakeLamps;
   UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> ReverseLamps;
@@ -340,6 +344,17 @@ private:
   FVector PreviousRoutePosition;
   uint64 RouteNoticeSerial=0;
   FVector RouteSpawnPosition(const FTerraRoute& Route) const;
+  // The driver's eye and handwheel refer to the same body frame as
+  // the baked interior, including the per-model axle and deck offsets.
+  enum class EInstrumentUnit : uint8 { RoadSpeed, EngineRPM, MotorPower };
+  void ReadCockpit();
+  void UpdateCockpit();
+  FVector DriverEye=FVector::ZeroVector;
+  EInstrumentUnit DialType[2]={};
+  float DialScale[2]={};
+  float HandwheelTilt=0,HandwheelTurns=0,RackRadians=0,MotorLoad=0;
+  float LookPitch=0,LookYaw=0,DriverPitch=0,DriverFOV=90;
+  bool DriverView=false,CockpitReady=false,MetricSpeed=false;
   bool NearCamera = false;
   bool ReverseReleaseRequired=false;
   float GarageYaw=145,GaragePitch=-12,GarageDistance=1050;

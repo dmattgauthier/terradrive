@@ -33,7 +33,7 @@ const Definition& Def(Action A) {
     {TEXT("winchAttach"),TEXT("Attach / release winch"),EKeys::X,TEXT("")},
     {TEXT("winchReel"),TEXT("Reel winch (hold)"),EKeys::Q,TEXT("")},
     {TEXT("cameraOrbit"),TEXT("Orbit camera (hold + mouse)"),EKeys::RightMouseButton,TEXT("This action also accepts a mouse button")},
-    {TEXT("cameraNear"),TEXT("Near / chase camera"),EKeys::C,TEXT("")},
+    {TEXT("cameraNear"),TEXT("Near / driver / chase"),EKeys::C,TEXT("")},
     {TEXT("region1"),TEXT("Region 1"),EKeys::One,TEXT("")},
     {TEXT("region2"),TEXT("Region 2"),EKeys::Two,TEXT("")},
     {TEXT("region3"),TEXT("Region 3"),EKeys::Three,TEXT("")},

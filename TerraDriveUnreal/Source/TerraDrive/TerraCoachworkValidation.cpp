@@ -108,18 +108,12 @@ void Frame(ATerraVehicle* V){
     Eye=Target-(S*.644+F*.765)*Size*1.58+U*(Height*.083);
     break;
   case Cabin:{
-    // Camera anchors in centimetres, from the steering column centre in
-    // each body. The 22B is right hand drive. The tube chassis is central.
-    static const FVector Column[]={
-      {11,-42,114},{11,-43,117},{61,-39,92},{159,-46,137},
-      {50,-49,129},{10,-40,103},{190,-51,156},{21,-40,114},
-      {21,-40,114},{87,-40,134},{36,0,247},{35,34,89}};
-    static_assert(UE_ARRAY_COUNT(Column)==ATerraVehicle::VehicleCount);
-    const auto& C=Column[State.Car];
-    const double Ground=-100*V->SpecValue(TEXT("cgHeight"),.76f);
-    Target=T.TransformPosition(FVector(C.X+24,C.Y*.48,Ground+C.Z));
-    Eye=T.TransformPosition(FVector(C.X-(State.Car==10?36:59),C.Y*.10,Ground+C.Z+25));
-    Field=92;
+    // Anchor on the loaded wheel, including the 6x6's deck offset and
+    // the position of the right-hand-drive coupe. Look across the dash.
+    const FVector C=V->Handwheel->GetRelativeLocation();
+    Target=T.TransformPosition(FVector(C.X+24,C.Y*.48,C.Z));
+    Eye=T.TransformPosition(FVector(C.X-(State.Car==10?33:54),C.Y*.15,C.Z+26.6));
+    Field=94;
     break;
   }
   case Underbody:
@@ -153,6 +147,8 @@ void Spray(ATerraVehicle* V,bool Loaded,int Surface,int Steps){
 
 bool Attached(ATerraVehicle* V,int& Count){
   Count=0;bool Paint=false;
+  TSet<FString> Bound;
+  const auto& Geometry=V->Body->GetStaticMesh()->GetRenderData()->LODResources[0];
   for(int I=0;I<V->Body->GetNumMaterials();++I){
     auto* M=V->Body->GetMaterial(I);
     auto* Overlay=V->Body->GetOverlayMaterial(true,I);
@@ -160,10 +156,19 @@ bool Attached(ATerraVehicle* V,int& Count){
     ++Count;
     const FString Name=M->GetName();
     if(Overlay!=V->BodyLayer.Get()||M->GetBlendMode()!=BLEND_Opaque||Cast<UMaterialInstanceDynamic>(M))return false;
+    if(!Geometry.Sections.ContainsByPredicate([I](const FStaticMeshSection& S){
+      return S.NumTriangles&&S.MaterialIndex==I;
+    }))return false;
+    const int Tag=Name.Find(TEXT("_M_"),ESearchCase::CaseSensitive,ESearchDir::FromEnd);
+    Bound.Add(Tag<0?Name:Name.RightChop(Tag+1));
     if(Name.Contains(TEXT("_paint_")))Paint=true;
   }
   const auto& Slots=V->Terrain->Data->GetArrayField(TEXT("vehicles"))[State.Car]->AsObject()->GetArrayField(TEXT("weatherSlots"));
-  return Count==Slots.Num()&&Paint;
+  for(const auto& Id:Slots)if(!Bound.Contains(Id->AsString())){
+    UE_LOG(LogTemp,Warning,TEXT("TERRA_UNBOUND_PANEL car=%d slot=%s"),State.Car,*Id->AsString());
+    return false;
+  }
+  return Count==Slots.Num()&&Bound.Num()==Count&&Paint;
 }
 
 void Impact(ATerraVehicle* V){
@@ -209,9 +214,10 @@ bool Tick(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bool,float)
     V->SetGarage(true);V->SelectVehicle(State.Car);V->ResetUpgrades(false);
     V->Terrain->SetRain(false);V->SetGarage(false);V->TeleportZone(1);
     if(FParse::Param(FCommandLine::Get(),TEXT("TerraOrbitOnly"))){
-      // Clear the sign and gate posts at the entrance to the road course.
-      // Use the same level asphalt station as recovery and damage tests.
-      FVector P=V->GetActorLocation()+FVector(3000,0,0);
+      // The trail stake at -159.82 / 105.05 m crossed the rear wheel
+      // from behind. Use the midpoint of the clear stretch of tarmac.
+      FVector P=V->GetActorLocation();
+      P.X=-12700.;
       P.Z+=V->Terrain->Height(P.X,P.Y)-V->Terrain->Spawns[1].Z;
       V->SetActorLocation(P,false,nullptr,ETeleportType::TeleportPhysics);
     }

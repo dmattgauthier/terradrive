@@ -37,6 +37,7 @@
 #include "TerraDamageValidation.h"
 #include "TerraSprayValidation.h"
 #include "TerraCoachworkValidation.h"
+#include "TerraCockpitValidation.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
 #include "TerraWorld.h"
@@ -252,6 +253,10 @@ void ATerraGameMode::Tick(float Dt) {
   }
   if(FParse::Param(FCommandLine::Get(),TEXT("TerraMechanicalOnly"))){
     if(TerraMechanicalValidation::Tick(V,Dt,Check,Capture))FinishValidation();
+    return;
+  }
+  if(FParse::Param(FCommandLine::Get(),TEXT("TerraCockpitOnly"))){
+    if(TerraCockpitValidation::Tick(V,Dt,Check,Capture))FinishValidation();
     return;
   }
   if(FParse::Param(FCommandLine::Get(),TEXT("TerraCoachworkOnly"))||FParse::Param(FCommandLine::Get(),TEXT("TerraOrbitOnly"))){

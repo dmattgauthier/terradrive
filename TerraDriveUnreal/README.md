@@ -250,8 +250,8 @@ For a narrow C++ iteration against an already accepted asset cook, `Tools/stage-
 | W / S or arrows | Drive; keep opposite input held through a full stop for 0.65 seconds to select reverse/forward |
 | A / D or arrows | Progressive steering |
 | Space | Brake and hold; does not select reverse |
-| Right mouse + mouse | Orbit camera |
-| C | Near/far chase camera |
+| Right mouse + mouse | Orbit in chase view or look around the cabin. Release to face forward in driver view. |
+| C | Cycle from chase to near, driver's seat and back to chase |
 | 1–9 | Trail, tarmac, rock, mud, marsh, sand, Summit park, snow, Granite Trials |
 
 | J | Cycle challenge routes, including [Perimeter Expedition](docs/perimeter-expedition.md) |
