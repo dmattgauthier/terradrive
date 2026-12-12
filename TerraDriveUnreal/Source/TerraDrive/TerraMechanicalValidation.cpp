@@ -15,7 +15,7 @@ namespace TerraMechanicalValidation {
 namespace {
 constexpr int PortalStages=4;
 constexpr int MigrationChecks=9,PersistenceChecks=3,CapabilityChecksPerVehicle=8,
-  StationaryChecksPerTrial=10,GrowthChecksPerVehicle=PortalStages-1,SpinChecksPerVehicle=4,
+  StationaryChecksPerTrial=10,GrowthChecksPerVehicle=PortalStages-1,SpinChecksPerVehicle=4,HubFitChecks=1,
   TrackTireChecksPerVehicle=4,TrackCapableVehicles=ATerraVehicle::VehicleCount-3;
 struct FState {
   TWeakObjectPtr<ATerraVehicle> Vehicle;
@@ -40,6 +40,7 @@ bool WriteFixturePlan(){
   Root->SetNumberField(TEXT("persistenceChecks"),PersistenceChecks);Root->SetNumberField(TEXT("capabilityChecksPerVehicle"),CapabilityChecksPerVehicle);
   Root->SetNumberField(TEXT("stationaryChecksPerTrial"),StationaryChecksPerTrial);Root->SetNumberField(TEXT("growthChecksPerVehicle"),GrowthChecksPerVehicle);
   Root->SetNumberField(TEXT("spinChecksPerVehicle"),SpinChecksPerVehicle);
+  Root->SetNumberField(TEXT("hubFitChecks"),HubFitChecks);
   Root->SetNumberField(TEXT("trackTireChecksPerVehicle"),TrackTireChecksPerVehicle);
   Root->SetNumberField(TEXT("trackCapableVehicles"),TrackCapableVehicles);
   TArray<TSharedPtr<FJsonValue>> Trials;
@@ -47,7 +48,7 @@ bool WriteFixturePlan(){
     auto Trial=MakeShared<FJsonObject>();Trial->SetNumberField(TEXT("vehicle"),I);Trial->SetNumberField(TEXT("stage"),Stage);Trials.Add(MakeShared<FJsonValueObject>(Trial));
   }
   Root->SetArrayField(TEXT("trials"),Trials);
-  Root->SetNumberField(TEXT("expectedChecks"),MigrationChecks+PersistenceChecks+ATerraVehicle::VehicleCount*(CapabilityChecksPerVehicle+GrowthChecksPerVehicle+SpinChecksPerVehicle)+Trials.Num()*StationaryChecksPerTrial+TrackCapableVehicles*TrackTireChecksPerVehicle);
+  Root->SetNumberField(TEXT("expectedChecks"),MigrationChecks+PersistenceChecks+HubFitChecks+ATerraVehicle::VehicleCount*(CapabilityChecksPerVehicle+GrowthChecksPerVehicle+SpinChecksPerVehicle)+Trials.Num()*StationaryChecksPerTrial+TrackCapableVehicles*TrackTireChecksPerVehicle);
   FString Json;return FJsonSerializer::Serialize(Root,TJsonWriterFactory<>::Create(&Json))&&FFileHelper::SaveStringToFile(Json,*FixturePlanPath(TEXT("mechanical-fixtures.json")));
 }
 bool WriteFixture(int Version,int Cars,int Parts,bool Invalid=false){
@@ -236,6 +237,27 @@ void SpinChecks(ATerraVehicle* V,TFunctionRef<void(const FString&,bool,float)> C
     Rotors&=V->RunningGearMeshes.IsValidIndex(G)&&V->RunningGearMeshes[G]->GetInstanceTransform(RotorIndex[G]++,T,true)&&T.GetRotation().Equals(Q,.001f);
     const auto Steering=FQuat(Up,V->WheelState[I].Angle)*V->GetActorQuat();
     Calipers&=V->HubDetails.IsValidIndex(I*4+2)&&V->HubDetails[I*4+2]->GetComponentQuat().Equals(Steering,.001f);
+  }
+  if(V->VehicleIndex==6){
+    // Detect a misplaced cap as well as a selector that stops at the steering pose.
+    const auto* Boxes=V->RunningGearMeshes.IsValidIndex(4)?V->RunningGearMeshes[4].Get():nullptr;
+    bool Fit=Boxes&&V->Rims.Num()==4;
+    int Matches=0;
+    for(int I=0;Boxes&&I<V->WheelCount()&&V->Rims.IsValidIndex(I);++I){
+      int PerWheel=0;
+      const FTransform Rim=V->Rims[I]->GetComponentTransform();
+      const float Side=I%2?1.f:-1.f;
+      const FVector Face=Rim.TransformPosition(FVector(0,Side*(V->SpecValue(TEXT("tireWidth"))*39.f+2.35f),0));
+      const FVector Dial=Face+Rim.GetRotation().GetAxisY()*Side*8.97f;
+      for(int J=0;J<Boxes->GetInstanceCount();++J){
+        FTransform Part;
+        if(Boxes->GetInstanceTransform(J,Part,true)&&Part.GetLocation().Equals(Dial,.06f)
+            &&Part.GetRotation().Equals(Rim.GetRotation(),.001f))++PerWheel;
+      }
+      Fit&=PerWheel==(I<2?1:0);
+      Matches+=PerWheel;
+    }
+    Check(Label+TEXT("EXP front selectors follow the rotating flanges and rear hubs stay flush"),Fit&&Matches==2,Matches);
   }
   Check(Label+TEXT("driving produces visible wheel rotation"),Rotation>.12f,Rotation);
   Check(Label+TEXT("separate factory rims follow rotating wheels without tire-sized radial scaling"),Rims,Rotation);

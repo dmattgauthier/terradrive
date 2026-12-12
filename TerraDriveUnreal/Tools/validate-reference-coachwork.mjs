@@ -238,6 +238,57 @@ function inspect(spec,view,parts){
       }
     }
   }
+  if(spec.bodyStyle==='earthcruiser'){
+    check('ISUZU crest and offset EXP',solid(front(0,1.312))?.material===m.chrome&&
+      solid(front(.53,1.457))?.material===m.dark&&solid(front(-.53,1.457))?.material===m.paint);
+    const slot=solid(front(.053,.650)),fascia=solid(front(.012,.776));
+    check('winch opens through crossmember',slot?.material===m.black&&fascia.point.z-slot.point.z>.050,
+      {recessMm:(fascia?.point.z-slot?.point.z)*1000});
+    check('entry assembly is only on the passenger side',
+      solid(side(-1,-1.128,1.890))?.material===m.black&&solid(side(-1,-1.828,1.224))?.material===m.dark&&
+      solid(side(1,-1.128,1.890))?.material===m.whiteShell&&solid(side(1,-1.828,1.224))?.material===m.whiteShell);
+    const cover=solid(rear(-.575,1.518)),locker=solid(rear(.49,1.45));
+    check('covered spare sits beside the rear locker',cover?.material===m.canvas&&locker?.material===m.whiteShell&&
+      locker.point.z-cover.point.z>.117&&locker.point.z-cover.point.z<.154);
+    const {rim}=parts;
+    rim.updateWorldMatrix(true,true);
+    for(const s of [-1,1]){
+      optic('NPR reflector '+s,front(s*.754,1.028),[.014,.024],m.headlampCore);
+      optic('swept indicator '+s,front(s*.754,1.238),[.012,.021],m.amber);
+      optic('recessed corner seat '+s,front(s*.695,.758),[.008,.018],m.grille);
+      for(let j=0;j<6;j++)optic('light bar '+s+' / '+j,front(s*(j+.5)*.0423,1.156),[.002,.004],m.white);
+      for(const [x,y,mat] of [[.473,2.415,m.reverse],[.584,2.293,m.red],[.695,2.165,m.amber],[.847,.875,m.red]])
+        optic('EXP rear '+s+' / '+y,rear(s*x,y),[.002,.012],mat);
+      for(const z of [-2.581,.347]){
+        const hit=side(s,z,2.239)[0],reply=side(s,z,1.883)[0];
+        check('coach sash and utility light '+s+' / '+z,
+          hit?.material===m.privacyGlass&&s*hit.point.x>1.077&&s*reply.point.x>1.100,
+          {sash:hit?.point.x,lamp:reply?.point.x});
+      }
+      for(const y of [.682,.703,.768,.964]){
+        const hit=solid(side(s,spec.wheelbase*.5,y));
+        check('open front arch '+s+' / '+y,!hit||s*hit.point.x<.574,{firstX:hit?.point.x});
+      }
+      const tape=rear(-.575+s*.249,1.57),cloth=tape.find(h=>h.material===m.canvas);
+      const gap=cloth?.distance-tape[0]?.distance;
+      check('webbing follows the spare '+s,tape[0]?.material===m.rubber&&gap>.002&&gap<.009,
+        {gapMm:gap*1000});
+      const cheek=solid(front(s*.95,1.945)),handle=solid(side(s,1.148,1.314));
+      check('front cheek and rebated cab handle '+s,cheek?.material===m.paint&&
+        cheek.point.z>2.22&&handle?.material===m.dark&&s*handle.point.x>1.021);
+      let open=0,web=0,fasteners=0;
+      for(let j=0;j<24;j++){
+        const cast=(r,t)=>new T.Raycaster(new T.Vector3(.30*s,r*Math.cos(t),s*r*Math.sin(t)),
+          new T.Vector3(-s,0,0),0,.29).intersectObject(rim,true);
+        const t=j*Math.PI/12,hits=cast(.150,t);
+        if(j%2===0&&!hits.length)open++;
+        if(j%2===1&&hits[0]?.distance<.188)web++;
+        if(cast(.1991,t+Math.PI/24).some(h=>h.object.material.userData.automotive==='satinMetal'))fasteners++;
+      }
+      check('12 open ports, 12 lands and 24 rim fasteners '+s,open===12&&web===12&&fasteners===24,
+        {open,web,fasteners});
+    }
+  }
   return {vehicle:spec.id,count:checks.length,checks};
 }
 

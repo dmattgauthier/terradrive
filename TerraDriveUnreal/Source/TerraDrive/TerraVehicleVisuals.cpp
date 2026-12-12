@@ -140,6 +140,14 @@ void ATerraVehicle::UpdateUnderbodyDetails(const FString& Style,TerraSim::MotorL
       const FVector Run=Lip-Back;
       Panel(AlloyPanel,(Back+Lip)*.5f,FVector(Run.Size(),BodyStage?102.f:94.f,2.5f+Frame),
             FRotationMatrix::MakeFromX(Run).ToQuat());
+    }else if(Style==TEXT("earthcruiser")){
+      // EXP98 radiator guard slopes up to the full-width pressed apron.
+      // The bottom edge sits behind the front recovery crossmember.
+      const FVector Back(Front+29.f,0,42.f-CG*100.f);
+      const FVector Lip(Front+53.f,0,50.6f-CG*100.f);
+      const FVector Run=Lip-Back;
+      Panel(FramePanel,(Back+Lip)*.5f,FVector(Run.Size(),SkidWidth,2.f+Frame),
+            FRotationMatrix::MakeFromX(Run).ToQuat());
     }else if(BodyStage>0||!Unibody){
       const float SkidLength=Electric?37.f:32.f+BodyStage*3.f;
       const float SkidBack=Front+23.f;
@@ -404,6 +412,20 @@ void ATerraVehicle::UpdateVisualDetails(){
     auto *Knuckle=HubDetails[I*4+3].Get();Knuckle->SetVisibility(!Tracks&&!Beam);
     Knuckle->SetWorldLocationAndRotation(Joint,Steering);Knuckle->SetWorldScale3D(FVector(.11,.10,.22));
     if(Tracks)continue;
+    if(Expedition&&Front&&Rims.IsValidIndex(I)){
+      // Same flange as the rear. Only the fronts have the projecting
+      // manual hub. Read the rim pose so widening the tire does not bury
+      // the dial and the raised selector turns with the wheel.
+      const FTransform Rim=Rims[I]->GetComponentTransform();
+      const FVector Mount=Rim.TransformPosition(FVector(0,Side*(Number(TEXT("tireWidth"),.3429f)*39.f+2.35f),0));
+      const FVector Out=Rim.GetRotation().GetAxisY()*Side;
+      Rod(0,Mount-Out*1.2f,Mount+Out*6.5f,4.4f);
+      Rod(5,Mount+Out*3.7f,Mount+Out*5.3f,4.65f);
+      Rod(1,Mount+Out*6.4f,Mount+Out*8.3f,4.1f);
+      Rod(0,Mount+Out*8.2f,Mount+Out*8.6f,3.35f);
+      Rod(1,Mount+Out*8.5f,Mount+Out*8.9f,2.8f);
+      Box(Mount+Out*8.97f,Rim.GetRotation(),FVector(4.1f,.54f,1.05f));
+    }
     const FVector HoseEnd=CaliperCenter+Steering.RotateVector(FVector(1,-Side*4.f,5));
     const FVector HoseMid=FMath::Lerp(HoseEnd,Lower,.5f)+Up*7.f;
     Rod(5,HoseEnd,HoseMid,.48f);Rod(5,HoseMid,Lower,.38f);
