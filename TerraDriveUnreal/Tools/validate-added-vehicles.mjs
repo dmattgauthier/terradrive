@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {T} from './reference-vehicle-kit.mjs';
 import {prepareNativeVehicle} from './vehicle-realism.mjs';
+import {suspensionModels} from './native-models.mjs';
 import {VEHICLES} from './native-vehicles.mjs';
 import {tireDiameterInches,resizeTireObj} from './tire-size-geometry.mjs';
 export const addedReferenceStyle=s=>['monster','subaru22b'].includes(s.bodyStyle);
@@ -277,6 +278,34 @@ export function inspectAddedReference(view,spec,parts){
   }
   test('both pairs of sidewall moldings seat in the actual tire carcass',moldings.length===4&&moldingProbes===64&&
    minimumEmbedM>.001&&minimumReliefM>.001,{moldingProbes,minimumEmbedM,minimumReliefM});
+  // Use the actual collar and bush locations in the exported top assembly.
+  // A normalized shock mesh would also slide its eyes and its barrel.
+  const struts=suspensionModels().nitrogen;
+  struts.updateMatrixWorld(true);
+  const partsByName=name=>struts.children.filter(o=>o.name==='monster-'+name);
+  const eyes=partsByName('damper-eye'),seals=partsByName('wiper-seal'),barrels=partsByName('nitrogen-cylinder');
+  const mounts=meshes.filter(o=>o.name==='monster-top-pivot');
+  let joined=0,narrowest=Infinity,longest=-Infinity;
+  for(const forward of [-1,1])for(const side of [-1,1])for(const eye of eyes){
+    const x=side*(forward>0?.305:.390),z=forward*spec.wheelbase/2;
+    const center=eye.position.clone().add(new T.Vector3(x,1.992,z));
+    if(mounts.some(m=>m.position.distanceTo(center)<.0001))joined++;
+    const seal=seals.find(o=>Math.abs(o.position.z-eye.position.z)<.001);
+    assert.ok(seal,'each eye has a matching gland');
+    const end=new T.Box3().setFromObject(seal).min.y;
+    for(const dy of [-spec.droopTravel,0,spec.suspension.travel-spec.droopTravel]){
+      const exposed=center.y+end-(spec.tireRadius+dy-.15)-.031;
+      narrowest=Math.min(narrowest,exposed);
+      longest=Math.max(longest,exposed);
+    }
+  }
+  test('two fixed barrels mount on every green bridge',joined===8&&mounts.length===8&&
+    barrels.length===2&&barrels.every(m=>m.geometry.parameters.height>.8)&&
+    Math.abs(Math.abs(eyes[0].position.z-eyes[1].position.z)-.134)<1e-5,{joined});
+  const longestBarrel=Math.min(...barrels.map(o=>o.geometry.parameters.height));
+  test('rod clears the wiper at full bump and retains overlap at droop',narrowest>.024&&
+    longest<longestBarrel-.014&&Math.abs(longest-narrowest-spec.suspension.travel)<1e-5,
+    {narrowest,longest,longestBarrel});
   // Artwork used to be tubes and accidentally counted as chassis structure.
   // Inspect the actual structural rails, extent, and diagonal bracing.
   const frame=meshes.filter(o=>o.geometry.type==='CylinderGeometry'&&o.geometry.parameters.radiusTop>=.025&&o.material.userData.automotive==='paint'&&o.material.color.getHexString()==='39c413');

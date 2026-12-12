@@ -107,13 +107,49 @@ export function suspensionModels(){
   add(air,new THREE.LatheGeometry(profile.map(p=>new THREE.Vector2(...p)),32),rubber);
   rod(air,chrome,[0,.16,0],[0,.48,0],.018);
   for(const y of [-.48,.48])add(air,new THREE.CylinderGeometry(.038,.038,.04,24),steel,[0,y,0]);
+  // Pair of remote-reservoir cylinders on the racing chassis. This mesh
+  // stays at unit scale. Native sliding rods run up through the two glands,
+  // spaced 134 mm apart along the wheelbase. The eye line is the origin.
   const nitrogen=new THREE.Group();
-  rod(nitrogen,chrome,[0,-.48,0],[0,.13,0],.026,20);
-  rod(nitrogen,steel,[0,-.04,0],[0,.44,0],.058,24);
-  for(const y of [-.025,.41])rod(nitrogen,chrome,[0,y-.018,0],[0,y+.018,0],.064,24);
-  rod(nitrogen,steel,[.078,.12,0],[.078,.42,0],.036,20);
-  for(const y of [.16,.35])rod(nitrogen,chrome,[0,y,0],[.078,y,0],.012);
-  for(const y of [-.48,.48]){const eye=add(nitrogen,new THREE.TorusGeometry(.035,.011,8,20),steel,[0,y,0]);eye.rotation.y=Math.PI/2;}
+  for(const s of [-1,1]){
+    const z=s*.067;
+    const shaft=(mat,name,a,b,r,n=28,x=0)=>{
+      const part=rod(nitrogen,mat,[x,a,z],[x,b,z],r,n);
+      part.name='monster-'+name;
+      return part;
+    };
+    shaft(steel,'nitrogen-cylinder',-.877,-.051,.044);
+    shaft(steel,'piston-neck',-.071,-.023,.024);
+    shaft(chrome,'lower-ferrule',-.890,-.846,.047);
+    shaft(rubber,'wiper-seal',-.895,-.887,.034);
+    shaft(chrome,'upper-ferrule',-.084,-.049,.046);
+    for(const h of [-.816,-.415,-.285,-.105]){
+      shaft(h===-.105?rubber:chrome,'retaining-band',h-.008,h+.008,.0454);
+    }
+    // A transverse pivot, shoulders and the two circular rubber bushes.
+    const eye=add(nitrogen,new THREE.TorusGeometry(.029,.012,10,28),steel,[0,0,z]);
+    eye.rotation.y=Math.PI/2;
+    eye.name='monster-damper-eye';
+    for(const sign of [-1,1]){
+      rod(nitrogen,rubber,[0,0,z],[sign*.018,0,z],.021,20);
+      rod(nitrogen,chrome,[sign*.016,0,z],[sign*.024,0,z],.016,6);
+    }
+    // The bypasses return oil above the main chamber. The hose to the
+    // external reservoir leaves from a separate banjo below the eye.
+    const x=s*.057;
+    shaft(steel,'bypass',-.575,-.195,.012,16,x);
+    for(const h of [-.574,-.196]){
+      rod(nitrogen,chrome,[0,h,z],[x,h,z],.014,12);
+      shaft(chrome,'bypass-union',h-.013,h+.013,.017,6,x);
+    }
+    shaft(chrome,'flow-adjuster',-.181,-.152,.013,6,x);
+    rod(nitrogen,chrome,[0,-.134,z],[0,-.134,z+s*.061],.014,12);
+    rod(nitrogen,steel,[0,-.134,z+s*.060],[0,-.134,z+s*.071],.012,6);
+  }
+  for(const h of [-.417,-.286]){
+    box(nitrogen,steel,[0,h,0],[.069,.022,.134]);
+    for(const s of [-1,1])rod(nitrogen,chrome,[-.039,h,s*.023],[.039,h,s*.023],.008,6);
+  }
   return {coil,air,nitrogen};
 }
 

@@ -1,4 +1,5 @@
 #include "TerraVehicle.h"
+#include "TerraMonsterAxle.h"
 #include <initializer_list>
 #include "Components/StaticMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -693,40 +694,51 @@ void ATerraVehicle::UpdateVisualDetails(){
     const FVector Hub=Wheels[I]->GetComponentLocation(),AxleHub=Hub+Up*PortalCM;
     const FQuat Steering=FQuat(Up,Overturned?0.f:WheelState[I].Angle)*GetActorQuat();
     const FVector Joint=AxleHub+Steering.RotateVector(FVector(0,-Side*Width*22.f,0));
-    AxleJoints[I]=Joint;
+    AxleJoints[I]=Monster?AxleHub:Joint;
     const auto FrameMount=ControlMounts(BodyStyle,Front,AxleRestZ,StockTrack);
     auto Pivot=[&](bool Upper,bool Ahead){
       return Transform.TransformPosition(FrameMount.Pivot(X,Side,Upper,Ahead));
     };
-    const float ShockTopZ=!Beam?FrameMount.ShockZ:Monster?(Front?47.f:30.f):
+    const float ShockTopZ=!Beam?FrameMount.ShockZ:Monster?199.2f-100.f*CG:
         Expedition?AxleRestZ+50.f:ModernG?AxleRestZ+39.f:18.f;
-    const float ShockTopY=!Beam?FrameMount.ShockY:Monster?(Front?40.f:43.f):StockTrack*34.f;
+    const float ShockTopY=!Beam?FrameMount.ShockY:Monster?TerraMonster::Tower(Front):StockTrack*34.f;
     const FVector Top=At(X,Side*ShockTopY,ShockTopZ);
-    const FVector LinkAxle=Monster?AxleHub+Transform.TransformVectorNoScale(FVector(0,-Side*76.f,0)):Joint;
+    const FVector LinkAxle=Monster?TerraMonster::Seat(AxleHub,
+      Wheels[I^1]->GetComponentLocation()+Up*PortalCM,Front,AxleTrackM(I/2)):Joint;
     const FVector AxisX=Steering.GetAxisX();
     const FVector ArmB=LinkAxle-Up*(BodyStyle==TEXT("g63")&&Front?12.f:7.f)-AxisX*(FiveLink?4.:0.);
     const FVector ForwardBall=ArmB+AxisX*(FiveLink?8.:0.);
     const FVector SpringFoot=FiveLink?FMath::Lerp(Pivot(false,true),ForwardBall,.65):
       FMath::Lerp((Pivot(false,false)+Pivot(false,true))*.5,ArmB,.71);
     const FVector Lower=FiveLink?FMath::Lerp(SpringFoot,Top,.315):Wishbone?SpringFoot:LinkAxle+Up*5.f;
-    Link(I*4,Lower,FMath::Lerp(Lower,Top,.68f),3.2f);
-    Link(I*4+1,FMath::Lerp(Lower,Top,.45f),Top,1.4f);
+    const float ArmY=StockTrack*24.f;
+    const FVector ArmA=Monster?At(Front?67.f:-89.f,Side*(Front?43.6f:35.f),(Front?83.5f:77.5f)-100.f*CG):
+      Beam?At(X+(Front?-43.f:43.f),Side*ArmY,ModernG?AxleRestZ+10.f:-15.f):Pivot(false,false);
     auto *Coil=SuspensionParts[I*4+2].Get();
     const TCHAR* SpringMesh=Monster?TEXT("/Game/Meshes/detail_nitrogenstrut"):VehicleIndex==4?TEXT("/Game/Meshes/detail_airstrut"):TEXT("/Game/Meshes/detail_coil");
     const FString SpringName=Monster?TEXT("detail_nitrogenstrut"):VehicleIndex==4?TEXT("detail_airstrut"):TEXT("detail_coil");
     if(!Coil->GetStaticMesh()||Coil->GetStaticMesh()->GetName()!=SpringName)Coil->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,SpringMesh));
-    // Live-axle coils sit beside the shock; the Sprinter retains its real
-    // transverse front and longitudinal rear leaf-spring architecture.
-    const FVector SpringOffset=Beam?Transform.TransformVectorNoScale(FVector(Front?-10.f:10.f,-Side*7.f,0)):FVector::ZeroVector;
-    const FVector SpringTop=Top+SpringOffset,SpringLow=Lower+SpringOffset,D=SpringTop-SpringLow;
     Coil->SetVisibility(!Tracks&&!Leaf);
-    Coil->SetWorldLocationAndRotation((SpringTop+SpringLow)*.5f,FRotationMatrix::MakeFromZ(D).ToQuat());
-    const float CoilWidth=VehicleIndex==2?.78f:VehicleIndex==4?1.10f:1.f;
-    Coil->SetWorldScale3D(FVector(CoilWidth,CoilWidth,FMath::Max(.12f,D.Size()/100.f)));
-    // The fourth legacy link is a lower arm or a live-axle trailing arm.
-    const float ArmY=Monster?35.f:StockTrack*24.f;
-    const FVector ArmA=Beam?At(X+(Front?-43.f:43.f),Side*ArmY,ModernG?AxleRestZ+10.f:-15.f):Pivot(false,false);
-    Link(I*4+3,ArmA,ArmB,VehicleIndex==4?2.4f:1.9f);
+    if(Monster){
+      const FVector Upper=At(Front?67.f:-89.f,Side*17.6f,(Front?104.9f:98.9f)-100.f*CG);
+      Coil->SetWorldLocationAndRotation(Top,GetActorQuat());
+      Coil->SetWorldScale3D(FVector::OneVector);
+      TerraMonster::Dampers(I,Top,LinkAxle,Up,GetActorForwardVector(),Upper,LinkAxle+Up*8.,
+        ArmA,ArmB,Link,Rod,Ball);
+      const FVector Center=(AxleHub+Wheels[I^1]->GetComponentLocation()+Up*PortalCM)*.5;
+      TerraMonster::WheelEnd(Center,LinkAxle,AxleHub,Steering,Side,Front,Width,Up,GetActorForwardVector(),Rod,Ball);
+    }else{
+      Link(I*4,Lower,FMath::Lerp(Lower,Top,.68f),3.2f);
+      Link(I*4+1,FMath::Lerp(Lower,Top,.45f),Top,1.4f);
+      // Live axle coils sit beside the shock. The van uses transverse
+      // front and longitudinal rear leaf springs.
+      const FVector SpringOffset=Beam?Transform.TransformVectorNoScale(FVector(Front?-10.f:10.f,-Side*7.f,0)):FVector::ZeroVector;
+      const FVector SpringTop=Top+SpringOffset,SpringLow=Lower+SpringOffset,D=SpringTop-SpringLow;
+      Coil->SetWorldLocationAndRotation((SpringTop+SpringLow)*.5f,FRotationMatrix::MakeFromZ(D).ToQuat());
+      const float CoilWidth=VehicleIndex==2?.78f:VehicleIndex==4?1.10f:1.f;
+      Coil->SetWorldScale3D(FVector(CoilWidth,CoilWidth,FMath::Max(.12f,D.Size()/100.f)));
+    }
+    Link(I*4+3,ArmA,ArmB,Monster?3.1f:VehicleIndex==4?2.4f:1.9f);
     for(int K=0;K<2;++K)SuspensionParts[I*4+K]->SetVisibility(!Tracks);
     SuspensionParts[I*4+3]->SetVisibility(!Tracks&&!(Expedition&&Leaf));
     if(HubDetails.Num()!=WheelCount()*4)continue;
@@ -824,13 +836,13 @@ void ATerraVehicle::UpdateVisualDetails(){
         Rod(0,At(X-27.f,Side*StockTrack*31.f,-3.f),Joint+Steering.RotateVector(FVector(9,0,6)),1.65f);
         Rod(0,At(X+32.f,Side*StockTrack*30.f,-11.f),Joint+Steering.RotateVector(FVector(-9,0,-1)),1.7f);
       }
-    }else if(!(Expedition&&Leaf)){
+    }else if(!Monster&&!(Expedition&&Leaf)){
       Rod(0,At(X+(Front?-38.f:38.f),Side*ArmY,ModernG?AxleRestZ+10.f:0.f),LinkAxle+Up*8.f,1.9f);
       for(const FVector &P:{ArmA,ArmB})Ball(3,P,FVector(6,7,6));
     }
     // MacPherson struts have no upper wishbone. A real steering arm and
     // rack tie rod follows the upright angle and vertical wheel travel.
-    if(Front||FiveLink||FMath::Abs(WheelState[I].Angle)>.001f){
+    if(!Monster&&(Front||FiveLink||FMath::Abs(WheelState[I].Angle)>.001f)){
       const FVector Rack=At(X-20.f,Side*StockTrack*22.f,Beam&&!ModernG?-7.f:AxleRestZ+9.f);
       const FVector SteeringArm=Joint+Steering.RotateVector(FVector(-12,-Side*1.5f,3));
       if(!Expedition){Rod(1,Rack,SteeringArm,1.10f);Ball(2,SteeringArm,FVector(4.2f));
@@ -872,7 +884,10 @@ void ATerraVehicle::UpdateVisualDetails(){
     SuspensionParts[WheelCount()*4+Axle*2]->SetVisibility(!Tracks&&Solid);
     SuspensionParts[WheelCount()*4+1+Axle*2]->SetVisibility(!Tracks&&Solid&&!IndependentPair);
     const FVector A=AxleJoints[Axle*2],B=AxleJoints[Axle*2+1];
-    Link(WheelCount()*4+Axle*2,A,B,Monster?9.f:5.5f);
+    if(Monster)Link(WheelCount()*4+Axle*2,
+      TerraMonster::Seat(A,B,Axle==0,AxleTrackM(Axle)),
+      TerraMonster::Seat(B,A,Axle==0,AxleTrackM(Axle)),9.f);
+    else Link(WheelCount()*4+Axle*2,A,B,5.5f);
     const FVector Center=(A+B)*.5f;
     const FVector AxleDir=(B-A).GetSafeNormal(),Forward=FVector::CrossProduct(AxleDir,Up).GetSafeNormal();
     const FQuat AxleRotation=FRotationMatrix::MakeFromXY(Forward,AxleDir).ToQuat();
@@ -916,14 +931,15 @@ void ATerraVehicle::UpdateVisualDetails(){
         Rod(5,Socket,Loop,.5f);
         Rod(5,Loop,Center+Vertical*21.f,.5f);
       }
-      if(Solid){
+      if(Monster)TerraMonster::Cover(Center,AxleRotation,Axle==0,Rod);
+      else if(Solid){
         const FVector Cover=Center-Forward*12.f;
         for(int K=0;K<10;++K){const float Angle=K*PI/5.f;
           const FVector P=Cover+AxleDir*FMath::Cos(Angle)*12.f+Up*FMath::Sin(Angle)*11.f;
           Rod(1,P-Forward*.6f,P+Forward*.6f,.8f);}
         // Panhard rod across the live axle, and differential cover flange.
         if(!Leaf)Rod(0,At(X-11.f,-StockTrack*32.f,ModernG?AxleRestZ+7.f:4.f),B+Up*7.f,1.65f);
-        Rod(0,Center-Forward*(Monster?20.f:12.f),Center-Forward*(Monster?22.f:14.f),Monster?19.f:12.5f);
+        Rod(0,Center-Forward*12.f,Center-Forward*14.f,12.5f);
       }
     }
     if(Axle==1&&AxleCount()==3){
@@ -939,7 +955,7 @@ void ATerraVehicle::UpdateVisualDetails(){
       Rod(0,At(X+52.f,StockTrack*31.f,AxleRestZ+17.f),B+Up*5.f,2.2f);
       Rod(0,At(X-9.f,-StockTrack*32.f,AxleRestZ+7.f),B+Up*6.f,1.65f);
     }
-    if(Axle==0){
+    if(Axle==0&&!Monster){
       if(Expedition){
         const FVector SteeringBox=At(X-28.f,-StockTrack*30.f,AxleRestZ+25.f);
         const FVector Pitman=SteeringBox+GetActorForwardVector()*7.f-Up*10.f;

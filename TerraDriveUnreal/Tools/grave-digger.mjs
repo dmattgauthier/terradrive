@@ -381,6 +381,31 @@ function addChassis(g,m,green) {
       [[side*.423,1.509,-2.13],[side*.458,1.990,-1.690],.031],
       [[side*.458,1.990,-1.690],[side*.755,2.413,-1.155],.031]
     ])rod(g,green,a,b,r);
+    // The paired damper eyes share these four stations with the animated
+    // nitrogen assemblies. At the rear the bridge sits on the fan triangulation.
+    for(const front of [false,true]){
+      const sign=front?1:-1,x=side*(front?.305:.390),z=sign*1.750,y=1.992;
+      const pin=(d=0)=>[x,y+.067,z+d];
+      rod(g,green,pin(-.119),pin(.119),.029,14).name='monster-top-bridge';
+      for(const a of [-1,1]){
+        const h=z+.067*a;
+        rod(g,m.dark,[x-.050,y,h],[x+.050,y,h],.014,14).name='monster-top-pivot';
+        for(const s of [-1,1]){
+          const foot=x+s*.034;
+          rod(g,green,[foot,y,h],[foot,y+.067,h],.022,12).name='monster-mount-ear';
+          rod(g,m.satinMetal,[x+s*.044,y,h],[x+s*.055,y,h],.019,6).name='monster-top-fastener';
+        }
+        const base=front?point(a<0?bays[5]:bays[6],side,true):
+          a<0?[side*.458,1.990,-1.690]:point(bays[1],side,true);
+        rod(g,green,pin(a*.112),base,.027,14).name='monster-tower-rail';
+      }
+      const low=[side*(front?.436:.350),front?.835:.775,front?.67:-.89];
+      const node=[side*.176,low[1]+.214,low[2]];
+      rod(g,green,low,node,.028,14).name='monster-inboard-tie';
+      rod(g,green,node,[side*.176,low[1],low[2]],.027,14);
+      rod(g,green,node,point(front?bays[4]:bays[2],side,true),.025,12);
+    }
+
     // Mount the rear reservoirs and their lines inboard of the steered tires.
     const x=side*.300,y=1.728,z=-1.475;
     cylinder(g,rearMetal,[x,y,z],.047,.256,'y',18).name='monster-rear-reservoir';

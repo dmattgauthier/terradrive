@@ -17,7 +17,7 @@ namespace TerraMechanicalValidation {
 namespace {
 constexpr int PortalStages=4;
 constexpr int MigrationChecks=9,PersistenceChecks=3,CapabilityChecksPerVehicle=8,
-  StationaryChecksPerTrial=10,GrowthChecksPerVehicle=PortalStages-1,SpinChecksPerVehicle=4,HubFitChecks=1,BodyFitChecks=13+5+8*(PortalStages+1),
+  StationaryChecksPerTrial=10,GrowthChecksPerVehicle=PortalStages-1,SpinChecksPerVehicle=4,HubFitChecks=1,BodyFitChecks=13+5+(8+2)*(PortalStages+1),
   TrackTireChecksPerVehicle=4,TrackCapableVehicles=ATerraVehicle::VehicleCount-3;
 struct FState {
   TWeakObjectPtr<ATerraVehicle> Vehicle;
@@ -200,12 +200,71 @@ void TrackTireChecks(ATerraVehicle* V,TFunctionRef<void(const FString&,bool,floa
     V->Wheels[0]->GetStaticMesh()==KitMesh&&FMath::IsNearlyEqual(V->TireDiameter(),KitDiameter),V->TireDiameter());
   V->ResetUpgrades(false);
 }
+void MonsterMounts(ATerraVehicle* V,const FString& Label,TFunctionRef<void(const FString&,bool,float)> Check){
+  const auto* Steel=V->RunningGearMeshes.IsValidIndex(0)?V->RunningGearMeshes[0].Get():nullptr;
+  const auto* Chrome=V->RunningGearMeshes.IsValidIndex(1)?V->RunningGearMeshes[1].Get():nullptr;
+  const auto Pose=V->GetActorTransform();
+  const auto Up=V->GetActorUpVector(),Fwd=V->GetActorForwardVector();
+  const float TireWidth=V->SpecValue(TEXT("tireWidth"))*V->Tuning.TireWidth;
+  const float CG=100.f*V->SpecValue(TEXT("cgHeight"));
+  const float Drop=V->PortalLift()*100.f;
+  const bool Ready=V->Wheels.Num()==4&&V->SuspensionParts.Num()>=20&&Steel&&Chrome;
+  auto Tip=[](const FTransform& T,int Sign){return T.TransformPosition(FVector(0,0,Sign*50));};
+  auto Connects=[&](const auto* Group,const FVector& A,const FVector& B,double R){
+    int Count=0;
+    for(int I=0;I<Group->GetInstanceCount();++I){
+      FTransform S;
+      if(Group->GetInstanceTransform(I,S,true)&&Tip(S,-1).Equals(A,.1)&&Tip(S,1).Equals(B,.1)
+        &&FMath::Abs(S.GetScale3D().X*50.-R)<.01)++Count;
+    }
+    return Count==1;
+  };
+  int Tubes=0,Rams=0;
+  for(int I=0;Ready&&I<4;++I){
+    const bool Front=I<2;
+    const float Side=I%2?1.f:-1.f;
+    const float Y=Front?30.5f:39.f;
+    const FVector Eye=Pose.TransformPosition(FVector(Front?175:-175,Side*Y,199.2f-CG));
+    const auto* Pair=V->SuspensionParts[I*4+2].Get();
+    const FVector Hub=V->Wheels[I]->GetComponentLocation()+Up*Drop;
+    const FVector Mid=(Hub+V->Wheels[I^1]->GetComponentLocation()+Up*Drop)*.5;
+    const FVector Seat=Mid+(Hub-Mid)*(Y/(V->AxleTrackM(I/2)*50.f));
+    const FVector Foot=Seat-Up*15.;
+    const auto Shaft=V->SuspensionParts[I*4+1]->GetComponentTransform();
+    const auto Arm=V->SuspensionParts[I*4+3]->GetComponentTransform();
+    const FVector Pivot=Pose.TransformPosition(FVector(Front?67.:-89.,Side*(Front?43.6:35.),(Front?83.5:77.5)-CG));
+    const FVector Upper=Pose.TransformPosition(FVector(Front?67.:-89.,Side*17.6,(Front?104.9:98.9)-CG));
+    if(Pair&&Pair->IsVisible()&&Pair->GetStaticMesh()&&Pair->GetStaticMesh()->GetName()==TEXT("detail_nitrogenstrut")&&
+       FMath::Abs(Pair->GetStaticMesh()->GetBoundingBox().Min.Z+89.5)<.1&&
+       Pair->GetComponentLocation().Equals(Eye,.1)&&Pair->GetComponentQuat().Equals(Pose.GetRotation(),.001)&&
+       Pair->GetComponentScale().Equals(FVector::OneVector,.001)&&
+       Tip(Arm,-1).Equals(Pivot,.1)&&Tip(Arm,1).Equals(Seat-Up*7.,.1)&&Connects(Steel,Upper,Seat+Up*8.,2.7)&&
+       Tip(Shaft,-1).Equals(Foot-Fwd*6.7,.1)&&Tip(Shaft,1).Equals(Eye-Fwd*6.7-Up*87.,.1)&&
+       Connects(Chrome,Foot+Fwd*6.7,Eye+Fwd*6.7-Up*87.,2.4))++Tubes;
+
+    // Read steering from the spinning wheel basis, separately from the
+    // angle used by the rendering code. Drive both axles on the spin trial.
+    const FVector Out=V->Wheels[I]->GetComponentQuat().GetAxisY()*Side;
+    const FVector PivotEnd=Hub-Out*(TireWidth*57.5f);
+    const FVector Knuckle=PivotEnd+FVector::CrossProduct(Out*Side,Up)*(Front?11.7:-11.7);
+    const FVector Eyelet=Mid+Fwd*(Front?27.8:-27.8)+(Hub-Mid).GetSafeNormal()*6.5+Up*1.8;
+    const auto Beam=V->SuspensionParts[16+2*(I/2)]->GetComponentTransform();
+    if(Tip(Beam,I%2?1:-1).Equals(Seat,.1)&&Connects(Steel,Seat,PivotEnd,8.25)&&
+       Connects(Steel,PivotEnd,Knuckle,3.05)&&Connects(Chrome,Knuckle-Up*5.55,Knuckle+Up*5.55,1.6)&&
+       Connects(Steel,Eyelet,Eyelet+(Knuckle-Eyelet).GetSafeNormal()*26.,4.1)&&
+       Connects(Chrome,Eyelet+(Knuckle-Eyelet).GetSafeNormal()*26.,Knuckle,2.05))++Rams;
+  }
+  Check(Label+TEXT("paired nitrogen cylinders stay on the frame and all eight plungers slide in their glands"),Tubes==4,Tubes*2);
+  Check(Label+TEXT("front and rear hydraulic rams join the beam to all four steering knuckles"),Rams==4,Rams);
+}
+
 // Compare actual instance transforms with the articulated meshes. Read
 // both ends of the cylinders, so shortening a rod without moving its
 // midpoint cannot leave a disconnected pivot unnoticed.
 void MountCheck(ATerraVehicle* V,const FString& Label,TFunctionRef<void(const FString&,bool,float)> Check){
   const int Id=V->VehicleIndex;
-  if(Id==0||Id==6||Id==9||Id==10)return;
+  if(Id==10)return MonsterMounts(V,Label,Check);
+  if(Id==0||Id==6||Id==9)return;
   const auto* Seats=V->UnderbodyMeshes.IsValidIndex(3)?V->UnderbodyMeshes[3].Get():nullptr;
   const auto* Rods=V->RunningGearMeshes.IsValidIndex(0)?V->RunningGearMeshes[0].Get():nullptr;
   const auto* Pins=V->RunningGearMeshes.IsValidIndex(5)?V->RunningGearMeshes[5].Get():nullptr;
