@@ -584,13 +584,17 @@ bool TickRearRacks(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bo
     Check(TEXT("Grave Digger switch turns the rear alone against the desired turn"),
         ModeNow==Mode::Independent&&FMath::Abs(Front())<.001f&&Rear()<-.12f,Rear());
     Capture(TEXT("expanded-rack-switch.png"));
-    BeginRun(.15f);Next(Step::Turn);
-  }else if(Phase==Step::Turn&&Age>=2){
+    BeginRun(.20f);Next(Step::Turn);
+  }else if(Phase==Step::Turn&&(FVector::Dist2D(V->GetActorLocation(),Origin)>=180||Age>=5)){
+    // Compare at a short travelled chord. A timed throttle pulse mixed the
+    // steering test with launch torque and sometimes travelled under a metre.
+    const double Travel=FVector::Dist2D(V->GetActorLocation(),Origin);
+    const double Arc=Travel*.01*FMath::Tan(-Rear())/FMath::Max(1.f,V->Wheelbase);
     const double Yaw=V->GetActorForwardVector().Dot(Right);
-    UE_LOG(LogTemp,Display,TEXT("TERRA_RACK_HYDRAULIC travelCm=%.3f yawDegrees=%.4f frontRad=%.6f rearRad=%.6f"),
-        FVector::Dist2D(V->GetActorLocation(),Origin),FMath::RadiansToDegrees(FMath::Asin(Yaw)),Front(),Rear());
+    UE_LOG(LogTemp,Display,TEXT("TERRA_RACK_HYDRAULIC travelCm=%.3f yawDegrees=%.4f frontRad=%.6f rearRad=%.6f approxDegrees=%.4f"),
+        Travel,FMath::RadiansToDegrees(FMath::Asin(Yaw)),Front(),Rear(),FMath::RadiansToDegrees(Arc));
     Check(TEXT("independent rear switch yaws the nose right with zero front input"),
-        Yaw>.02&&FVector::Dist2D(V->GetActorLocation(),Origin)>100&&FMath::Abs(Front())<.001f,Yaw);
+        Yaw>.02&&Travel>100&&FMath::Abs(Front())<.001f&&Yaw>Arc*.45&&Yaw<Arc*1.45,Yaw);
     V->TestRearToggle=V->TestThrottle=0;V->TestBrake=1;Next(Step::Center);
   }else if(Phase==Step::Center&&Age>=3.4f){
     Check(TEXT("unloaded hydraulic switch returns the rear rack to center"),
