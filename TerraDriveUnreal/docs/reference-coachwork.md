@@ -133,6 +133,16 @@ The original one-size undertray entered the rear wheel envelope on most vehicles
 
 After export, run `node Tools/validate-armor.mjs` to test all 12 sets, each tire kit and four wheel offsets. The checker uses both axles' actual tread extrema, including the wider rear on the Performante. It encloses the largest compound, adds 5 mm and a pad for motion between sampled angles, and sweeps vertically through the accessories. It checks the open drain slots, closed electric trays and attachment stacks separately. This is a geometric clearance check. It does not certify real equipment.
 
+### Recovery in the game
+
+The attachment now uses one of two measured exterior points on each vehicle. A tree behind the vehicle selects the rear point. A suitable electrical kit can replace the front point with the winch opening or the rear point with a receiver. The attachment stays at that hardpoint until released. A portable tow lead is assumed on cars without permanent recovery equipment. The points match rendered panels, cage tubes or eyes. They are game coordinates only.
+
+Previously the simulation paid out line from the centre of mass and pulled from 47% of the catalogue length. This could start with several metres of slack or preload. The line now measures from the moving eye to the near side of a standing trunk, both at attachment and during motion. The force uses point velocity, effective mass about the chassis and the direction of the first unobstructed span. A backward Euler spring and damper transmit tension only. Winding stops at 2 m, with no payout on shorter attachments. Losing the anchor releases the line.
+
+The [WARN 89611 sheet, p. 2](https://files.finqu.com/merchant/11013/warn-zeon-10-s-dokumentti.pdf#page=2) gives the six first-layer speeds and the plan and elevation of the integrated assembly. The model has a 229 mm winding surface, 9.5 mm line and an open hawse. The stock pull limit is 44.48 kN. At the two ends of that load curve, take-up is 0.171 and 0.024 m/s. The game retains the earlier electrical upgrade factor and the 45 m reach, assuming an extension beyond the reference drum's 30.5 m. The [Samson elongation chart](https://www.samsonrope.com/arborist/amsteel--blue) suggests a secant rigidity of roughly 2.7 MN at 30% of the listed average strength for a comparable synthetic line. Damping and 2 m equivalent end compliance are estimates.
+
+The taut path follows the upper hull of 48 intervals sampled on the terrain. Slack sags to the sampled ground. Loose coils, wrapping around other objects, line wear, rupture, individual drum layers, heat and current draw are outside the model. The powered pull is a gameplay abstraction on the three road cars. `Winch` tests the actual packaged instance transforms on the vehicles with the stock front, stock rear and accessories fitted, including manual release, anchor loss and movement toward the anchor.
+
 ## Rims, discs and calipers
 
 Wheel offset (ET) is the distance from the rim center plane to the hub pad. The disc friction plane sits inboard of that pad by the catalog height less half the disc thickness. The values below are in millimeters. A single offset applies at both ends. I used replacement-part catalogs for dimensions, keeping the surface finish of the original equipment.

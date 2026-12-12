@@ -39,6 +39,7 @@
 #include "TerraCoachworkValidation.h"
 #include "TerraCockpitValidation.h"
 #include "TerraWindscreenValidation.h"
+#include "TerraWinchValidation.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
 #include "TerraWorld.h"
@@ -184,6 +185,10 @@ void ATerraGameMode::Tick(float Dt) {
   }
   if(FParse::Param(FCommandLine::Get(),TEXT("TerraInterfaceOnly"))){
     if(TerraInterfaceValidation::Tick(V,FMath::Clamp(float(FApp::GetDeltaTime()),.001f,.1f),Check,Capture))FinishValidation();
+    return;
+  }
+  if(FParse::Param(FCommandLine::Get(),TEXT("TerraWinchOnly"))){
+    if(TerraWinchValidation::Tick(V,Dt,Check,Capture))FinishValidation();
     return;
   }
   if(GlassValidation){
