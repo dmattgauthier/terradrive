@@ -16,6 +16,9 @@ void ATerraVehicle::RegisterActorTickFunctions(bool bRegister){
 
 void ATerraVehicle::FWheelPresentationTick::ExecuteTick(float,ELevelTick,ENamedThreads::Type,const FGraphEventRef&){
   Vehicle->PresentWheels();
+  // Read the same pose the windshield and the visible tires use. Both
+  // angles can change during the Chaos step after the drive gauges tick.
+  Vehicle->UpdateInclinometer();
 }
 
 FString ATerraVehicle::FWheelPresentationTick::DiagnosticMessage(){

@@ -356,6 +356,7 @@ private:
   void ResetMirrors();
   void ReadMirrors(const FJsonObject& Config);
   void UpdateMirrors();
+  void UpdateInclinometer();
   void ReadCockpit();
   void UpdateCockpit();
   FVector DriverEye=FVector::ZeroVector;

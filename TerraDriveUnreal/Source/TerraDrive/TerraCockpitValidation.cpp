@@ -21,7 +21,7 @@ namespace {
 struct FRun {
   TWeakObjectPtr<ATerraVehicle> Vehicle;
   int Car=0,Phase=0;
-  float Time=0,PeakCharge=0,PeakChargeError=0;
+  float Time=0,PeakCharge=0,PeakChargeError=0,PeakTiltError=0;
   void Next(int N){Time=0;Phase=N;}
 } Run;
 
@@ -139,9 +139,17 @@ bool Tick(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bool,float)
     if(Run.Time<.35f)return false;
     if(PC->GetHUD())PC->GetHUD()->bShowHUD=true;
     V->TestBrake=0;V->TestThrottle=.88f;
+    Run.PeakTiltError=0;
     Run.Next(4);return false;
   }
   if(Run.Phase==4){
+    const bool HasAngles=Run.Car==1||Run.Car==4||Run.Car==5;
+    if(HasAngles){
+      const FRotator Heading=V->GetActorRotation();
+      const float Error=FMath::Max(FMath::Abs(Heading.Pitch-Read(TEXT("TerraGrade"))),
+                                    FMath::Abs(Heading.Roll-Read(TEXT("TerraBank"))));
+      Run.PeakTiltError=FMath::Max(Run.PeakTiltError,Error);
+    }
     if(Run.Time<2.1f)return false;
     const float Road=Run.Car==9||Run.Car==11?FMath::Abs(V->Speed)*3.6f:TerraUnits::MPH(FMath::Abs(V->Speed));
     Check(Label+TEXT("dashboard speed and units agree with chassis"),Road>2.f&&
@@ -171,12 +179,8 @@ bool Tick(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bool,float)
     const float Energy=V->IsElectric()?V->BatterySOC:V->FuelFraction;
     Check(Label+TEXT("cluster tracks fuel or state of charge"),
           FMath::Abs(Read(TEXT("TerraEnergy"))-Energy)<.0005f,Energy);
-    if(Run.Car==1||Run.Car==4||Run.Car==5){
-      const FRotator Heading=V->GetActorRotation();
-      const float Error=FMath::Max(FMath::Abs(Heading.Pitch-Read(TEXT("TerraGrade"))),
-                                    FMath::Abs(Heading.Roll-Read(TEXT("TerraBank"))));
-      Check(Label+TEXT("off-road display tracks both angles of the moving chassis"),Error<.6f,Error);
-    }
+    if(HasAngles)Check(Label+TEXT("off-road display follows both chassis angles throughout acceleration"),
+                       Run.PeakTiltError<.01f,Run.PeakTiltError);
     Photo(TEXT("moving"));
     Run.Next(5);return false;
   }

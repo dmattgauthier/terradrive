@@ -72,6 +72,13 @@ void ATerraVehicle::CycleCamera(){
   }else SetNearCamera(false);
 }
 
+void ATerraVehicle::UpdateInclinometer(){
+  if(!CockpitReady||!(VehicleIndex==1||VehicleIndex==4||VehicleIndex==5))return;
+  const FRotator Attitude=Garage?FRotator::ZeroRotator:GetActorRotation();
+  Instruments->SetScalarParameterValue(TEXT("TerraGrade"),Attitude.Pitch);
+  Instruments->SetScalarParameterValue(TEXT("TerraBank"),Attitude.Roll);
+}
+
 void ATerraVehicle::UpdateCockpit(){
   if(CockpitReady){
     // This is the rack angle that feeds Ackermann, including speed
@@ -91,11 +98,6 @@ void ATerraVehicle::UpdateCockpit(){
     }
     Instruments->SetScalarParameterValue(TEXT("TerraGearState"),Selector);
     Instruments->SetScalarParameterValue(TEXT("TerraEnergy"),EV?BatterySOC:FuelFraction);
-    if(VehicleIndex==1||VehicleIndex==4||VehicleIndex==5){
-      const FRotator Attitude=Garage?FRotator::ZeroRotator:GetActorRotation();
-      Instruments->SetScalarParameterValue(TEXT("TerraGrade"),Attitude.Pitch);
-      Instruments->SetScalarParameterValue(TEXT("TerraBank"),Attitude.Roll);
-    }
     if(VehicleIndex==4||VehicleIndex==7){
       const float Recovered=!Garage&&EV&&LastRegenPowerW>0?
           FMath::Clamp(LastRegenPowerW/FMath::Max(1.f,ElectricConfig().RegenPowerW),0.f,1.f):0.f;
