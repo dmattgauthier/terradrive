@@ -15,7 +15,7 @@ namespace TerraMechanicalValidation {
 namespace {
 constexpr int PortalStages=4;
 constexpr int MigrationChecks=9,PersistenceChecks=3,CapabilityChecksPerVehicle=8,
-  StationaryChecksPerTrial=10,GrowthChecksPerVehicle=PortalStages-1,SpinChecksPerVehicle=4,HubFitChecks=1,
+  StationaryChecksPerTrial=10,GrowthChecksPerVehicle=PortalStages-1,SpinChecksPerVehicle=4,HubFitChecks=1,BodyFitChecks=3,
   TrackTireChecksPerVehicle=4,TrackCapableVehicles=ATerraVehicle::VehicleCount-3;
 struct FState {
   TWeakObjectPtr<ATerraVehicle> Vehicle;
@@ -41,6 +41,7 @@ bool WriteFixturePlan(){
   Root->SetNumberField(TEXT("stationaryChecksPerTrial"),StationaryChecksPerTrial);Root->SetNumberField(TEXT("growthChecksPerVehicle"),GrowthChecksPerVehicle);
   Root->SetNumberField(TEXT("spinChecksPerVehicle"),SpinChecksPerVehicle);
   Root->SetNumberField(TEXT("hubFitChecks"),HubFitChecks);
+  Root->SetNumberField(TEXT("bodyFitChecks"),BodyFitChecks);
   Root->SetNumberField(TEXT("trackTireChecksPerVehicle"),TrackTireChecksPerVehicle);
   Root->SetNumberField(TEXT("trackCapableVehicles"),TrackCapableVehicles);
   TArray<TSharedPtr<FJsonValue>> Trials;
@@ -48,7 +49,7 @@ bool WriteFixturePlan(){
     auto Trial=MakeShared<FJsonObject>();Trial->SetNumberField(TEXT("vehicle"),I);Trial->SetNumberField(TEXT("stage"),Stage);Trials.Add(MakeShared<FJsonValueObject>(Trial));
   }
   Root->SetArrayField(TEXT("trials"),Trials);
-  Root->SetNumberField(TEXT("expectedChecks"),MigrationChecks+PersistenceChecks+HubFitChecks+ATerraVehicle::VehicleCount*(CapabilityChecksPerVehicle+GrowthChecksPerVehicle+SpinChecksPerVehicle)+Trials.Num()*StationaryChecksPerTrial+TrackCapableVehicles*TrackTireChecksPerVehicle);
+  Root->SetNumberField(TEXT("expectedChecks"),MigrationChecks+PersistenceChecks+HubFitChecks+BodyFitChecks+ATerraVehicle::VehicleCount*(CapabilityChecksPerVehicle+GrowthChecksPerVehicle+SpinChecksPerVehicle)+Trials.Num()*StationaryChecksPerTrial+TrackCapableVehicles*TrackTireChecksPerVehicle);
   FString Json;return FJsonSerializer::Serialize(Root,TJsonWriterFactory<>::Create(&Json))&&FFileHelper::SaveStringToFile(Json,*FixturePlanPath(TEXT("mechanical-fixtures.json")));
 }
 bool WriteFixture(int Version,int Cars,int Parts,bool Invalid=false){
@@ -237,6 +238,36 @@ void SpinChecks(ATerraVehicle* V,TFunctionRef<void(const FString&,bool,float)> C
     Rotors&=V->RunningGearMeshes.IsValidIndex(G)&&V->RunningGearMeshes[G]->GetInstanceTransform(RotorIndex[G]++,T,true)&&T.GetRotation().Equals(Q,.001f);
     const auto Steering=FQuat(Up,V->WheelState[I].Angle)*V->GetActorQuat();
     Calipers&=V->HubDetails.IsValidIndex(I*4+2)&&V->HubDetails[I*4+2]->GetComponentQuat().Equals(Steering,.001f);
+  }
+  if(V->VehicleIndex==7||V->VehicleIndex==8){
+    const float Front=V->AxleOffsetM(0)*100.f;
+    const auto* Frame=V->UnderbodyMeshes.IsValidIndex(0)?V->UnderbodyMeshes[0].Get():nullptr;
+    int Rails=0;
+    // Read actual instance corners spanning the steering sweep. At this
+    // station a full-width frame under the fenders would hit both tires.
+    for(int I=0;Frame&&I<Frame->GetInstanceCount();++I){
+      FTransform T;
+      if(!Frame->GetInstanceTransform(I,T,false))continue;
+      const FVector Scale=T.GetScale3D(),P=T.GetLocation();
+      if(Scale.X<.70||FMath::Abs(P.X-Front)>12.||FMath::Abs(P.Y)>41.||FMath::Abs(P.Y)<35.)continue;
+      if(FMath::Abs(P.Y)+50.*Scale.Y<46.)Rails|=P.Y<0?1:2;
+    }
+    Check(Label+TEXT("both front reinforcements follow the inboard frame bends"),Rails==3,Rails);
+    if(V->VehicleIndex==8){
+      const float Mid=(Front+V->AxleOffsetM(1)*100.f)*.5f;
+      const auto* Steel=V->UnderbodyMeshes.IsValidIndex(2)?V->UnderbodyMeshes[2].Get():nullptr;
+      int Sockets=0;
+      for(int I=0;Steel&&I<Steel->GetInstanceCount();++I){
+        FTransform T;
+        if(!Steel->GetInstanceTransform(I,T,false))continue;
+        const FVector End=T.TransformPosition(FVector(0,0,50));
+        for(float Sign:{-1.f,1.f})for(float Side:{-1.f,1.f}){
+          const FVector Target(Mid-32.3f+Sign*6.5f,Side*37.9f,63.3f-V->SpecValue(TEXT("cgHeight"))*100.f);
+          if(End.Equals(Target,.12f))Sockets|=1<<((Sign>0?2:0)+(Side>0?1:0));
+        }
+      }
+      Check(Label+TEXT("AMG pipes meet both oval outlet pairs beneath the steps"),Sockets==15,Sockets);
+    }
   }
   if(V->VehicleIndex==6){
     // Detect a misplaced cap as well as a selector that stops at the steering pose.

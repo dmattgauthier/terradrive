@@ -14,7 +14,7 @@ function surfaceNormals(geometry,map){
   if(n.dot(new THREE.Vector3(...map(...q.toArray())).sub(centre))<0)n.negate();normal.setXYZ(i,n.x,n.y,n.z);
  }
 }
-export function nativeInterior({ frontZ, rearZ, floor, dashY, dashZ, width, seatY, roofY, rearMirrorZ=dashZ-.16, rearSeatY=seatY, rearBackHeight=.48, rearHeadrest={}, doorCards=true, dashboard=true, centerConsole=true }) {
+export function nativeInterior({ frontZ, rearZ, floor, dashY, dashZ, width, seatY, roofY, rearMirrorZ=dashZ-.16, rearSeatY=seatY, rearBackHeight=.48, rearHeadrest={}, doorCards=true, dashboard=true, centerConsole=true, floorWidth=width*.98, doorCardRearZ=rearZ-.40 }) {
     const g=this.body,m=this.materials,style=this.spec.bodyStyle,van=style==='van',sedan=style==='sedan';
     const cloth=m.upholstery||m.interior;
     const sharedFabric=['g580','g63'].includes(style),insert=sharedFabric?cloth:cloth.clone();
@@ -102,11 +102,11 @@ export function nativeInterior({ frontZ, rearZ, floor, dashY, dashZ, width, seat
     if(sedan)seatShell(0,rearZ,width*.94,rearSeatY-.035,rearBackHeight,true);
     for(const side of [-1,0,1])seatBack(side*width*.295,rearZ,width*.30,true,side===0);
     if(!van&&centerConsole) roundedBox(g,m.black,0,floor+.22,frontZ-.14,.235,.24,.66,.028);
-    box(g,m.interior,0,floor,(frontZ+rearZ)/2,width*.98,.035,Math.abs(frontZ-rearZ)+.73);
-    const cabinLength=dashZ-rearZ+.40;
+    box(g,m.interior,0,floor,(frontZ+rearZ)/2,floorWidth,.035,Math.abs(frontZ-rearZ)+.73);
+    const cabinLength=dashZ-doorCardRearZ;
     for(const side of [-1,1]){
       if(doorCards){
-        roundedBox(g,m.black,side*width*.513,(dashY+floor)/2,(dashZ+rearZ-.4)/2,.028,dashY-floor-.025,cabinLength,.010);
+        roundedBox(g,m.black,side*width*.513,(dashY+floor)/2,(dashZ+doorCardRearZ)/2,.028,dashY-floor-.025,cabinLength,.010);
         roundedBox(g,m.interior,side*width*.493,seatY+.038,frontZ,.095,.050,.47,.015);
         line(g,m.chrome,[side*width*.485,seatY+.108,frontZ+.06],[side*width*.485,seatY+.108,frontZ+.205],.006);
       }

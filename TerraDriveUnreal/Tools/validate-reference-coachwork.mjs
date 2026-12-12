@@ -346,7 +346,7 @@ function inspect(spec,view,parts){
           solid(front(s*.360,y))?.name==='g580-black-panel-louver'&&
           solid(front(s*.134,y))?.name!=='g580-black-panel-louver'));
         const pad=solid(rear(s*.461,.532)),reflect=solid(rear(s*.738,.554));
-        check('two step pads and passive reflectors '+s,pad?.name==='g580-step-pad'&&
+        check('two step pads and passive reflectors '+s,pad?.name==='gclass-step-pad'&&
           reflect?.material===m.gReflector);
         for(const axle of [-1.445,1.445]){
           const flat=solid(side(s,axle,.945)),liner=solid(side(s,axle,.857));
@@ -363,6 +363,49 @@ function inspect(spec,view,parts){
       const hand=solid(rear(-.458,.995)),dish=solid(rear(-.458,1.025));
       check('tailgate grasp and finger bowl',hand?.name==='gclass-boot-grip-highlight'&&
         dish?.name==='gclass-tailgate-finger-bowl'&&dish.point.z-hand.point.z>.050);
+    }
+  }
+  if(spec.gClassVariant==='squared'){
+    const {rim}=parts;
+    const spoke=solid(front(.336,1.216)),slot=solid(front(.306,1.216));
+    check('vertical slats ahead of a visible radiator',spoke?.name==='g63-panamericana-grille-bar'&&
+      slot?.point.z<spoke.point.z-.035&&countNamed('g63-panamericana-grille-bar')===13,
+      {slat:spoke?.name,slot:slot?.name,depthMm:(spoke?.point.z-slot?.point.z)*1000});
+    check('machined forging and portal wheel',countNamed('g63-stem-land',rim)===16&&
+      countNamed('g63-polished-fork',rim)===32&&countNamed('hex-end',rim)===16);
+    const star=solid(rear(.078,1.587)),top=solid(rear(.078,1.918));
+    check('covered hub with exposed spare shoulder',star?.name==='g63-spare-star-facets'&&
+      (top?.material===m.rubber||top?.material===m.tread)&&star.point.z<top.point.z-.027,
+      {emblem:star?.name,tread:top?.name});
+    check('both carrier hoops',countNamed('g63-squared-spare-loop')===2&&countNamed('g63-spare-hinge-fastener')===4);
+    let through=0,lands=0;
+    const drilled=body.getObjectByName('g63-squared-rear-underride-guard');
+    for(const cx of [0,...Array.from({length:8},(_,i)=>.18+.067*i).flatMap(x=>[x,-x])]){
+      const hit=x=>rear(x,.501).some(h=>h.object===drilled);
+      if(!hit(cx))through++;
+      if(hit(cx+.032))lands++;
+    }
+    check('pierced rear underride bar',through===17&&lands===17&&
+      countNamed('g63-squared-rear-underride-guard-bore')===17,{through,lands});
+    for(const s of [-1,1]){
+      for(const y of [2.202,2.230]){
+        const beam=front(s*.491+.0099,y);
+        optic('glazed auxiliary emitter '+s+' / '+y,beam,[.001,.009],m.drl);
+      }
+      for(const z of [-.717,-.587]){
+        const pipe=solid(side(s,z,.598)),edge=solid(side(s,z,.627));
+        check('open exhaust under step '+s+' / '+z,edge?.material===m.chrome&&
+          pipe?.name==='g63-recessed-pipe'&&pipe.distance-edge.distance>.064,
+          {outer:edge?.name,pipe:pipe?.name,depthMm:1000*(pipe?.distance-edge?.distance)});
+      }
+      for(const axle of [-1.445,1.445]){
+        const flags=[];
+        for(const dz of [-.42,-.30,0,.30,.42]){
+          const probe=solid(side(s,axle+dz,Math.abs(dz)>.40?.79:1.013));
+          if(probe?.material===m.paint||s*probe?.point.x>.842)flags.push([dz,probe.name,probe.point.x]);
+        }
+        check('clear raised arch and no donor paint crescent '+s+' / '+axle,!flags.length,{flags});
+      }
     }
   }
   return {vehicle:spec.id,count:checks.length,checks};

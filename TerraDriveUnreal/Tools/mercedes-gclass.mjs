@@ -2,6 +2,7 @@
 // Metres: Y up, nose +Z; contact plane Y=0; axle midpoint Z=0.
 // Sources, variant choices and estimated quantities: docs/mercedes-gclass-research.md.
 import {VehicleView} from '../../TerraDrive-v1.13/dist/src/vehicle-view.js';
+import {portalOpening,panamericana,portalBumper} from './g63-squared.mjs';
 import {gClassWheel} from './gclass-rims.mjs';
 import {gClassSteering,instrumentDisplay} from './cabin-controls.mjs';
 import {moldedOptic,opticFace} from './vehicle-optics.mjs';
@@ -11,7 +12,7 @@ import {refineFactoryTire} from './vehicle-fidelity.mjs';
 import {gTail,upperBrake,multibeam,lampReturn,frontMedallion,blackPanel} from './gclass-lights.mjs';
 import {cellularGrille} from './coachwork-craft.mjs';
 import {radiatorGrid} from './formed-grilles.mjs';
-import {electricEnds,rearStep,swingGate,gateScript,designBox,frontTrim,electricOpening,electricArch,installed,sideFittings,gMirror,indicatorPod,wipers} from './gclass-fittings.mjs';
+import {boxedFrame,electricUndertray,electricEnds,rearStep,swingGate,gateScript,designBox,frontTrim,electricOpening,electricArch,installed,sideFittings,gMirror,indicatorPod,wipers} from './gclass-fittings.mjs';
 
 export const GCLASS_LANDMARKS=Object.freeze({
   wheelbase:2.890,frontAxleZ:1.445,rearAxleZ:-1.445,
@@ -208,6 +209,7 @@ export function gClassView(spec,{classicCabin=false}={}){
 
 /** Build into an empty VehicleView body; does not move physical hardpoints. */
 export function buildGClass(view,spec=view.spec,classicCabin=false){
+  const squared=spec.gClassVariant==='squared',stepped=squared||isEV(spec);
   const ev=isEV(spec),owner=ev?'g580':'g63',g=view.body,m=view.materials,height=ev?1.986:1.979;
   finish(m.paint,'paint',owner);m.paint.color.set(spec.color||(ev?'#557b91':'#536562'));m.paint.metalness=0;m.paint.roughness=.24;m.paint.clearcoat=1;
   const make=(name,config,role='plastic')=>m[name]=finish(new T.MeshPhysicalMaterial(config),role,owner);
@@ -226,7 +228,8 @@ export function buildGClass(view,spec=view.spec,classicCabin=false){
   m.interior.color.set('#151b1f');m.upholstery.color.set(ev?'#646b6b':'#282c30');m.headliner.color.set('#252a2d');
   for(const glass of [m.glass,m.windscreen,m.privacyGlass]){glass.roughness=.045;glass.color.set('#273c42');glass.opacity=glass===m.privacyGlass?.74:glass===m.windscreen?.36:.43;}
   const wy=spec.tireRadius,halfCab=.899,archRadius=wy+.058;
-  const archLow=ev?electricOpening:z=>Math.max(.465,...[-1.445,1.445].map(a=>Math.abs(z-a)<archRadius?wy+Math.sqrt(Math.max(0,archRadius**2-(z-a)**2)):.465));
+  const archLow=squared?z=>Math.max(.465,portalOpening(gClassCoachworkPoint(0,0,z)[2])-.271+.008):
+    ev?electricOpening:z=>Math.max(.465,...[-1.445,1.445].map(a=>Math.abs(z-a)<archRadius?wy+Math.sqrt(Math.max(0,archRadius**2-(z-a)**2)):.465));
   // The press-side photograph and the manufacturer's orthographic drawing
   // show shallow drawn door pans, rounded shoulder breaks and turned-in end
   // corners. A single flat wall made the correctly sized chassis look long.
@@ -244,7 +247,7 @@ export function buildGClass(view,spec=view.spec,classicCabin=false){
     return .018*(1-smooth(Math.hypot(dz/.065,(y-1.08)/.091),.40,1));
   };
   const bodyX=(y,z)=>halfCab-grip(y,z)+doorDraw(z)*(-.013*Math.exp(-(((y-.83)/.23)**2))+.010*Math.exp(-(((y-1.238)/.065)**2))
-    -.011*(1-smooth(y,.47,.62))+(ev?beltPress(y,z):0))
+    -.011*(1-smooth(y,.47,.62))+(stepped?beltPress(y,z):0))
     -.027*(Math.abs(z)/2.30)**18;
   const jointStartZ=.737,jointEndZ=gClassCoachworkPoint(0,0,2.145)[2];
   const wingJointY=z=>lerp(1.200,1.045,clamp((gClassCoachworkPoint(0,0,z)[2]-jointStartZ)/(jointEndZ-jointStartZ),0,1));
@@ -282,27 +285,28 @@ export function buildGClass(view,spec=view.spec,classicCabin=false){
       joint.userData.gClassReferenceSpace=true;
     });
     installed(g,()=>sideFittings(g,m,side,ev,classicCabin));
-    if(ev){
+    if(stepped){
       const quarterVent=rounded([[-2.220,1.381],[-2.176,1.389],[-2.116,1.816],[-2.166,1.822]],.019);
       const ventMap=(z,y)=>[side*(cabX(y)+.005),y,z];
-      named(mappedPolygon(g,trim,quarterVent,ventMap,[],side>0,2),'g580-d-pillar-vent-'+side);
+      named(mappedPolygon(g,trim,quarterVent,ventMap,[],side>0,2),'gclass-d-pillar-vent-'+side);
     }
     // Rain gutters follow the straight roof flange and the upright D pillar.
     named(line(g,trim,[[side*.878,1.939,.442],[side*.882,1.943,.382],[side*.882,1.943,-2.20],[side*.881,1.920,-2.269]],.0045),'gclass-thin-roof-gutter-'+side);
-    installed(g,()=>gMirror(g,m,side,classicCabin));
+    installed(g,()=>gMirror(g,m,side,classicCabin,squared));
     const indicatorStart=g.children.length,indicatorY=coachworkSourceY(wingJointY(1.969)+.024,1.969);
     indicatorPod(g,m,side,indicatorY);
     rigidRange(g,indicatorStart,[side*.812,indicatorY,1.969],'gclass-seated-wing-indicator-'+side);
     // Wide horizontal arch shoulders and beveled diagonal ends, not round
     // semicircular bicycle mudguards. EV flares have a softer rolled crown.
     for(const axle of [-1.445,1.445]){
+      if(squared)continue;
       if(ev){
         electricArch(g,m,side,axle,bodyX);
         continue;
       }
       const outer=.992;
-      const arch=(a,v)=>[axle+Math.cos(a)*(archRadius+.019+.071*v),wy+Math.sin(a)**lerp(ev?.66:.72,ev?.42:.48,v)*(archRadius+.005+.085*v)];
-      const faceX=(a,v)=>outer-(ev?.012:.005)*(1-Math.sin(v*Math.PI))-(ev?.012:0)*(1-Math.sin(a))**3;
+      const arch=(a,v)=>[axle+Math.cos(a)*(archRadius+.019+.071*v),wy+Math.sin(a)**lerp(.72,.48,v)*(archRadius+.005+.085*v)];
+      const faceX=(a,v)=>outer-.005*(1-Math.sin(v*Math.PI));
       // A broad outward-facing painted face, a separate upper return and a
       // dark inner wheelwell. The former single rising sheet faced inward
       // and reflected the ground across the visible flare like bare metal.
@@ -310,7 +314,7 @@ export function buildGClass(view,spec=view.spec,classicCabin=false){
         const a=u*Math.PI,[z,y]=arch(a,v);
         return[side*faceX(a,v),y,z];
       },side<0),'gclass-box-shouldered-fender-'+side+'-'+axle);
-      named(surface(g,paint,64,4,(u,v)=>{const a=u*Math.PI,[z,y]=arch(a,1);return[side*lerp(bodyX(y,z),faceX(a,1),v),y+(ev?.016:.006)*Math.sin(v*Math.PI),z];},side>0),'gclass-fender-upper-return-'+side+'-'+axle);
+      named(surface(g,paint,64,4,(u,v)=>{const a=u*Math.PI,[z,y]=arch(a,1);return[side*lerp(bodyX(y,z),faceX(a,1),v),y+.006*Math.sin(v*Math.PI),z];},side>0),'gclass-fender-upper-return-'+side+'-'+axle);
       named(surface(g,paint,64,3,(u,v)=>{const a=u*Math.PI,[z,y]=arch(a,0);return[side*(faceX(a,0)-.018*v),y-.010*v,z-Math.cos(a)*.008*v];},side>0),'gclass-folded-arch-edge-'+side+'-'+axle);
       for(const dz of [-1,1])named(box(g,paint,[side*(outer-.022),.434,axle+dz*(archRadius+.070)],[.055,.086,.043],.010),'gclass-fender-tip-cap');
       // Join the new shaped opening to the circular inner wheelwell. Its
@@ -321,14 +325,16 @@ export function buildGClass(view,spec=view.spec,classicCabin=false){
       },side<0),'gclass-closed-inner-wheelwell-'+side+'-'+axle);
     }
     if(ev)electricEnds(g,m,side);
+    if(squared)continue;
     const stepTrim=ev?trim:metal,stepStart=g.children.length;
-    box(g,trim,[side*.938,.434,-.08],[.138,.065,2.005],.018);
-    box(g,stepTrim,[side*.961,.468,-.08],[.145,.014,1.957],.006);
-    for(let i=0;i<4;i++)box(g,trim,[side*(.925+i*.026),.478,-.08],[.008,.004,1.884],.001);
+    const stepCenter=ev?-.012:-.08;
+    box(g,trim,[side*.938,.434,stepCenter],[.138,.065,ev?1.812:2.005],.018);
+    box(g,stepTrim,[side*.961,.468,stepCenter],[.145,.014,ev?1.778:1.957],.006);
+    for(let i=0;i<4;i++)box(g,trim,[side*(.925+i*.026),.478,stepCenter],[.008,.004,ev?1.685:1.884],.001);
     if(ev){
       // Two thin bright rocker strips on the dark ribbed running board.
-      for(const y of [.429,.449])box(g,metal,[side*1.007,y,-.08],[.014,.008,1.91],.003);
-      for(const z of [-1.055,.895])box(g,metal,[side*.957,.459,z],[.133,.032,.104],.014);
+      for(const y of [.429,.449])box(g,metal,[side*1.007,y,stepCenter],[.014,.008,1.744],.003);
+      for(const z of [-.900,.876])box(g,metal,[side*.957,.459,z],[.133,.032,.104],.014);
     }
     for(const o of g.children.slice(stepStart))o.userData.gClassRunningBoard=true;
     if(!ev){
@@ -465,9 +471,10 @@ export function buildGClass(view,spec=view.spec,classicCabin=false){
     const cy=GCLASS_LANDMARKS.headlampCenterY;
     const housing=rect(cx-.155,cx+.155,cy-.133,cy+.135,.043);
     const aperture=circle(cx,cy,GCLASS_LANDMARKS.headlampDiameter/2+.0017,96);
-    const bucket=named(mappedPolygon(g,black,housing,(x,y)=>{
+    const bucket=named(mappedPolygon(g,squared?paint:black,housing,(x,y)=>{
       const p=frontDepth(x,y);
-      p[2]+=ev?.0025:.003+.006*(1-((x-cx)/.155)**2);
+      const radial=Math.hypot(x-cx,y-cy);
+      p[2]+=ev?.0025:squared?.003+.015*smooth(radial,.111,.142):.003+.006*(1-((x-cx)/.155)**2);
       return p;
     },[aperture],false,2),'gclass-formed-black-headlamp-bucket-'+Math.sign(cx));
     bucket.userData.gClassReferenceSpace=true;
@@ -476,6 +483,8 @@ export function buildGClass(view,spec=view.spec,classicCabin=false){
   for(const x of lampCenters)headlight(g,m,x,lampSourceY,2.151);
   if(ev){
     installed(g,()=>blackPanel(g,m,grille,frontDepth));
+  }else if(squared){
+    installed(g,()=>panamericana(g,m,grille,frontDepth));
   }else{
     box(g,black,[0,1.190,2.100],[.874,.344,.040],.029);
     for(let i=0;i<13;i++)named(box(g,metal,[(i-6)*.068,1.190,2.143],[.011,.294,.032],.004),'g63-panamericana-grille-bar');
@@ -485,7 +494,7 @@ export function buildGClass(view,spec=view.spec,classicCabin=false){
   frontMedallion(g,m,hoodY);
   // Closed formed bumper around genuine recessed lower openings.
   const lowerOuter=rounded([[-.940,.470],[.940,.470],[.958,.799],[.875,.925],[-.875,.925],[-.958,.799]],.038);
-  const lowerHoles=ev?[rect(-.488,.488,.596,.746,.030),rect(-.832,-.632,.590,.778,.060),rect(.632,.832,.590,.778,.060)]:[rect(-.472,.472,.555,.747,.035),rect(-.854,-.530,.557,.831,.055),rect(.530,.854,.557,.831,.055)];
+  const lowerHoles=squared?[rect(-.372,.372,.564,.788,.022),rect(-.884,-.517,.546,.838,.055),rect(.517,.884,.546,.838,.055)]:ev?[rect(-.488,.488,.596,.746,.030),rect(-.832,-.632,.590,.778,.060),rect(.632,.832,.590,.778,.060)]:[rect(-.472,.472,.555,.747,.035),rect(-.854,-.530,.557,.831,.055),rect(.530,.854,.557,.831,.055)];
   const bumperMap=(x,y)=>[x,y,2.249-.065*(Math.abs(x)/.96)**3-.036*smooth(y,.77,.93)];
   mappedPolygon(g,paint,lowerOuter,bumperMap,lowerHoles,false,5);
   // Closed rounded bumper corners carry the front face back into each wing.
@@ -515,7 +524,8 @@ export function buildGClass(view,spec=view.spec,classicCabin=false){
         {pitch:.032,web:.0017,depth:.009,name});
     }
   }
-  frontTrim(g,m,bumperMap,ev,gClassCoachworkPoint);
+  frontTrim(g,m,bumperMap,ev,gClassCoachworkPoint,squared);
+  if(squared)portalBumper(g,m,bumperMap);
   // Rear side-hinged door and glass; low-mounted lamps are a key distinction
   // from the tall lamps on the existing Bronco and HUMMER reconstructions.
   const rearMap=(x,y)=>[x,y,-2.300+.015*(Math.abs(x)/.90)**4],rearOpening=glazingContour([[-.725,1.354],[.725,1.354],[.725,1.849],[-.725,1.849]],.065),rearOutline=rect(-.896,.896,.515,1.924,.032);
@@ -545,7 +555,7 @@ export function buildGClass(view,spec=view.spec,classicCabin=false){
   for(const side of [-1,1])named(surface(g,paint,3,2,(u,v)=>[side*.870,lerp(1.919,headerY,v),lerp(rearMap(side*.870,headerY)[2],-2.247,u)],side>0),'gclass-rear-roof-header-return-'+side);
   for(let i=0;i<8;i++)line(g,metal,[rearMap(-.70,1.405+i*.052).map((n,k)=>k===2?n-.001:n),rearMap(.70,1.405+i*.052).map((n,k)=>k===2?n-.001:n)],.0006);
   installed(g,()=>gateScript(g,m,ev,(x,y)=>[x,y,gClassCoachworkPoint(...rearMap(x,y))[2]]));
-  if(ev){
+  if(stepped){
     // Compound end caps and a body-colored upper bumper seen on the press car.
     const rearBumper=(x,y)=>[x,y,-2.347+.057*(Math.abs(x)/.926)**5+
       .025*(1-smooth(y,.412,.505))];
@@ -560,22 +570,23 @@ export function buildGClass(view,spec=view.spec,classicCabin=false){
       return rim[i].map((n,k)=>lerp(n,base[i][k],v));
     },true).name='g580-rear-number-plate-pocket';
     mappedPolygon(g,trim,pocket,insetFace,[],true,4);
-    rearStep(g,m,rearBumper);
+    rearStep(g,m,rearBumper,squared);
     for(const side of [-1,1])named(surface(g,paint,14,8,(u,v)=>{
       const y=lerp(.445,.584,v),a=u*Math.PI*.5;
       return[side*(.902+.048*Math.sin(a)),y,rearBumper(.902,y)[2]+.156*(1-Math.cos(a))];
     },side>0),'g580-rear-bumper-wrap-'+side);
-    box(g,trim,[0,.445,-2.119],[1.647,.139,.220],.031);  }else{
+    box(g,trim,[0,.445,-2.119],[1.647,.139,.220],.031);
+  }else{
     box(g,trim,[0,.462,-2.310],[1.813,.174,.129],.021);
     box(g,paint,[0,.570,-2.302],[1.830,.112,.132],.022);
     box(g,metal,[0,.409,-2.317],[1.167,.060,.097],.012);
   }
   for(const side of [-1,1]){
     gTail(g,m,side);
-    const reflector=opticFace([side*.738,ev?.554:.482,ev?-.004:-2.374],ev?.182:.108,.022,.004,.001);
+    const reflector=opticFace([side*.738,stepped?.554:.482,stepped?-.004:-2.374],stepped?.182:.108,.022,.004,.001);
     moldedOptic(g,m.gReflector,'gclass-passive-bumper-reflector',(u,v,d)=>{
       const p=reflector(u,v,d);
-      if(ev)p[2]+=-2.347+.057*(Math.abs(p[0])/.926)**5;
+      if(stepped)p[2]+=-2.347+.057*(Math.abs(p[0])/.926)**5;
       return p;
     },{cells:14,rows:4,relief:.0009});
   }
@@ -589,16 +600,23 @@ export function buildGClass(view,spec=view.spec,classicCabin=false){
     named(mappedPolygon(g,paint,charge,chargeMap,[],false,4),'g580-body-color-charge-door');
     named(mappedJoint(g,trim,charge,chargeMap,.0018),'g580-charge-door-panel-gap');
   }else{
-    const cover=rigid(new T.Group());cover.position.set(0,1.218,-2.4775);g.add(cover);
-    disc(cover,m.chrome,[0,0,0],.397,.250,96);disc(cover,paint,[0,0,-.128],.370,.009,96);
-    ring(cover,m.chrome,[0,0,-.136],.374,.008,96);badge(cover,m.chrome,[0,0,-.143],.141,true);
-    cover.name='g63-covered-factory-spare';
-    perimeter(g,trim,rect(-2.048,-1.852,.996,1.202,.024),(z,y)=>[-bodyX(y,z)-.0015,y,z],.0012);
+    if(!squared){
+      const cover=rigid(new T.Group());cover.position.set(0,1.218,-2.4775);g.add(cover);
+      disc(cover,m.chrome,[0,0,0],.397,.250,96);disc(cover,paint,[0,0,-.128],.370,.009,96);
+      ring(cover,m.chrome,[0,0,-.136],.374,.008,96);badge(cover,m.chrome,[0,0,-.143],.141,true);
+      cover.name='g63-covered-factory-spare';
+    }
+    const fuel=rect(-1.563,-1.328,1.136,1.294,.029);
+    const fuelMap=(z,y)=>[-bodyX(Math.min(y,1.285),z)-.002,y,z];
+    named(mappedPolygon(g,paint,fuel,fuelMap,[],false,4),'g63-quarter-filler');
+    named(mappedJoint(g,trim,fuel,fuelMap,.0016),'g63-filler-joint');
   }
-  if(!ev)named(box(g,trim,[0,.659,-2.333],[.405,.101,.014],.009),'gclass-rear-license-recess');
+  if(!stepped)named(box(g,trim,[0,.659,-2.333],[.405,.101,.014],.009),'gclass-rear-license-recess');
   // Five-seat cabin, square dashboard and paired screens. The original mesh
   // detail is bounded and remains independent of any browser canvas font.
-  nativeInterior.call(view,{frontZ:.095,rearZ:-.954,floor:.513,dashY:1.177,dashZ:.545,width:1.48,seatY:.751,roofY:1.910,rearSeatY:.758,dashboard:false,centerConsole:true,doorCards:true});
+  const floorWidth=ev?1.270:squared?1.328:1.694;
+  const cabinTubs=stepped?{floorWidth,doorCardRearZ:squared?-.884:-.948}:{};
+  nativeInterior.call(view,{...cabinTubs,frontZ:.095,rearZ:-.954,floor:.513,dashY:1.177,dashZ:.545,width:1.48,seatY:.751,roofY:1.910,rearSeatY:.758,dashboard:false,centerConsole:true,doorCards:true});
   box(g,m.interior,[0,1.135,.518],[1.575,.190,.291],.027);
   named(box(g,black,[.10,1.296,.451],[1.012,.239,.026],.018),'gclass-modern-widescreen-frame');
   for(const x of [-.132,.332])box(g,m.screen,[x,1.296,.432],[.427,.196,.004],.012);
@@ -610,11 +628,14 @@ export function buildGClass(view,spec=view.spec,classicCabin=false){
   tube(g,metal,[-.665,1.082,.363],[-.215,1.082,.363],.017,12);
   for(const x of [-.664,-.216])tube(g,trim,[x,1.082,.363],[x,1.111,.456],.020,12);
   // Frame rails and flat EV shield avoid fictitious exhausts on the G580.
-  for(const x of [-.611,.611])box(g,trim,[x,.386,-.063],[.081,.114,3.790],.007);
-  for(const z of [-1.25,-.35,.80,1.40])box(g,trim,[0,.369,z],[1.244,.082,.065],.008);
-  if(ev)box(g,trim,[0,.305,-.085],[1.507,.109,2.732],.014);
+  if(stepped)boxedFrame(g,m);
+  else{
+    for(const x of [-.611,.611])box(g,trim,[x,.386,-.063],[.081,.114,3.790],.007);
+    for(const z of [-1.25,-.35,.80,1.40])box(g,trim,[0,.369,z],[1.244,.082,.065],.008);
+  }
+  if(ev)electricUndertray(g,m);
   else{box(g,trim,[0,.444,.890],[.520,.227,.920],.042);box(g,metal,[0,.341,.859],[.565,.045,.739],.009);}
-  box(g,m.interior,[0,.522,-.580],[ev?1.334:1.694,.071,2.604],.010);
+  box(g,m.interior,[0,.522,-.580],[floorWidth,.071,2.604],.010);
   fitCoachworkToReference(g);
   if(!classicCabin){
     gClassSteering(g,m,gClassCoachworkPoint(.400,1.151,.214),gClassCoachworkPoint(.400,1.124,.411));

@@ -57,10 +57,11 @@ export function electricArch(g,m,s,axle,bodyX){
     return [z,y+.012];
   });
   tub.push([axle-.203,.433],[axle-.179,.564],[axle+.181,.564],[axle+.209,.433]);
-  mappedPolygon(g,m.rubber,tub,(z,y)=>[s*.693,y,z],[],s>0,4).name='g580-wheelhouse';
+  const wall=axle>0?.423:.548;
+  mappedPolygon(g,m.rubber,tub,(z,y)=>[s*wall,y,z],[],s>0,4).name='g580-wheelhouse';
   surface(g,m.gTrim,96,2,(u,v)=>{
     const [,y,z]=fold(u,1);
-    return [s*lerp(.693,.711,v),y+.012,z];
+    return [s*lerp(wall,.711,v),y+.012,z];
   },s<0);
   if(axle>0)return;
   const map=(x,y,d=0)=>[s*(.948+d),y,-.942-.525*(y-.688)-s*x];
@@ -152,7 +153,7 @@ export function sideFittings(g,m,s,ev,classic){
   line(g,m.gSatin,[repeater(-.030,-.002,.011),repeater(.031,-.002,.011)],.002);
 }
 
-export function gMirror(g,m,s,classic){
+export function gMirror(g,m,s,classic,painted=false){
   const assembly=new T.Group();
   assembly.name='gclass-rigid-mirror';g.add(assembly);
   const mount=(u,v,d)=>[s*(.896+d),1.251+v,.556-s*u];
@@ -171,14 +172,14 @@ export function gMirror(g,m,s,classic){
   const scale=(k,b,h,d)=>loop.map(([x,y])=>lens(k*x+s*b,k*y+h,d));
   loft(assembly,m.gTrim,'gclass-mirror-frame',[scale(.835,0,0,-.022),scale(.844,0,0,.002),
     scale(.875,0,0,.005),scale(.957,0,0,.003),scale(1,0,0,-.014)],true);
-  loft(assembly,classic?m.paint:m.gBlackPanel,'gclass-sculpted-mirror-shell-'+s,[
+  loft(assembly,classic||painted?m.paint:m.gBlackPanel,'gclass-sculpted-mirror-shell-'+s,[
     scale(.994,0,0,-.012),scale(.999,0,0,-.045),scale(.937,.005,.002,-.080),
     scale(.827,.012,.006,-.108),scale(.636,.017,.009,-.126),
     scale(.392,.020,.014,-.137),scale(.21,.021,.017,-.141),
     scale(.053,.022,.017,-.143)
   ],true);
   const nose=(x,y,d)=>lens(s*.022-x,y+.017,-.144-d);
-  relief(assembly,classic?m.paint:m.gBlackPanel,'gclass-mirror-tip',nose,oval(0,0,.013,.012,16),-.006,0,.22);
+  relief(assembly,classic||painted?m.paint:m.gBlackPanel,'gclass-mirror-tip',nose,oval(0,0,.013,.012,16),-.006,0,.22);
   mappedPolygon(assembly,m.gTrim,scaleLoop(loop,0,0,.925),(x,y)=>lens(x,y,-.017),[],false,4);
   mappedPolygon(assembly,m.chrome,scaleLoop(loop,0,0,.848),(x,y)=>
     lens(x,y,-.004-.0027*(x/.09)**2),[],false,6).name='gclass-rear-facing-mirror-glass-'+s;
@@ -248,7 +249,7 @@ export function wipers(g,m,windMap){
   for(const x of [-.045,.045])relief(g,m.optic,'gclass-sensor-eye',pods,oval(x,1.864,.012,.012,14),.009,.017,.070);
 }
 
-export function frontTrim(g,m,map,ev,fit){
+export function frontTrim(g,m,map,ev,fit,squared){
   const black=m.gBlackPanel;
   // Body colour continues to the inner valance and over the bumper.
   surface(g,m.paint,64,6,(u,v)=>{
@@ -263,9 +264,9 @@ export function frontTrim(g,m,map,ev,fit){
     const cx=s*(ev?.732:.692),y=ev?.731:.788;
     // Forward sensors inset into the upper part of the two side inlets.
     const cup=(x,y,d)=>{const p=map(x,y);p[2]+=d;return p;};
-    turned(g,black,'gclass-radar-socket',cup,cx,y,[
+    if(!squared)turned(g,black,'gclass-radar-socket',cup,cx,y,[
       [.033,-.067],[.034,-.023],[.031,-.017],[.024,-.015],[.022,-.020]],{n:28});
-    relief(g,m.gGrille,'gclass-radar-eye',cup,oval(cx,y,.022,.022,26),-.037,-.017,.036);
+    if(!squared)relief(g,m.gGrille,'gclass-radar-eye',cup,oval(cx,y,.022,.022,26),-.037,-.017,.036);
     if(ev){
       const post=(u,v,d)=>cup(s*(.556+.017*(.65-v))+u,v,d);
       relief(g,black,'g580-vertical-bumper-pad',post,roundRect(0,.716,.079,.313,.014),
@@ -273,7 +274,7 @@ export function frontTrim(g,m,map,ev,fit){
       for(const edge of [-1,1])line(g,m.gTrim,[post(edge*.031,.602,.012),
         post(edge*.031,.780,.012),post(edge*.031,.849,.012)],.0014);
     }
-    const socket=ev?[.874,.636]:[.883,.638];
+    const socket=ev?[.874,.636]:[squared?.907:.883,.638];
     for(const [px,py] of [socket,[.355,.525]]){
       const x=s*px;
       relief(g,m.gTrim,'gclass-parking-sensor',cup,oval(x,py,.012,.014,18),-.004,.003,.05);
@@ -283,7 +284,7 @@ export function frontTrim(g,m,map,ev,fit){
   const sill=(x,y,d)=>[x,y,2.236-.016*(Math.abs(x)/.59)**3+d];
   relief(g,m.gGrille,'gclass-skid-edge',sill,roundRect(0,.489,1.187,.080,.026),-.132,.018,.071);
   relief(g,m.gSatin,'gclass-front-protection-trim',sill,roundRect(0,.493,1.104,.067,.018),.014,.020,.073);
-  for(let i=-3;i<=3;i++){
+  if(!squared)for(let i=-3;i<=3;i++){
     const x=i*.131;
     relief(g,m.gTrim,'gclass-pan-slot',sill,roundRect(x,.494,.039,.050,.006,3),.017,.022,.082);
   }
@@ -418,7 +419,7 @@ export function designBox(g,m){
   mercedesStar(g,m.chrome,null,star,.064,'g580-box-star');
 }
 
-export function rearStep(g,m,map){
+export function rearStep(g,m,map,squared){
   // Stamp the shelf down at the corners. The step and its two narrow
   // tread strips rest on the bumper, clear of the opening door.
   surface(g,m.paint,64,10,(u,v)=>{
@@ -430,8 +431,9 @@ export function rearStep(g,m,map){
   };
   for(const s of [-1,1]){
     const mapTop=(u,v,d)=>[s*.461+u,.612+d,-2.313-v];
-    relief(g,m.gTrim,'g580-step-pad',back,roundRect(s*.461,.513,.074,.205,.010),
-      -.024,.006,.033);
+    const pad=(u,v,d)=>back(u,v,d+.004+.015*(1-smooth(v,.420,.526)));
+    relief(g,squared?m.gSatin:m.gTrim,'gclass-step-pad',pad,roundRect(s*.461,.513,.074,.205,.010),
+      -.024,.011,.033);
     relief(g,m.gTrim,'g580-step-overhang',mapTop,roundRect(0,0,.135,.073,.012),-.014,.004,.056);
     for(let i=-3;i<=3;i++){
       const x=i*.0157;
@@ -443,7 +445,7 @@ export function rearStep(g,m,map){
     }
     const edge=s*.738;
     const ribbon=roundRect(edge,.554,.194,.035,.008);
-    relief(g,m.gTrim,'g580-reflector-flange',back,ribbon,-.006,.0009,.050);
+    relief(g,m.gTrim,'g580-reflector-flange',back,ribbon,-.006,.002,.050);
   }
   const flat=(u,v,d)=>[-u,v,-2.352-d+.012*(u/.62)**4];
   relief(g,m.gTrim,'g580-step-edge',flat,roundRect(0,.405,1.292,.068,.028),-.130,.013,.087);
@@ -453,8 +455,8 @@ export function rearStep(g,m,map){
   relief(g,m.optic,'g580-camera-glass',camera,oval(0,0,.009,.009,18),.006,.011,.131);
   const plate=(u,v,d)=>[-u,.515+v,-2.312-d];
   relief(g,m.black,'gclass-rear-license-recess',plate,roundRect(0,0,.509,.105,.009),-.010,.005,.033);
-  inscription(g,m.gSatin,'g580-rear-show-plate',(u,v,d)=>plate(u,v,.005+d),
-    'G 580',.236,.045,{depth:.0013,bevel:.00027,gap:.19});
+  inscription(g,m.gSatin,'gclass-rear-show-plate',(u,v,d)=>plate(u,v,.005+d),
+    squared?'AMG G 63':'G 580',squared?.347:.236,.045,{depth:.0013,bevel:.00027,gap:.19});
   for(const x of [-.228,.228])relief(g,m.gSatin,'g580-rear-plate-screw',plate,oval(x,0,.004,.004,10),.003,.007,.103);
 }
 
@@ -486,5 +488,68 @@ export function electricEnds(g,m,s){
     relief(g,m.gTrim,'g580-splash-lip',flap,roundRect(0,.398,.186,.164,.016),.008,.046,.073);
     for(const x of [-.052,.052])
       line(g,m.rubber,[flap(x,.329,.046),flap(x,.408,.046)],.0035);
+  }
+}
+
+export function electricUndertray(g,m){
+  // Inset the axle ends of the battery protector between the rear
+  // sidewalls and behind the steering sweep. Maintain the lower datum.
+  const profile=[[-1.452,.587],[-1.020,.596],[-.920,.636],[-.839,.733],
+    [.775,.733],[.852,.665],[.995,.514],[1.281,.462]];
+  const width=z=>station(profile,z,1);
+  const map=(u,v,d)=>[u,.257-d,v];
+  for(const upper of [false,true]){
+    surface(g,m.gTrim,12,64,(u,v)=>{
+      const z=lerp(-1.452,1.281,v);
+      return map((2*u-1)*width(z),z,upper?-.103:0);
+    },upper).name='g580-battery-protector';
+  }
+  for(const s of [-1,1]){
+    surface(g,m.gGrille,64,5,(u,v)=>{
+      const z=lerp(-1.452,1.281,u);
+      return map(s*(width(z)+.005*Math.sin(Math.PI*v)),z,-.103*v);
+    },s>0).name='g580-battery-flange';
+    for(let i=0;i<11;i++){
+      const z=-1.378+i*.255;
+      relief(g,m.gSatin,'g580-shield-fastener',map,oval(s*(width(z)-.026),z,.008,.008,8),-.003,.003,.083);
+    }
+  }
+  for(const z of [-1.452,1.281]){
+    surface(g,m.gTrim,10,5,(u,v)=>map((2*u-1)*width(z),z,-.103*v),z<0);
+  }
+  for(let i=-4;i<=4;i++){
+    const len=Math.abs(i)===4?2.330:2.532;
+    relief(g,m.gGrille,'g580-shield-rib',map,roundRect(i*.106,-.108,.036,len,.016),-.003,.006,.063);
+  }
+}
+
+export function boxedFrame(g,m){
+  // Kick in ahead of the footwell. A pair of straight rails the width of
+  // the rear crossmember occupied both front tires when turned.
+  const profile=[[-1.958,.541,.401],[-1.480,.540,.406],[-1.10,.556,.386],
+    [-.794,.578,.370],[.336,.569,.370],[.700,.471,.375],
+    [.964,.398,.388],[1.445,.390,.404],[1.837,.397,.388]];
+  const ends=Array.from({length:65},(_,i)=>lerp(-1.958,1.837,i/64));
+  const xt=z=>station(profile,z,1),ht=z=>station(profile,z,2);
+  for(const s of [-1,1]){
+    const loop=roundRect(0,0,.081,.114,.008,3);
+    const rings=ends.map(z=>loop.map(([u,v])=>[s*xt(z)+u,ht(z)+v,z]));
+    loft(g,m.gTrim,'gclass-boxed-frame-rail',rings);
+    for(const z of [ends[0],ends.at(-1)]){
+      mappedPolygon(g,m.gTrim,loop,(u,v)=>[s*xt(z)+u,ht(z)+v,z],[],z<0,1);
+    }
+    for(const z of [-1.19,-.616,.175,.692,1.214]){
+      const side=(u,v,d)=>[s*(xt(z)+.040+d),ht(z)+v,z-s*u];
+      relief(g,m.gGrille,'gclass-frame-cleat',side,roundRect(0,0,.097,.095,.012),-.018,.008,.062);
+      for(const y of [-.026,.026]){
+        relief(g,m.gSatin,'gclass-frame-fastener',side,oval(0,y,.009,.009,6),.007,.014,.056);
+      }
+    }
+  }
+  for(const z of [-1.25,-.35,.80,1.40]){
+    const plate=roundRect(0,ht(z)-.017,2*(xt(z)+.007),.082,.007);
+    const front=(u,v,d)=>[u,v,z+d];
+    relief(g,m.gTrim,'gclass-crossmember',front,plate,-.034,.034,.014);
+    mappedPolygon(g,m.gTrim,plate,(u,v)=>front(u,v,-.034),[],true,1);
   }
 }

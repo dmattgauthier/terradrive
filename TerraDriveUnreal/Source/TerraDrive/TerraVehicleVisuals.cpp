@@ -109,6 +109,7 @@ void ATerraVehicle::UpdateUnderbodyDetails(const FString& Style,TerraSim::MotorL
   };
   const bool Monster=Style==TEXT("monster"),Transverse=Style==TEXT("sedan")&&Layout==TerraSim::MotorLayout::None;
   const bool G580=Style==TEXT("g580"),Hummer=Style==TEXT("hummer");
+  const bool Squared=Style==TEXT("g63"),ModernG=G580||Squared;
   const bool Unibody=Style==TEXT("sedan")||Style==TEXT("subaru22b")||Style==TEXT("urus")||Style==TEXT("van");
   const bool Electric=Layout!=TerraSim::MotorLayout::None;
   const float Front=AxleOffsetM(0)*100.f,Rear=AxleOffsetM(AxleCount()-1)*100.f;
@@ -116,10 +117,29 @@ void ATerraVehicle::UpdateUnderbodyDetails(const FString& Style,TerraSim::MotorL
   const float HalfRail=Number(TEXT("bodyWidthM"),Number(TEXT("width"),1.8f))*(Unibody?34.f:28.f);
   const float Clearance=Number(TEXT("clearance"),.22f),Floor=(Clearance-CG)*100.f;
   const float CaseZ=TransferHeight(CG,Clearance),CaseX=TransferLocation(Wheelbase,Transverse,Front);
-  const float RailZ=Floor+(Unibody?12.f:15.f);
+  const float RailZ=ModernG?(Squared?65.7f:38.6f)-CG*100.f:Floor+(Unibody?12.f:15.f);
   if(!Monster){
     for(float Side:{-1.f,1.f}){
       const float Y=Side*HalfRail,Wide=Unibody?12.f:8.f;
+      if(ModernG){
+        // Reinforcement along the inside of the formed rails. Their front
+        // ends turn in ahead of the footwell to leave the tire sweep clear.
+        const FVector RearLeg(Rear-29.f,Side*52.f,RailZ+2.f);
+        const FVector Waist(Middle-72.f,Side*56.f,RailZ);
+        const FVector Toe(Middle+35.f,Side*55.f,RailZ);
+        const FVector Bend(Front-49.f,Side*38.f,RailZ);
+        const FVector Nose(Front+36.f,Side*38.f,RailZ+1.f);
+        const auto Brace=[&](const FVector& A,const FVector& B){
+          const FVector Run=B-A;
+          Panel(FramePanel,(A+B)*.5f,FVector(Run.Size()+1.f,6.f+Frame,12.f+Frame),
+                FRotationMatrix::MakeFromX(Run).ToQuat());
+        };
+        Brace(RearLeg,Waist);
+        Brace(Waist,Toe);
+        Brace(Toe,Bend);
+        Brace(Bend,Nose);
+        continue;
+      }
       Panel(FramePanel,FVector(Middle,Y,RailZ),FVector(Span-34.f,Wide+Frame,Unibody?7.f:12.f));
       for(float Axle:{Front,Rear}){
         const FVector Start(Axle+FMath::Sign(Middle-Axle)*17.f,Y,RailZ);
@@ -128,9 +148,11 @@ void ATerraVehicle::UpdateUnderbodyDetails(const FString& Style,TerraSim::MotorL
         Panel(FramePanel,(Start+End)*.5f,FVector(Delta.Size(),Wide+Frame,8.f),FRotationMatrix::MakeFromX(Delta).ToQuat());
       }
     }
-    for(float Axle:{Front-22.f,Middle,Rear+28.f})
-      Panel(FramePanel,FVector(Axle,0,RailZ+1.f),FVector(Unibody?18.f:12.f,HalfRail*2.f,8.f));
-    const float SkidWidth=HalfRail*2.f*(BodyStage?1.05f:.83f);
+    for(float Axle:{Front-22.f,Middle,Rear+28.f}){
+      const float HalfSpan=ModernG&&Axle>Middle?39.f:HalfRail;
+      Panel(FramePanel,FVector(Axle,0,RailZ+1.f),FVector(Unibody?18.f:12.f,HalfSpan*2.f,8.f));
+    }
+    const float SkidWidth=(ModernG?88.f:HalfRail*2.f)*(BodyStage?1.05f:.83f);
     if(Hummer){
       // Join the 3X motor cover to the rear edge of the formed silver
       // apron in hummer-body.mjs. A flat truck skid intercepted the ramp
@@ -243,7 +265,7 @@ void ATerraVehicle::UpdateUnderbodyDetails(const FString& Style,TerraSim::MotorL
       Panel(AlloyPanel,FVector(TankX+Offset,TankY,Floor+4.f),FVector(3.f,TankWidth+3.f,2.1f));
     for(float Side:{-1.f,1.f}){
       if(!Twin&&Side<0)continue;
-      const float Y=Side*HalfRail*.69f,ExitX=SideExit?AxleOffsetM(1)*100.f+38.f:Rear-Number(TEXT("length"),4.8f)*18.f;
+      const float Y=Side*HalfRail*.69f,ExitX=Squared?Middle-34.f:SideExit?AxleOffsetM(1)*100.f+38.f:Rear-Number(TEXT("length"),4.8f)*18.f;
       const float CatX=FMath::Lerp(Front,ExitX,.26f),MufflerX=FMath::Lerp(Front,ExitX,.74f),PipeZ=Floor+9.f;
       Pipe(SteelPipe,FVector(Front+9.f,Y*.55f,CaseZ+10.f),FVector(CatX,Y,PipeZ),3.0f);
       Pipe(SteelPipe,FVector(CatX,Y,PipeZ),FVector(CatX-19.f,Y,PipeZ),5.2f);
@@ -259,6 +281,17 @@ void ATerraVehicle::UpdateUnderbodyDetails(const FString& Style,TerraSim::MotorL
           const FVector Neck=Socket+FVector(10.f,0,0);
           Pipe(SteelPipe,Split,Neck,2.6f);
           Pipe(SteelPipe,Neck,Socket,2.6f);
+        }
+        continue;
+      }
+      if(Squared){
+        // Terminate at both elbow sockets in g63-squared.mjs. Front/Rear
+        // are CG-relative, while the mesh is drawn from the axle midpoint.
+        const FVector Split(Middle-18.f,Side*31.9f,55.3f-CG*100.f);
+        Pipe(SteelPipe,FVector(MufflerX-12.f,Y,PipeZ),Split,3.f);
+        for(float Sign:{-1.f,1.f}){
+          const FVector Socket(Middle-32.3f+Sign*6.5f,Side*37.9f,63.3f-CG*100.f);
+          Pipe(SteelPipe,Split,Socket,2.9f);
         }
         continue;
       }

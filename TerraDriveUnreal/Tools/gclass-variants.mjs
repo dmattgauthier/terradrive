@@ -1,8 +1,9 @@
 // Original variant coachwork. Factory photographs/dimensions are references,
 // never redistributed meshes. Y up, +Z nose, metres above tyre contact plane.
-import {T,box,mesh,surface,mappedPolygon,line,lerp,smooth,station} from './body-surface.mjs';
-import {cellularGrille,panelJoint} from './coachwork-craft.mjs';
+import {T,box,mesh,surface,mappedPolygon,line,lerp,smooth} from './body-surface.mjs';
+import {cellularGrille} from './coachwork-craft.mjs';
 import {gClassSteering,instrumentDial,instrumentDisplay} from './cabin-controls.mjs';
+import {bumperCorners,portalCarrier,portalGuard,portalOpening,portalSteps} from './g63-squared.mjs';
 import {gClassView,gClassRim} from './mercedes-gclass.mjs';
 import {geometryText,refineFactoryTire} from './vehicle-fidelity.mjs';
 import {SIX_PICKUP,sixOpeningY,buildSixPickup,buildSixRoof} from './g63-six-pickup.mjs';
@@ -59,22 +60,21 @@ function clipCabAtZ(body,cut,select=()=>true,keepField=null){
   o.geometry=geo;g.dispose();if(!P.length)o.visible=false;
  });
 }
-function wideArch(g,m,liner,side,axle,outer,name){
+function wideArch(g,m,liner,side,axle,outer,name,paint){
  // The 4×4² has a low, almost level opening above the 325-section tire
  // with straight sloping legs. The outer return fades into both bumper ends.
- const profile=[[-.578,.607],[-.492,.871],[-.403,1.007],[-.320,1.081],[-.220,1.114],
-   [.219,1.114],[.334,1.083],[.426,1.011],[.512,.869],[.569,.602]];
  const arch=(u,v)=>{
-   const z=lerp(profile[0][0],profile.at(-1)[0],u);
-   const end=1-smooth(Math.abs(z),.31,.55);
-   return[axle+z,station(profile,z,1)+v*(.069+.045*end),end];
+   const d=(2*u-1)*.573;
+   const end=1-smooth(Math.abs(d),.28,.552);
+   const z=axle+d+v*.061*(1-end)*Math.sign(d);
+   return[z,portalOpening(axle+d)+v*(.018+.060*end),end];
  };
- const faceX=(end,v)=>outer-.033*(1-end)-.014*(1-Math.sin(v*Math.PI));
+ const faceX=(end,v)=>outer-.017*(1-end)-.012*(1-Math.sin(v*Math.PI));
  named(surface(g,m,56,8,(u,v)=>{
    const [z,y,end]=arch(u,v);
    return[side*faceX(end,v),y,z];
  },side>0),name+'-outer-'+side+'-'+axle);
- for(const [v,material,key] of [[1,m,'crown'],[0,liner,'inner-return']]){
+ for(const [v,material,key] of [[1,paint,'crown'],[0,liner,'inner-return']]){
    named(surface(g,material,56,3,(u,w)=>{
      const [z,y,end]=arch(u,v),lip=faceX(end,v);
      return[side*lerp(.884,lip,w),y+(v?.017:-.012)*Math.sin(w*Math.PI)-(v?.023*(1-w):0),z];
@@ -98,36 +98,52 @@ function wideArch(g,m,liner,side,axle,outer,name){
  },side*(u?1:-1)>0),name+'-closed-end-'+side+'-'+axle+'-'+u);
 }
 
-function squaredRoofSpoiler(g,carbon,trim,drl){
- const half=.831,topY=x=>2.253-.011*(x/half)**6;
- const leadingZ=x=>.550-.035*(x/half)**6;
- const lowerY=x=>2.208+.009*(x/half)**6;
- const front=(x,y)=>[x,y,leadingZ(x)+.15*(y-topY(x))];
+function squaredRoofSpoiler(g,carbon,trim,m){
+ const {drl,gSatin:silver}=m;
+ const half=.831;
+ const pod=x=>smooth(Math.abs(x),.170,.309)*(1-smooth(Math.abs(x),.728,.830));
+ const topY=x=>2.240+.022*pod(x)-.006*(x/half)**6;
+ const leadingZ=x=>.586-.042*(x/half)**6;
+ const lowerY=x=>2.164+.011*(x/half)**6;
+ const front=(x,y)=>[x,y,leadingZ(x)-.35*(y-topY(x))];
  const top=(u,v)=>{
   const x=lerp(-half,half,u),z=lerp(.139+.066*(x/half)**4,leadingZ(x),v);
-  const hump=(.020+.009*Math.exp(-(((Math.abs(x)-.583)/.12)**2)))*Math.sin(Math.PI*v);
+  const hump=(.014+.005*pod(x))*Math.sin(Math.PI*v);
   return[x,lerp(2.237,topY(x),v)+hump,z];
  };
  const underside=(u,v)=>{
   const p=top(u,v);
   p[1]=lerp(p[1]-.008,lowerY(p[0]),v);
-  p[2]+=.15*(p[1]-topY(p[0]))*v;
+  p[2]-=.35*(p[1]-topY(p[0]))*v;
   return p;
  };
  named(surface(g,carbon,48,20,top,true),'g63-squared-formed-roof-spoiler');
  const upper=Array.from({length:65},(_,i)=>{const x=lerp(-half,half,i/64);return[x,topY(x)];});
  const lower=upper.map(([x])=>[x,lowerY(x)]).reverse();
  const bays=[-1,1].map(s=>Array.from({length:28},(_,i)=>{
-  const a=2*Math.PI*i/28;return[s*.574+.158*Math.sign(Math.cos(a))*Math.abs(Math.cos(a))**.43,
-    2.232+.010*Math.sign(Math.sin(a))*Math.abs(Math.sin(a))**.63];
+  const a=2*Math.PI*i/28;return[s*.491+.190*Math.sign(Math.cos(a))*Math.abs(Math.cos(a))**.34+s*.460*.030*Math.sin(a),
+    2.216+.032*Math.sign(Math.sin(a))*Math.abs(Math.sin(a))**.41];
  }));
  named(mappedPolygon(g,carbon,[...upper,...lower],front,bays,false,4),'g63-squared-roof-spoiler-front-return');
  for(const [i,s]of [-1,1].entries()){
   const opening=bays[i];
   named(mappedPolygon(g,trim,opening,(x,y)=>{const p=front(x,y);p[2]-=.018;return p;},[],false,3),'g63-squared-roof-carbon-light-housing-'+s);
-  for(let j=0;j<8;j++){
-   const p=front(s*.574+(j-3.5)*.036,2.232);p[2]-=.011;box(g,drl,p,[.027,.008,.005]);
+  for(const row of [-1,1]){
+   const h=2.216+row*.014;
+   const pos=(x,y,d)=>{const p=front(x,y);p[2]+=d;return p;};
+   const bed=pos(s*.491,h,-.015);
+   box(g,silver,bed,[.318,.022,.006]).name='g63-light-bridge';
+   for(let j=0;j<16;j++){
+    const x=s*.491+(j-7.5)*.0198;
+    const q=pos(x,h,-.008);
+    const cup=box(g,m.optic,q,[.019,.017,.009]);
+    cup.name='g63-rack-led-cup';
+    box(g,drl,pos(x,h,-.003),[.015,.012,.003]).name='g63-rack-led';
+   }
   }
+  mappedPolygon(g,m.lens,opening,(x,y)=>{
+   const p=front(x,y);p[2]+=.002;return p;
+  },[],false,4).name='g63-lightbar-glass';
   for(let j=0;j<opening.length;j++){
    const a=opening[j],b=opening[(j+1)%opening.length];
    surface(g,trim,2,2,(u,v)=>{const p=front(lerp(a[0],b[0],u),lerp(a[1],b[1],u));p[2]-=.018*v;return p;},true);
@@ -142,9 +158,8 @@ function squaredRoofSpoiler(g,carbon,trim,drl){
 
 function squaredSpare(g,m,carbon){
  const holder=named(new T.Group(),'g63-squared-rear-wheel-carrier');
- holder.position.set(0,1.489,-2.447);
+ holder.position.set(.078,1.522,-2.399);
  g.add(holder);
- box(holder,m.gTrim,[0,0,.053],[.565,.515,.110],.031);
  const spare=named(new T.Group(),'g63-squared-exposed-spare');
  holder.add(spare);
  const r=G_VARIANTS.squared.tireRadius;
@@ -167,40 +182,11 @@ function squaredSpare(g,m,carbon){
  }
  const carcass=named(mesh(spare,geometry,m.rubber),'g63-squared-spare-carcass');
  carcass.rotation.x=Math.PI/2;
- for(let i=0;i<32;i++){
-   const a=i*2*Math.PI/32;
-   const shoulder=box(spare,m.tread,[Math.cos(a)*(r-.016),Math.sin(a)*(r-.016),-.042],
-     [.023,.051,.073]);
-   shoulder.rotation.z=a;
- }
- const wheel=mesh(spare,new T.CylinderGeometry(.285,.285,.083,52),m.gTrim,[0,0,-.050]);
- wheel.rotation.x=Math.PI/2;
- mesh(spare,new T.TorusGeometry(.270,.008,7,52),m.gSatin,[0,0,-.095]);
- for(let i=0;i<10;i++){
-   const a=i*Math.PI/5;
-   const spoke=box(spare,m.gSatin,[Math.cos(a)*.148,Math.sin(a)*.148,-.092],[.215,.016,.017]);
-   spoke.rotation.z=a;
- }
- // The carbon carrier cuts across the lower wheel face on the production SUV.
- const cover=[[-.429,-.204],[-.378,-.345],[-.286,-.417],[.286,-.417],[.378,-.345],[.429,-.204],
-   [.301,-.156],[-.301,-.156]];
- const carrierMap=(x,y)=>[x,y,-.121-.016*(1-(x/.429)**2)];
- named(mappedPolygon(holder,carbon,cover,carrierMap,[],true,4),'g63-squared-lower-carbon-spare-cover');
- const joint=panelJoint(cover.map(p=>carrierMap(...p)),.018,true);
- const edge=mesh(holder,new T.TubeGeometry(joint,48,.006,5,false),carbon);
- edge.name='g63-squared-turned-spare-cover-edge';
- const label=geometryText(holder,'4X4',.208,.075,m.gSatin);
- label.name='g63-squared-visible-variant-badge';
- label.position.set(-.016,-.284,-.141);
- label.rotation.y=Math.PI;
- const exponent=geometryText(holder,'2',.041,.036,m.gSatin);
- exponent.name='g63-squared-raised-exponent';
- exponent.position.set(-.141,-.246,-.141);
- exponent.rotation.y=Math.PI;
+ portalCarrier(holder,spare,m,carbon,r);
 }
 
 export function gClassSquaredView(spec){
- const view=gClassView({...spec,gClassVariant:'standard',tireRadius:.3974,height:1.979}),g=view.body,m=view.materials;
+ const view=gClassView({...spec,tireRadius:.3974,height:1.979}),g=view.body,m=view.materials;
  view.spec=spec;
  const cab=moveChildren(g,[0,G_VARIANTS.squared.bodyRise,0]);cab.name='g63-squared-raised-production-coachwork';
  const donorParts=[];
@@ -213,20 +199,17 @@ export function gClassSquaredView(spec){
  for(const o of donorParts)o.removeFromParent();
  const c=carbon(),black=m.gTrim,metal=m.gSatin;
  squaredSpare(g,m,c);
- named(box(g,c,[0,2.209,-2.233],[1.748,.065,.194],.027),'g63-squared-rear-carbon-roof-spoiler');
- named(box(g,black,[0,.591,-2.191],[1.626,.123,.137],.026),'g63-squared-rear-underride-guard');
+ named(box(g,m.paint,[0,2.209,-2.197],[1.739,.054,.146],.024),'g63-squared-rear-roof-lip');
+ box(g,black,[0,2.184,-2.254],[1.714,.016,.026],.006).name='g63-squared-header-rubber';
+ portalGuard(g,m);
  for(const s of [-1,1]){
-  for(const axle of [-1.445,1.445])wideArch(g,c,black,s,axle,1.050,'g63-squared-carbon-extension');
-  named(box(g,c,[s*.924,1.269,-.697],[.018,.011,.828],.003),'g63-squared-carbon-door-strip-'+s);
-  // Width/height come from the actual variant rather than globally scaling
-  // the cabin, glass or doors. Rock rails sit beneath the raised body.
-  named(box(g,metal,[s*.985,.655,-.08],[.21,.036,2.04],.012),'g63-squared-wide-stainless-step-'+s);
-  for(const z of [-.84,.66])rod(g,black,[s*.70,.62,z],[s*1.00,.62,z],.025);
-  for(let i=0;i<8;i++)box(g,black,[s*(.90+i*.023),.676,-.08],[.009,.007,1.92]);
+  for(const axle of [-1.445,1.445])wideArch(g,c,black,s,axle,1.050,'g63-squared-carbon-extension',m.paint);
+  portalSteps(g,m,s);
+  bumperCorners(g,m,s);
  }
- squaredRoofSpoiler(g,c,black,m.drl);
+ squaredRoofSpoiler(g,c,black,m);
  view.root.userData.nativeConstruction={...view.root.userData.nativeConstruction,bodySurfaceRevision:32,factoryPortalVariant:true,raisedBodyM:.271,wideCarbonArches:true,roofLEDModules:2,coveredFactorySpare:false,exposedFactorySpare:true};
- view.root.userData.visualModel={...view.root.userData.visualModel,version:32,modelYear:2022,variant:'G63 4x4 squared',dimensions:G_VARIANTS.squared,selectedEquipment:'Factory portal stance, 325/55R22 off-road tires, boxed carbon fenders and lower carbon spare-wheel carrier'};
+ view.root.userData.visualModel={...view.root.userData.visualModel,version:32,modelYear:spec.year,variant:'G63 4x4 squared',dimensions:G_VARIANTS.squared,selectedEquipment:'Factory portal stance, 325/55R22 off-road tires, carbon wheel arch extensions, machined Y spokes, tubular spare carrier and carbon cover'};
  view.root.userData.bodyRefinement={version:32,variant:'g63squared',factoryPortalBodyRiseM:.271,closedArchReturns:true};
  return view;
 }
