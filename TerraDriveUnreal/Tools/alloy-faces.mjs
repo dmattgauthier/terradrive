@@ -1,5 +1,6 @@
 // Profiles in bead-seat radii. Work from the hub out to the rolled bead.
 // Both faces go on the same rotating rim asset the vehicle rig already uses.
+import {machinePad} from './mounted-wheel.mjs';
 import {shield} from './performante-detail.mjs';
 import {T} from './body-surface.mjs';
 import {loft,oval,relief,roundRect,turned} from './formed-trim.mjs';
@@ -32,12 +33,13 @@ export function wheelPolar(side,w,r,angle){
   return (u,v,d)=>[side*w*d,r*(ca*u-sa*v),side*r*(sa*u+ca*v)];
 }
 
-export function wheelHub(g,m,side,w,r,count,pitch,phase,cap,outer,activeLugs=null){
+export function wheelHub(g,m,side,w,r,count,pitch,phase,cap,outer,id,activeLugs=null,front=true){
   const face=(u,v,d)=>[side*(w*.390+d),v,-side*u];
   const circle=(name,material,section,n=64)=>turned(g,material,name,face,0,0,section,{n});
   const rim=(name,material,section)=>circle(name,material,section.map(([rad,d])=>[rad*r,d*w]));
   rim('alloy-outer-lip',m.base,[[.998,.034],[.995,.056],[.982,.068],[.946,.070],[.930,.064],[.909,.021],[.907,-.083]]);
   rim('alloy-hub-shoulder',m.base,[[outer+.016,-.114],[outer+.018,-.011],[outer,.018],[outer-.027,.024],[cap+.012,.021],[cap,.012]]);
+  machinePad(g,m.base,id,side,r*outer,w*.265,front);
   relief(g,m.base,'cast-hub-back',face,oval(0,0,r*outer,r*outer,60),-w*.125,.002,.075);
   circle('cap-seat',m.black,[[r*cap+.004,.004],[r*cap+.002,.011],[r*cap,.012],[r*cap-.002,.009]]);
   relief(g,m.black,'cast-centre-cap',face,oval(0,0,r*cap,r*cap,48),.006,.012,.075);
@@ -45,13 +47,21 @@ export function wheelHub(g,m,side,w,r,count,pitch,phase,cap,outer,activeLugs=nul
   for(let i=0;i<count;i++){
     const a=(i+phase)*Math.PI*2/count,y=pitch*.5*Math.cos(a),x=-pitch*.5*Math.sin(a);
     const lug=(material,name,rings,n)=>turned(g,material,name,face,x,y,rings,{n});
+    if(id==='mercedes-g580-ev'||id==='urus-performante'){
+      lug(m.base,'cast-lug-pocket',[[.025,.003],[.022,.012],[.019,.015],[.016,.015],[.014,.013],[.014,.005]],28);
+      relief(g,m.black,'black-wheel-seat',face,oval(x,y,.014,.014,28),.002,.004,.07);
+      lug(m.base,'dark-lug',[[.011,.004],[.011,.006],[.010,.010],[.009,.011]],6);
+      relief(g,m.base,'hex-end',face,oval(x,y,.009,.009,6),.010,.011,.04);
+      continue;
+    }
     lug(m.base,'wheel-lug-reveal',[[.019,.005],[.018,.009],[.015,.010],[.013,.007]],24);
     relief(g,m.black,'wheel-lug-seat',face,oval(x,y,.014,.014,24),.004,.009,.08);
     if(activeLugs&&!activeLugs.includes(i))continue;
     lug(m.silver,'flanged-lug',[[.012,.009],[.011,.011],[.010,.012],[.010,.022],[.009,.024],[.007,.0245]],6);
     relief(g,m.silver,'hex-end',face,oval(x,y,.0073,.0073,6),.022,.0246,.03);
   }
-  const valveAngle=phase*2*Math.PI/count;
+  if(id==='mercedes-g580-ev')return (x,y,d)=>face(x,y,d+.0125);
+  const valveAngle=(phase+(id==='urus-performante'?2.5:0))*2*Math.PI/count;
   const valve=(u,v,d)=>face(-.899*r*Math.sin(valveAngle)+u,.899*r*Math.cos(valveAngle)+v,.008+d);
   turned(g,m.black,'schrader-stem',valve,0,0,[[.006,0],[.005,.003],[.0035,.006],[.0035,.018]],{n:16});
   relief(g,m.black,'valve-cap',valve,oval(0,0,.0046,.0046,10),.015,.024,.13);
@@ -60,7 +70,7 @@ export function wheelHub(g,m,side,w,r,count,pitch,phase,cap,outer,activeLugs=nul
 
 export function removableSUVWheel(g,m,side,w,r,ford){
   const n=ford?6:5;
-  const cap=wheelHub(g,m,side,w,r,n,ford?.1397:.127,.5,ford?.176:.157,ford?.401:.380);
+  const cap=wheelHub(g,m,side,w,r,n,ford?.1397:.127,.5,ford?.176:.157,ford?.401:.380,ford?'bronco-badlands':'wrangler-rubicon');
   if(ford)broncoHorse(g,{chrome:m.silver,satinMetal:m.silver},cap,.046);
   else inscription(g,m.silver,'jl-hub-script',cap,'JEEP',.051,.012,{depth:.00055,bevel:.00012,gap:.105});
   for(let i=0;i<n;i++){
@@ -109,7 +119,7 @@ export function removableSUVWheel(g,m,side,w,r,ford){
   }
 }
 export function sportAlloy(g,m,side,w,r){
-  const cap=wheelHub(g,m,side,w,r,5,.1143,.5,.136,.329);
+  const cap=wheelHub(g,m,side,w,r,5,.1143,.5,.136,.329,'civic-sport');
   hondaMark(g,m.silver,cap,.041);
   for(let i=0;i<5;i++){
     const map=wheelPolar(side,w,r,i*2*Math.PI/5);
@@ -164,7 +174,7 @@ const rotatePort=(shape,t)=>shape.map(([u,v])=>[
 export function hummerWheel(g,m,side,w,r,spare){
   // The rear mount has five unused lug seats around the camera. Its socket
   // pattern is independent of the six pairs of ears on the bead.
-  const cap=wheelHub(g,m,side,w,r,8,.1651,0,.242,.467,spare?[0,3,5]:null);
+  const cap=wheelHub(g,m,side,w,r,8,.1651,0,.242,.467,'hummer-ev-suv-3x',spare?[0,3,5]:null);
   if(!spare){
     relief(g,m.base,'3x-cap-band',cap,roundRect(0,0,.104,.031,.003),-.002,.0018);
     inscription(g,m.black,'3x-hub',cap,'HUMMER EV',.086,.009,{gap:.11,depth:.0022,bevel:.00016});
@@ -202,10 +212,10 @@ export function hummerWheel(g,m,side,w,r,spare){
     u=>.394+.023*T.MathUtils.smoothstep(u,.46,.79));
 }
 
-export function helianthus(g,m,side,w,r){
+export function helianthus(g,m,side,w,r,front=true){
   // Brochure panel 8, 22-inch glossy black. Five slim, dished Y castings
   // leave open hexagons between them and smaller triangles at the lip.
-  const cap=wheelHub(g,m,side,w,r,5,.130,0,.120,.305);
+  const cap=wheelHub(g,m,side,w,r,5,.130,0,.120,.305,'urus-performante',null,front);
   shield(g,m.black,cap,.038);
   for(let i=0;i<5;i++){
     const map=wheelPolar(side,w,r,i*2*Math.PI/5);

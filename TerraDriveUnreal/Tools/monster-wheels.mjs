@@ -3,7 +3,7 @@
 import {wheelFace} from './mounted-wheel.mjs';
 import {T,mesh,ring,surface,finishMaterial,lerp} from './reference-vehicle-kit.mjs';
 import {oval,turned,relief,roundRect} from './formed-trim.mjs';
-import {inscription} from './casting.mjs';
+import {inscription,casting} from './casting.mjs';
 
 export function monsterTire(spec,m){
   const group=new T.Group(),r=spec.tireRadius,w=spec.tireWidth;
@@ -103,7 +103,9 @@ export function monsterWheel(spec,m){
       [.761,.118],[.737,.126],[.712,.112],[.601,.089],[.513,.081],[.450,.101],
       [.384,.108],[.305,.110],[.255,.103]
     ].map(([x,d])=>[x*r,d*w]),{n:88});
-    relief(hub,m.dark,'monster-drive-flange',axial,oval(0,0,r*.331,r*.331,60),0,w*.127,.076);
+    relief(hub,m.dark,'monster-drive-flange',axial,oval(0,0,r*.331,r*.331,60),w*.103,w*.127,.076);
+    casting(hub,m.dark,'monster-hub-back',(u,v,d)=>axial(u,v,w*.103+d),
+      oval(0,0,r*.331,r*.331,60),[oval(0,0,.051,.051,36)],.006,0);
     turned(hub,m.black,'monster-hub-step',axial,0,0,[[.264,.126],[.252,.134],[.159,.134],[.155,.126]].map(([x,d])=>[x*r,d*w]),{n:88});
     for(let i=0;i<40;i++){
       const a=i*Math.PI/20,u=r*.921*Math.cos(a),v=r*.921*Math.sin(a);

@@ -5,14 +5,11 @@ import {removableSUVWheel,sportAlloy,hummerWheel,helianthus} from './alloy-faces
 import {sprinterWheel} from './sprinter-trim.mjs';
 import {inscription} from './casting.mjs';
 import * as THREE from '../../TerraDrive-v1.13/dist/vendor/three.module.js';
-import {nativeGeometry} from './vehicle-geometry.mjs';
 
 const alloy=new THREE.MeshPhysicalMaterial({color:'#9ba2a5',metalness:.86,roughness:.29,clearcoat:.35,clearcoatRoughness:.18});
 const graphite=new THREE.MeshPhysicalMaterial({color:'#252c30',metalness:.70,roughness:.31,clearcoat:.45,clearcoatRoughness:.16});
 const black=new THREE.MeshStandardMaterial({color:'#171c20',metalness:.08,roughness:.76});
-const rotorMetal=new THREE.MeshStandardMaterial({color:'#727a7e',metalness:.83,roughness:.40});
 const decal=new THREE.MeshStandardMaterial({color:'#242523',roughness:.62});
-const castMetal=new THREE.MeshStandardMaterial({color:'#444d50',metalness:.64,roughness:.52});
 function mesh(g,geo,mat,p=[0,0,0]){const m=new THREE.Mesh(geo,mat);m.position.set(...p);g.add(m);return m;}
 function rod(g,mat,a,b,r=.006){const av=new THREE.Vector3(...a),bv=new THREE.Vector3(...b),d=bv.clone().sub(av);const m=mesh(g,new THREE.CylinderGeometry(r,r,d.length(),12),mat,av.clone().add(bv).multiplyScalar(.5).toArray());m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());return m;}
 function ring(g,mat,x,r,tube){const m=mesh(g,new THREE.TorusGeometry(r,tube,8,80),mat,[x,0,0]);m.rotation.y=Math.PI/2;return m;}
@@ -42,8 +39,11 @@ function text(g,value,width,height,material){
   }return group;
 }
 
-function factoryRim(spec,spare){
-  const g=new THREE.Group(),style=spec.bodyStyle,rimInches=Number(spec.tireSize.match(/R(\d+)/)[1]),r=rimInches*.0254*.5,w=spec.tireWidth;
+function factoryRim(spec,spare,front=true){
+  const g=new THREE.Group(),style=spec.bodyStyle,rimInches=Number(spec.tireSize.match(/R(\d+)/)[1]),r=rimInches*.0254*.5;
+  // The 22-inch Helianthus has a 10J front barrel and a separate 11.5J
+  // rear casting. The bead-seat stations are at +/- .417 of this profile.
+  const w=style==='urus'?(front?10:11.5)*.0254/.834:spec.tireWidth;
   const rimMaterial=style==='sedan'?new THREE.MeshPhysicalMaterial({color:'#171c21',metalness:.58,roughness:.20,clearcoat:1,clearcoatRoughness:.10}):
     style==='urus'?new THREE.MeshPhysicalMaterial({color:'#1a1e22',metalness:.77,roughness:.20,clearcoat:.94,clearcoatRoughness:.11}):
     style==='van'?alloy.clone():graphite.clone();
@@ -62,9 +62,13 @@ function factoryRim(spec,spare){
     else if(style==='jeep'||style==='bronco')removableSUVWheel(face,finish,side,w,r,style==='bronco');
     else if(style==='van')sprinterWheel(face,finish,side,w,r);
     else if(style==='hummer')hummerWheel(face,finish,side,w,r,spare);
-    else if(style==='urus')helianthus(face,finish,side,w,r);
+    else if(style==='urus')helianthus(face,finish,side,w,r,front);
     else throw new RangeError('Unknown factory wheel '+style);
   }g.userData.runningGearRevision=13;return g;
+}
+
+export function staggeredRearRim(spec){
+  return spec.bodyStyle==='urus'?factoryRim(spec,false,false):null;
 }
 
 /** Native carcass and beveled tread. All dimensions use the mechanical tire. */
@@ -196,67 +200,3 @@ export function refineVehicle(view,spec){
 }
 
 export {text as geometryText};
-export function brakeCaliperModel(){
-  const g=new THREE.Group();
-  // Source X is the hub axis (Unreal -Y after import); source Y is up.
-  // A cast bridge straddles the thin rotor, with two separate pads/fingers
-  // rather than a solid block occupying the rotor's swept friction ring.
-  const pad=new THREE.MeshStandardMaterial({color:'#202324',roughness:.91});
-  for(const side of [-1,1]){
-    nativeGeometry.roundedBox(g,castMetal,side*.030,0,0,.028,.116,.073,.009);
-    nativeGeometry.roundedBox(g,pad,side*.014,0,.010,.009,.089,.055,.003);
-    for(const y of [-.032,.032]){
-      const cap=mesh(g,new THREE.CylinderGeometry(.021,.023,.010,24),castMetal,[side*.046,y,0]);cap.rotation.z=Math.PI/2;
-      const bolt=mesh(g,new THREE.CylinderGeometry(.005,.0055,.005,6),alloy,[side*.053,y,0]);bolt.rotation.z=Math.PI/2;
-    }
-  }
-  for(const y of [-.047,.047])nativeGeometry.roundedBox(g,castMetal,0,y,-.023,.086,.026,.038,.007);
-  // Crossover pipe, pad retaining pins and an inboard hose boss.
-  for(const y of [-.028,.028])rod(g,alloy,[-.040,y,.033],[.040,y,.033],.0034);
-  rod(g,castMetal,[-.046,-.040,-.025],[-.046,.040,-.025],.004);
-  rod(g,castMetal,[-.046,.040,-.025],[-.040,.049,.008],.004);
-  const boss=mesh(g,new THREE.CylinderGeometry(.008,.009,.012,12),alloy,[-.049,.040,.008]);boss.rotation.z=Math.PI/2;
-  g.userData.runningGearRevision=13;
-  return g;
-}
-
-/** Unit-radius hub-local brake: real vent gap, hat and through-drilled holes.
- * Runtime scales the complete assembly to the factory brake envelope. */
-export function brakeRotorModel(ceramic=false,solid=false){
-  const g=new THREE.Group(),surface=rotorMetal.clone();
-  surface.color.set(ceramic?'#565b5e':'#8c9498');surface.roughness=ceramic?.59:.43;
-  surface.userData.automotive=ceramic?'rotor':'brakeSteel';surface.userData.automotiveOwner=ceramic?'urus':'';
-  const hat=castMetal.clone(),vent=castMetal.clone();
-  function annulus(outer,inner,depth,x,holes=false){
-    const shape=new THREE.Shape();shape.absarc(0,0,outer,0,Math.PI*2,false);
-    const bore=new THREE.Path();bore.absarc(0,0,inner,0,Math.PI*2,true);shape.holes.push(bore);
-    if(holes)for(let row=0;row<3;row++)for(let i=0;i<24;i++){
-      const a=(i+(row%2)*.35)*Math.PI/12,rr=.65+row*.13,h=new THREE.Path();
-      // Ten straight segments per small bore keep the true holes inexpensive;
-      // they must not inherit the 96-segment outer friction-ring arc.
-      for(let k=0;k<10;k++){const t=-k*Math.PI/5,yy=Math.cos(a)*rr+Math.cos(t)*.0175,zz=Math.sin(a)*rr+Math.sin(t)*.0175;h[k?'lineTo':'moveTo'](yy,zz);}h.closePath();shape.holes.push(h);
-    }
-    let geo=new THREE.ExtrudeGeometry(shape,{depth,steps:1,bevelEnabled:false,curveSegments:96});
-    const p=geo.attributes.position;for(let i=0;i<p.count;i++){const y=p.getX(i),z=p.getY(i);p.setXYZ(i,x+p.getZ(i)-depth*.5,y,z);}geo.computeVertexNormals();
-    // Earcut can emit zero-area triangles where a polygon bore closes. Strip
-    // those before import so the tangent builder never receives a zero normal.
-    const keep=[],a=new THREE.Vector3(),b=new THREE.Vector3(),c=new THREE.Vector3();
-    for(let i=0;i<p.count;i+=3){a.fromBufferAttribute(p,i);b.fromBufferAttribute(p,i+1).sub(a);c.fromBufferAttribute(p,i+2).sub(a);if(b.cross(c).lengthSq()>1e-18)keep.push(i,i+1,i+2);}
-    geo.setIndex(keep);const clean=geo.toNonIndexed();geo.dispose();geo=clean;geo.computeVertexNormals();
-    const m=mesh(g,geo,surface);m.name=holes?'mechanical13-through-drilled-friction-ring':'mechanical13-vented-friction-ring';
-  }
-  if(solid)annulus(1,.53,.035,0);
-  else for(const side of [-1,1])annulus(1,.53,.025,side*.0355,ceramic);
-  // Forty-eight individual vanes leave a visible cooling gap between faces.
-  for(let i=0;i<(solid?0:48);i++){
-    const a=i*Math.PI/24,b=a+.055;
-    rod(g,vent,[0,Math.cos(a)*.555,Math.sin(a)*.555],[0,Math.cos(b)*.966,Math.sin(b)*.966],.010);
-  }
-  const profile=[[.14,-.030],[.32,-.030],[.36,-.024],[.41,.005],[.535,.012],[.555,.024],[.535,.036],[.40,.029],[.33,-.007],[.14,-.007],[.14,-.030]];
-  const hub=mesh(g,new THREE.LatheGeometry(profile.map(p=>new THREE.Vector2(...p)),96),hat);hub.geometry.computeVertexNormals();hub.rotation.z=Math.PI/2;hub.name='mechanical13-hollow-hat';
-  for(let i=0;i<5;i++){
-    const a=i*Math.PI*2/5;const fastener=mesh(g,new THREE.CylinderGeometry(.022,.024,.011,6),alloy,[.029,Math.cos(a)*.46,Math.sin(a)*.46]);fastener.rotation.z=Math.PI/2;
-  }
-  g.userData={runningGearRevision:13,nominalRadius:1,frictionInnerRadius:.53,ventGap:solid?0:.046,throughDrilled:ceramic,solid};
-  return g;
-}

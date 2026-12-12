@@ -335,20 +335,29 @@ function inspect(spec,view,parts){
         new T.Vector3(-s,0,0),0,.307).intersectObject(rim,true)[0]?.object.name;
       let nuts=0,rails=0,gaps=0;
       for(let j=0;j<bolts;j++){
-        if(test(pitch*.5,(j+(ev?.25:0))*Math.PI*2/bolts)==='hex-end')nuts++;
+        if(test(pitch*.5,j*Math.PI*2/bolts)==='hex-end')nuts++;
       }
-      for(let j=0;j<(ev?10:8);j++){
-        const theta=Math.PI*2/(ev?10:8),a=theta*(j+(ev?0:.5)),r=(ev?.254:.2794)*.816;
+      let ledges=0;
+      for(let j=0;j<(ev?5:8);j++){
+        const theta=Math.PI*2/(ev?5:8),a=theta*(j+(ev?0:.5)),r=(ev?.254:.2794)*.816;
         if(ev){
-          if(test(r,a)==='gclass-ten-spoke')rails++;
+          for(const branch of [-1,1]){
+            if(test(r,a+branch*.284)==='g580-spoke-channel'&&
+               test(r,a+branch*.227)==='g580-twin-lip'&&
+               test(r,a+branch*.340)==='g580-twin-lip'&&
+               test(r,a+branch*.249)==='g580-paired-spoke')rails++;
+          }
+          if(!test(.254*.642,a))gaps++;
+          if(!test(.254*.620,a+theta*.5))gaps++;
+          if(test(.254*.792,a+theta*.5)==='g580-aero-ledge')ledges++;
         }else{
           for(const branch of [-1,1])if(test(r,a+branch*.18)==='g63-polished-fork')rails++;
           if(!test(r,a))gaps++;
+          if(!test(r,a+theta*.5))gaps++;
         }
-        if(!test(r,a+theta*.5))gaps++;
       }
       check('alloy lug pattern and daylight between spokes '+s,nuts===bolts&&
-        rails===(ev?10:16)&&gaps===rails,{nuts,rails,gaps});
+        rails===(ev?10:16)&&gaps===rails&&ledges===(ev?5:0),{nuts,rails,gaps,ledges});
     }
     if(ev){
       for(const s of [-1,1]){

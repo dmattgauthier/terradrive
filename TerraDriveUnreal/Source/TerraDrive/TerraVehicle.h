@@ -342,6 +342,11 @@ private:
   void Simulate(float Dt);
   void UpdateSpray(float Dt);
   void CreateVisualDetails();
+  void FitBrakeMeshes(bool ShaftBrake);
+  int BrakeVisualKey=INDEX_NONE;
+  FVector CaliperPort[2]={};
+  float WheelSeatCM[2]={},JournalRadiusCM=0;
+  bool StaggeredRims=false;
   void ResizeWheelComponents();
   void RegisterActorTickFunctions(bool bRegister) override;
   void PresentWheels();

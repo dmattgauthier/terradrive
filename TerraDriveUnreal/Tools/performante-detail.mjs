@@ -1,6 +1,7 @@
 // Exterior hardware for the V8 Performante. The mounting functions belong
 // to urus-body.mjs, so each piece follows the same folds as the apertures.
 import {T,lerp,smooth,surface,mappedPolygon,line,curve} from './body-surface.mjs';
+import {urusScript} from './urus-script.mjs';
 import {hood} from './urus-bonnet.mjs';
 import {turned,relief,roundRect,oval,scaleLoop} from './formed-trim.mjs';
 import {inscription,casting} from './casting.mjs';
@@ -167,19 +168,10 @@ export function rearHardware(g,m,tail,diffuser){
   const {grille,black,carbon,ruby,dark}=m;
   // Small angled script, swept across the curved center panel. Trace
   // each joined pen stroke separately so there is air in the counters.
-  const strokes=[
-    [[.064,.18],[.117,.68],[.108,.91],[.077,.80],[.071,.31],[.031,.119],[0,.162],[.042,.213],[.101,.121],[.195,.070]],
-    [[.121,.517],[.031,.478],[.153,.571]],
-    [[.187,.257],[.179,.386],[.153,.365],[.129,.237],[.134,.151],[.161,.171],[.195,.373],[.177,.160],[.207,.188],[.236,.375],[.217,.145],[.267,.381],[.279,.346],[.258,.149],[.310,.380],[.317,.347],[.298,.153],[.329,.210]],
-    [[.378,.767],[.323,.143],[.364,.369],[.387,.358],[.371,.182],[.343,.149],[.334,.231],[.412,.307]],
-    [[.458,.339],[.435,.395],[.404,.291],[.405,.167],[.430,.149],[.456,.250],[.458,.346],[.476,.325],[.501,.387],[.486,.150],[.521,.354],[.544,.360]],
-    [[.595,.289],[.591,.380],[.563,.343],[.545,.226],[.550,.155],[.580,.206],[.610,.385],[.582,.023],[.552,-.116],[.531,-.063],[.578,.081],[.627,.216]],
-    [[.678,.822],[.622,.132],[.677,.378],[.692,.337],[.672,.154],[.698,.171],[.736,.366],[.719,.152],[.749,.187],[.782,.368],[.762,.145],[.815,.387],[.824,.356],[.804,.152],[.833,.184],[.866,.375],[.848,.150],[.910,.278]]
-  ];
-  const map=(x,y)=>tail(.25-.548*x,1.066+.048*y,.0064);
-  for(const points of strokes)
-    curve(g,m.chrome,points.map(([x,y])=>map(x,y)),.0017).name='urus-chrome-script-stroke';
-  for(const x of [.741,.873])line(g,m.chrome,[map(x,.492),map(x+.002,.527)],.0022);
+  const map=points=>points.map(([x,y])=>tail(.25-.548*x,1.066+.048*y,.0064));
+  urusScript(points=>{
+    curve(g,m.chrome,map(points),.0017).name='urus-chrome-script-stroke';
+  },points=>line(g,m.chrome,map(points),.0022));
   // Molded horizontal guides sit over nested black masks and above a
   // separate fluted reverse cell. Keep all pieces behind the outer lens.
   for(const s of [-1,1]){

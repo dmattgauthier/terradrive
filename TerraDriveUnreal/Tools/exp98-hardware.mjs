@@ -7,7 +7,7 @@ import {wheelPolar,wheelHub,piercedDish} from './alloy-faces.mjs';
 
 export function expeditionWheel(g,m,s,w,r){
   const mat={base:m.rim,black:m.black,silver:m.grille};
-  const cap=wheelHub(g,mat,s,w,r,8,.1651,0,.249,.486);
+  const cap=wheelHub(g,mat,s,w,r,8,.1651,0,.249,.486,'earthcruiser-exp');
   const face=wheelPolar(s,w,r,0),windows=[];
   const port=[[.520,-.063],[.534,-.090],[.690,-.129],[.765,-.132],
     [.795,-.110],[.811,-.061],[.811,.061],[.795,.110],[.765,.132],

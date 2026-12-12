@@ -1,5 +1,6 @@
 // 144-inch Crew van, standard roof. W906 steel wheel, grille, pressed
 // mouldings and rear-door hardware. Dimensions before the body-wide draw.
+import {machinePad} from './mounted-wheel.mjs';
 import {T,mappedPolygon} from './body-surface.mjs';
 import {mercedesStar} from './mercedes-stars.mjs';
 import {oval,roundRect,turned,relief,loft} from './formed-trim.mjs';
@@ -32,6 +33,9 @@ export function sprinterWheel(g,m,s,w,r){
   // hole. Evaluate the normal on the curved dish, including the shoulders.
   mappedPolygon(g,m.base,oval(0,0,r*.840,r*.840,90),dish,holes,false,6)
     .name='sprinter-steel-18-port-dish';
+  mappedPolygon(g,m.base,oval(0,0,r*.840,r*.840,90),(x,y)=>dish(x,y,-.0035),holes,true,6)
+    .name='sprinter-steel-inner-dish';
+  machinePad(g,m.base,'sprinter-2500',s,.089,w*.354+.0195);
   bead('sprinter-wheel-emboss',[[.558,.014],[.542,.019],[.510,.0235],[.492,.023]]);
   turned(g,m.black,'sprinter-hubcap-rim',steel,0,0,[[.096,.018],[.098,.025],[.095,.031],[.090,.032],[.054,.039],[.052,.040]],{n:60});
   relief(g,m.black,'sprinter-hubcap',steel,oval(0,0,.054),.019,.041,.032);

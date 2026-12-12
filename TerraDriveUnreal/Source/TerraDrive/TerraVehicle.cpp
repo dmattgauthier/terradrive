@@ -261,7 +261,11 @@ void ATerraVehicle::SelectVehicle(int Index, bool StoreCurrentProfile) {
   // Side-specific parts preserve lettering, dish and the native spin axis.
   UStaticMesh* LeftRim=LoadObject<UStaticMesh>(nullptr,*(TEXT("/Game/Meshes/")+Asset+TEXT("_rim")));
   UStaticMesh* RightRim=LoadObject<UStaticMesh>(nullptr,*(TEXT("/Game/Meshes/")+Asset+TEXT("_rim_right")));
-  for(int I=0;I<Rims.Num();++I)Rims[I]->SetStaticMesh(I%2?RightRim:LeftRim);
+  StaggeredRims=false;
+  Spec->TryGetBoolField(TEXT("staggeredRims"),StaggeredRims);
+  UStaticMesh* RearLeft=StaggeredRims?LoadObject<UStaticMesh>(nullptr,*(TEXT("/Game/Meshes/")+Asset+TEXT("_rear_rim"))):LeftRim;
+  UStaticMesh* RearRight=StaggeredRims?LoadObject<UStaticMesh>(nullptr,*(TEXT("/Game/Meshes/")+Asset+TEXT("_rear_rim_right"))):RightRim;
+  for(int I=0;I<Rims.Num();++I)Rims[I]->SetStaticMesh(I<2?(I%2?RightRim:LeftRim):(I%2?RearRight:RearLeft));
   if(SuspensionParts.Num()==WheelCount()*4+AxleCount()*2){
     auto *SpringMesh=LoadObject<UStaticMesh>(nullptr,VehicleIndex==4?TEXT("/Game/Meshes/detail_airstrut"):TEXT("/Game/Meshes/detail_coil"));
     for(int I=0;I<WheelCount();++I)SuspensionParts[I*4+2]->SetStaticMesh(SpringMesh);

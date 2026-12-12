@@ -1,5 +1,6 @@
 #include "TerraMechanicalValidation.h"
 #include "TerraVehicle.h"
+#include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
 #include "Components/BoxComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -216,9 +217,26 @@ void GearChecks(ATerraVehicle* V,int Stage,const FString& Label,TFunctionRef<voi
   Check(Label+TEXT("all nine loaded running gear groups retain the legacy suspension and hub components"),Loaded&&V->SuspensionParts.Num()==V->WheelCount()*5&&V->HubDetails.Num()==V->WheelCount()*4,Instances);
   Check(Label+TEXT("live axle suspension steering and brake instances have finite positive transforms"),Finite&&Instances>=30,Instances);
   Check(Label+TEXT("instanced running gear adds no individual shadows or physical collision"),Lightweight,V->RunningGearMeshes.Num());
-  const int Ceramic=V->RunningGearMeshes.IsValidIndex(7)?V->RunningGearMeshes[7]->GetInstanceCount():-1;
-  const int Solid=V->RunningGearMeshes.IsValidIndex(8)?V->RunningGearMeshes[8]->GetInstanceCount():-1;
-  Check(Label+TEXT("factory brake architecture supplies one rotor per wheel with the correct ceramic or solid axle"),Rotors==V->WheelCount()&&Ceramic==(V->VehicleIndex==5?4:0)&&Solid==(V->VehicleIndex==2?2:0),Rotors);
+  // Actual cooked bounds, in mm. The two pinion brakes on the stock
+  // monster truck replace all four wheel rotors. Its EV kit has hub brakes.
+  static constexpr float Diameter[ATerraVehicle::VehicleCount][2]={
+    {330,342},{311,308},{282,260},{300,298},{355,357},{440,370},
+    {330,330},{353,353},{400,370},{375,330},{380,380},{294,290}};
+  const bool Shaft=V->VehicleIndex==10&&!V->IsElectric();
+  bool Architecture=Rotors==(Shaft?2:V->WheelCount());
+  for(int G=6;G<=8;G++){
+    const auto* Group=V->RunningGearMeshes.IsValidIndex(G)?V->RunningGearMeshes[G].Get():nullptr;
+    const int Expected=G==8?(Shaft?2:0):Shaft?0:G==6?2:V->WheelCount()-2;
+    const float Nominal=G==8?309.626f:Diameter[V->VehicleIndex][G-6];
+    if(!Group||!Group->GetStaticMesh()||Group->GetInstanceCount()!=Expected){Architecture=false;continue;}
+    const FVector Size=Group->GetStaticMesh()->GetBoundingBox().GetSize()*10.f;
+    Architecture&=FMath::Abs(Size.X-Nominal)<.6f&&FMath::Abs(Size.Z-Nominal)<.6f;
+    for(int J=0;J<Expected;J++){
+      FTransform T;
+      Architecture&=Group->GetInstanceTransform(J,T,true)&&T.GetScale3D().Equals(FVector::OneVector,.0001f);
+    }
+  }
+  Check(Label+TEXT("cooked front rear and pinion brakes retain the axle-specific count and diameter"),Architecture,Rotors);
   const int Boxes=V->RunningGearMeshes.IsValidIndex(4)?V->RunningGearMeshes[4]->GetInstanceCount():-1;
   if(Stage==0)State.StockBoxes=Boxes;
   Check(Label+TEXT("portal stages retain one housing per wheel without duplicating factory portals"),Boxes==(V->SpecValue(TEXT("factoryPortalLiftM"))>0?State.StockBoxes:State.StockBoxes+(Stage?V->WheelCount():0)),Boxes-State.StockBoxes);
@@ -227,17 +245,46 @@ void SpinChecks(ATerraVehicle* V,TFunctionRef<void(const FString&,bool,float)> C
   const FString Label=FString::Printf(TEXT("vehicle %d stock "),V->VehicleIndex);
   bool Rims=V->Rims.Num()==V->WheelCount(),Rotors=true,Calipers=V->HubDetails.Num()==V->WheelCount()*4;
   float Rotation=0;int RotorIndex[9]={};
+  FString Asset=Rims&&V->Rims[0]->GetStaticMesh()?V->Rims[0]->GetStaticMesh()->GetName():FString();
+  Rims&=Asset.RemoveFromEnd(TEXT("_rim"));
   const FVector Up=V->GetActorUpVector();
   for(int I=0;I<V->WheelCount();++I){
     Rotation=FMath::Max(Rotation,FMath::Abs(V->WheelState[I].Rotation));
     const auto Q=V->Wheels[I]->GetComponentQuat();
+    Rims&=V->Rims.IsValidIndex(I)&&V->Rims[I]->GetStaticMesh()&&
+        V->Rims[I]->GetStaticMesh()->GetName()==Asset+(V->VehicleIndex==5&&I>=2?TEXT("_rear"):TEXT(""))+(I%2?TEXT("_rim_right"):TEXT("_rim"));
     const FVector RimScale=V->Rims.IsValidIndex(I)?V->Rims[I]->GetComponentScale():FVector::ZeroVector;
     Rims&=V->Rims.IsValidIndex(I)&&V->Rims[I]->GetComponentQuat().Equals(Q,.001f)&&FMath::Abs(RimScale.X-1)<.001f&&FMath::Abs(RimScale.Z-1)<.001f;
-    const int G=V->VehicleIndex==5?7:V->VehicleIndex==2&&I>=2?8:6;
+    if(!V->HubDetails.IsValidIndex(I*4+2)){Calipers=Rotors=false;continue;}
+    const auto* Caliper=V->HubDetails[I*4+2].Get();
+    if(!Caliper||!Caliper->GetStaticMesh()){Calipers=Rotors=false;continue;}
     FTransform T;
-    Rotors&=V->RunningGearMeshes.IsValidIndex(G)&&V->RunningGearMeshes[G]->GetInstanceTransform(RotorIndex[G]++,T,true)&&T.GetRotation().Equals(Q,.001f);
+    if(V->VehicleIndex==10){
+      if(I%2){Calipers&=!Caliper->IsVisible();continue;}
+      const int Axle=I/2;
+      const auto Frame=Caliper->GetComponentQuat();
+      const FVector Axis=Frame.GetAxisY(),Out=V->GetActorForwardVector()*(Axle?1.f:-1.f);
+      const FVector Center=V->SuspensionParts[V->WheelCount()*4+1+2*Axle]->GetComponentLocation();
+      const FVector Flange=Center+Out*20.f+Axis*14.f;
+      const float Turns=(V->WheelState[I].Rotation+V->WheelState[I+1].Rotation)*.5f;
+      const float Phase=Turns*V->SpecValue(TEXT("finalDrive"))*V->PortalReduction()*(Axle?1.f:-1.f);
+      Rotors&=V->RunningGearMeshes.IsValidIndex(8)&&V->RunningGearMeshes[8]->GetInstanceTransform(Axle,T,true)&&
+          T.GetRotation().Equals(Frame*FQuat(FVector::RightVector,Phase),.001f)&&T.GetLocation().Equals(Flange,.1f);
+      Calipers&=Caliper->IsVisible()&&Caliper->GetStaticMesh()->GetName()==TEXT("detail_pinion_caliper")&&
+          Caliper->GetComponentLocation().Equals(Flange,.1f)&&FVector::DotProduct(Axis,Out)>.70f&&
+          FVector::DotProduct(Frame.GetAxisZ(),Up)>.70f;
+      continue;
+    }
+    const int G=I<2?6:7;
+    const auto Flip=I%2?FQuat(FVector::UpVector,PI):FQuat::Identity;
+    const auto WheelCenter=V->Wheels[I]->GetComponentLocation();
+    Rotors&=V->RunningGearMeshes.IsValidIndex(G)&&V->RunningGearMeshes[G]->GetInstanceTransform(RotorIndex[G]++,T,true)&&
+        T.GetRotation().Equals(Q*Flip,.001f)&&T.GetLocation().Equals(WheelCenter,.1f);
     const auto Steering=FQuat(Up,V->WheelState[I].Angle)*V->GetActorQuat();
-    Calipers&=V->HubDetails.IsValidIndex(I*4+2)&&V->HubDetails[I*4+2]->GetComponentQuat().Equals(Steering,.001f);
+    const FString Base=Asset+(I<2?TEXT("_front"):TEXT("_rear"));
+    Calipers&=Caliper->IsVisible()&&Caliper->GetComponentQuat().Equals(Steering,.001f)&&
+        Caliper->GetComponentLocation().Equals(WheelCenter,.1f)&&
+        Caliper->GetStaticMesh()->GetName()==Base+(I%2?TEXT("_caliper_right"):TEXT("_caliper"));
   }
   if(V->VehicleIndex==7||V->VehicleIndex==8||V->VehicleIndex==9){
     const float Front=V->AxleOffsetM(0)*100.f;
@@ -293,8 +340,8 @@ void SpinChecks(ATerraVehicle* V,TFunctionRef<void(const FString&,bool,float)> C
   }
   Check(Label+TEXT("driving produces visible wheel rotation"),Rotation>.12f,Rotation);
   Check(Label+TEXT("separate factory rims follow rotating wheels without tire-sized radial scaling"),Rims,Rotation);
-  Check(Label+TEXT("friction rotors spin with each corresponding wheel"),Rotors,Rotation);
-  Check(Label+TEXT("brake calipers follow steering while excluding wheel spin"),Calipers,Rotation);
+  Check(Label+TEXT("rotors follow the correct wheel or carrier speed and mounting axis"),Rotors,Rotation);
+  Check(Label+TEXT("fixed calipers follow the knuckle or pinion bracket without disc spin"),Calipers,Rotation);
 }
 }
 bool Tick(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bool,float)> Check,TFunctionRef<void(const TCHAR*)> Capture){

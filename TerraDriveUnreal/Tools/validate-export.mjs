@@ -321,11 +321,19 @@ for(const v of data.vehicles){
  assert.equal(v.nativeModel.handedRims,true);
  for(const part of ['tire','rim','rim_right'])assert.ok(data.assets.some(a=>a.name===v.asset+'_'+part));
  const rimRadius=Number(v.tireSize.match(/R(\d+)/)[1])*.0254*.5*100;
- for(const side of [-1,1]){
-  const file=v.asset+(side>0?'_rim.obj':'_rim_right.obj');
+ assert.equal(v.staggeredRims,v.id==='urus-performante');
+ const axles=v.staggeredRims?['','_rear']:[''];
+ for(const axle of axles)for(const side of [-1,1]){
+  const file=v.asset+axle+(side>0?'_rim.obj':'_rim_right.obj');
   const vertices=fs.readFileSync(path.join(root,'SourceAssets',file),'utf8').split('\n')
     .filter(l=>l.startsWith('v ')).map(l=>l.slice(2).split(' ').map(Number));
   const maximum=vertices.reduce((maximum,p)=>Math.max(maximum,Math.hypot(p[0],p[2])),0);
+  assert.ok(data.assets.some(a=>a.name+'.obj'===file),file+' has a current manifest entry');
+  if(v.staggeredRims){
+    const bead=vertices.filter(([x,y,z])=>Math.abs(Math.hypot(x,z)/rimRadius-1.004)<1e-4);
+    const station=(axle?11.5:10)*1.27;
+    assert.ok([-station,station].every(t=>bead.some(p=>Math.abs(p[1]-t)<.01)),file+' correct 22-inch front and rear bead widths');
+  }
   assert.ok(maximum>rimRadius*.97&&maximum<rimRadius*1.06,file+' matches its factory diameter');
   // OBJ Y is the axle and flips on import. Look between the hub and
   // barrel for a second spoke or plate on the brake side.
@@ -356,7 +364,15 @@ for(const v of data.vehicles){
   assert.ok(Math.abs(min-stockMin)<.02,v.name+' explicit kit bead stays seated');assert.ok(Math.abs(max-diameter*.0254*50)<.6,v.name+' explicit kit reaches selected diameter');assert.deepEqual(width,stockWidth,v.name+' size mesh avoids applying width scale twice');assert.ok(min<=bead+.05,v.name+' unchanged bead seat');
  }
 }
-assert.ok(data.assets.some(a=>a.name==='detail_brake_caliper'));
+for(const v of data.vehicles){
+ assert.ok(v.wheelSeatCM>0&&v.rearSeatCM>0&&v.journalRadiusCM>0,v.name+' machined hub data');
+ assert.ok(v.caliperPorts.length===2&&v.caliperPorts.every(p=>p.length===3&&p.every(Number.isFinite)),v.name+' brake hose anchors');
+ for(const axle of ['front','rear'])for(const part of ['disc','caliper','caliper_right']){
+  const name=v.asset+'_'+axle+'_'+part;
+  assert.ok(data.assets.some(a=>a.name===name&&a.slots.length>=2),name+' brake geometry has its friction and hardware materials');
+ }
+}
+for(const name of ['detail_pinion_disc','detail_pinion_caliper'])assert.ok(data.assets.some(a=>a.name===name));
 // Civic's coachwork already owns its molded front lip. The separate equipment
 // component must not reintroduce a straight bar ahead of the bumper.
 const civicEquipment=fs.readFileSync(path.join(root,'SourceAssets/civic_sport_equipment.obj'),'utf8').split('\n').filter(l=>l.startsWith('v ')).map(l=>Number(l.split(' ')[1]));

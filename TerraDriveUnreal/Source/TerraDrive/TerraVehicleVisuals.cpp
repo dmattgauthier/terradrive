@@ -47,7 +47,7 @@ void ATerraVehicle::CreateVisualDetails(){
   for(int I=0;I<16;++I){
     auto *C=NewObject<UStaticMeshComponent>(this);C->SetupAttachment(Chassis);
     C->SetCollisionEnabled(ECollisionEnabled::NoCollision);C->SetMobility(EComponentMobility::Movable);
-    C->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,I%4==2?TEXT("/Game/Meshes/detail_brake_caliper"):I%4==3?
+    if(I%4!=2)C->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,I%4==3?
         TEXT("/Engine/BasicShapes/Sphere.Sphere"):TEXT("/Engine/BasicShapes/Cylinder.Cylinder")));
     if(I%4!=2)C->SetMaterial(0,LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Materials/Native_SuspensionSteel")));
     C->RegisterComponent();HubDetails.Add(C);
@@ -57,13 +57,13 @@ void ATerraVehicle::CreateVisualDetails(){
   const TCHAR* GearMeshes[]={TEXT("/Engine/BasicShapes/Cylinder.Cylinder"),TEXT("/Engine/BasicShapes/Cylinder.Cylinder"),
     TEXT("/Engine/BasicShapes/Sphere.Sphere"),TEXT("/Engine/BasicShapes/Sphere.Sphere"),
     TEXT("/Engine/BasicShapes/Cube.Cube"),TEXT("/Engine/BasicShapes/Cylinder.Cylinder"),
-    TEXT("/Game/Meshes/detail_brake_rotor"),TEXT("/Game/Meshes/detail_brake_rotor_ceramic"),TEXT("/Game/Meshes/detail_brake_rotor_solid")};
+    nullptr,nullptr,TEXT("/Game/Meshes/detail_pinion_disc")};
   for(int I=0;I<9;++I){
     auto *C=NewObject<UInstancedStaticMeshComponent>(this);C->SetupAttachment(Chassis);
     C->SetAbsolute(false,false,false);C->SetRelativeTransform(FTransform::Identity);
     C->SetCollisionEnabled(ECollisionEnabled::NoCollision);C->SetCanEverAffectNavigation(false);
     C->SetMobility(EComponentMobility::Movable);C->SetCastShadow(false);
-    C->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,GearMeshes[I]));
+    if(GearMeshes[I])C->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,GearMeshes[I]));
     if(I<6)C->SetMaterial(0,LoadObject<UMaterialInterface>(nullptr,I==1?TEXT("/Game/Materials/Native_Chrome"):
       I==3||I==5?TEXT("/Game/Materials/Native_RunningGearRubber"):TEXT("/Game/Materials/Native_SuspensionSteel")));
     C->RegisterComponent();RunningGearMeshes.Add(C);
@@ -318,6 +318,39 @@ void ATerraVehicle::UpdateUnderbodyDetails(const FString& Style,TerraSim::MotorL
   }
 }
 
+// The imported discs sit on the actual wheel mounting pads. Changing tire
+// width moves the outer pad, but never scales the disc or the fixed caliper.
+void ATerraVehicle::FitBrakeMeshes(bool ShaftBrake){
+  const int Key=VehicleIndex*2+int(ShaftBrake);
+  if(BrakeVisualKey==Key||HubDetails.Num()!=WheelCount()*4||RunningGearMeshes.Num()!=9)return;
+  const FString Base=TEXT("/Game/Meshes/")+Spec->GetStringField(TEXT("asset"));
+  const TArray<TSharedPtr<FJsonValue>>* Ports=nullptr;
+  Spec->TryGetArrayField(TEXT("caliperPorts"),Ports);
+  WheelSeatCM[0]=Number(TEXT("wheelSeatCM"),10);
+  WheelSeatCM[1]=Number(TEXT("rearSeatCM"),WheelSeatCM[0]);
+  JournalRadiusCM=Number(TEXT("journalRadiusCM"),3.5f);
+  for(int A=0;A<2;A++){
+    const FString Axle=Base+(A?TEXT("_rear"):TEXT("_front"));
+    RunningGearMeshes[6+A]->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,*(Axle+TEXT("_disc"))));
+    CaliperPort[A]=FVector(-13,4,4);
+    if(Ports&&Ports->IsValidIndex(A)&&(*Ports)[A]->Type==EJson::Array){
+      const auto& P=(*Ports)[A]->AsArray();
+      if(P.Num()==3)CaliperPort[A]=FVector(P[0]->AsNumber(),P[1]->AsNumber(),P[2]->AsNumber());
+    }
+    for(int Side=0;Side<2;Side++){
+      const FString Path=ShaftBrake?FString(TEXT("/Game/Meshes/detail_pinion_caliper")):
+          Axle+(Side?TEXT("_caliper_right"):TEXT("_caliper"));
+      auto* Mesh=LoadObject<UStaticMesh>(nullptr,*Path);
+      // Both rear axles carry the same disc and caliper on the 6x6.
+      for(int I=A*2+Side;I<(A?WheelCount():2);I+=2){
+        HubDetails[I*4+2]->SetStaticMesh(Mesh);
+        HubDetails[I*4+2]->SetWorldScale3D(FVector::OneVector);
+      }
+    }
+  }
+  BrakeVisualKey=Key;
+}
+
 void ATerraVehicle::UpdateVisualDetails(){
   if(!Spec.IsValid()||SuspensionParts.Num()!=WheelCount()*4+AxleCount()*2)return;
   Protection->SetVisibility(UpgradeStage(TerraSim::Body)>0||UpgradeStage(TerraSim::Frame)>0);
@@ -329,7 +362,7 @@ void ATerraVehicle::UpdateVisualDetails(){
     Rims[I]->SetWorldLocationAndRotation(Wheels[I]->GetComponentLocation(),Wheels[I]->GetComponentQuat());
     // Tire diameter changes sidewall height. It must not inflate the factory
     // 16/17/18-inch rim or brake rotor along with the rubber.
-    const float AxleWidth=I>=2?Number(TEXT("rearTireWidth"),Number(TEXT("tireWidth"),.285f))/Number(TEXT("tireWidth"),.285f):1.f;
+    const float AxleWidth=I>=2&&!StaggeredRims?Number(TEXT("rearTireWidth"),Number(TEXT("tireWidth"),.285f))/Number(TEXT("tireWidth"),.285f):1.f;
     Rims[I]->SetWorldScale3D(FVector(1,Tuning.TireWidth*AxleWidth,1));
   }
   auto Link=[&](int I,FVector A,FVector B,float RadiusCM){
@@ -359,11 +392,8 @@ void ATerraVehicle::UpdateVisualDetails(){
   const FVector TransferOutput=Transform.TransformPosition(FVector(
     TransferLocation(Wheelbase,Transverse,AxleOffsetM(0)*100.f),0,TransferHeight(CG,Number(TEXT("clearance"),.22f))));
   UpdateUnderbodyDetails(BodyStyle,MotorLayout,TransferCase);
-  // The tire-size label, rather than tire diameter or upgrade lift, fixes
-  // rim and rotor dimensions. Explicit roster metadata covers the EXP's
-  // 17-inch wheels and the G-Class's 20-inch wheels; old cars retain their fit.
-  const float LegacyRimRadius=VehicleIndex==5?27.94f:VehicleIndex==3?20.32f:VehicleIndex<2?21.59f:22.86f;
-  const float RimRadius=Number(TEXT("rimDiameterInches"),LegacyRimRadius/1.27f)*1.27f;
+  const bool ShaftBrake=PinionBrakes();
+  FitBrakeMeshes(ShaftBrake);
   TArray<FTransform> GearTransforms[9];
   auto Instance=[&](int Group,const FVector &P,const FQuat &Q,const FVector &Scale){
     if(!P.ContainsNaN()&&!Q.ContainsNaN()&&!Scale.ContainsNaN()&&Scale.GetMin()>0.f)
@@ -397,7 +427,6 @@ void ATerraVehicle::UpdateVisualDetails(){
   FVector AxleJoints[MaxWheels];
   for(int I=0;I<WheelCount();++I){
     const bool Front=I<2;const float Side=I%2?1.f:-1.f,X=AxleOffsetM(I/2)*100;
-    const float RotorRadius=VehicleIndex==5?(Front?22.f:18.5f):VehicleIndex==2?(Front?14.097f:12.954f):RimRadius*(VehicleIndex==3?.71f:.735f);
     const FString Type=Suspension->GetStringField(Front?TEXT("frontType"):TEXT("rearType"));
     const bool Solid=Type.Contains(TEXT("solid"))||Type.Contains(TEXT("live axle"))||Type.Contains(TEXT("live rear axle"));
     const bool DeDion=Type.Contains(TEXT("de-dion"),ESearchCase::IgnoreCase)||Type.Contains(TEXT("de dion"),ESearchCase::IgnoreCase);
@@ -439,16 +468,15 @@ void ATerraVehicle::UpdateVisualDetails(){
       const FVector Upper=Joint+Up*11.f,UD=Upper-A;Part->SetWorldLocationAndRotation((A+Upper)*.5f,FRotationMatrix::MakeFromZ(UD).ToQuat());
       Part->SetWorldScale3D(FVector(.038,.038,UD.Size()/100.f));
     }
-    auto *Caliper=HubDetails[I*4+2].Get();Caliper->SetVisibility(!Tracks);
-    const float BrakeY=-Side*FMath::Clamp(RimRadius*.16f,2.8f,5.5f);
-    const FVector BrakeCenter=Hub+Steering.RotateVector(FVector(0,BrakeY,0));
-    const FVector CaliperCenter=Hub+Steering.RotateVector(FVector(-RotorRadius*.87f,BrakeY,0));
-    Caliper->SetWorldLocationAndRotation(CaliperCenter,Steering);
-    // Caliper is a stationary knuckle attachment; the friction ring alone
-    // spins with the hub. No caliper or rotor is baked into the factory rim.
-    const float CaliperScale=VehicleIndex==5?(Front?1.30f:.96f):VehicleIndex==2?.78f:1.f;
-    Caliper->SetWorldScale3D(FVector(CaliperScale));
-    if(!Tracks)Instance(VehicleIndex==5?7:VehicleIndex==2&&!Front?8:6,BrakeCenter,Wheels[I]->GetComponentQuat(),FVector(RotorRadius/100.f));
+    auto *Caliper=HubDetails[I*4+2].Get();
+    Caliper->SetVisibility(!Tracks&&(!ShaftBrake||I%2==0));
+    if(!Tracks&&!ShaftBrake){
+      // The opposite hub has its hat facing outward. The half turn is
+      // local to the disc, after the wheel's roll around the axle.
+      const FQuat Flip=I%2?FQuat(FVector::UpVector,PI):FQuat::Identity;
+      Instance(Front?6:7,Hub,Wheels[I]->GetComponentQuat()*Flip,FVector::OneVector);
+      Caliper->SetWorldLocationAndRotation(Hub,Steering);
+    }
     auto *Knuckle=HubDetails[I*4+3].Get();Knuckle->SetVisibility(!Tracks&&!Beam);
     Knuckle->SetWorldLocationAndRotation(Joint,Steering);Knuckle->SetWorldScale3D(FVector(.11,.10,.22));
     if(Tracks)continue;
@@ -466,9 +494,20 @@ void ATerraVehicle::UpdateVisualDetails(){
       Rod(1,Mount+Out*8.5f,Mount+Out*8.9f,2.8f);
       Box(Mount+Out*8.97f,Rim.GetRotation(),FVector(4.1f,.54f,1.05f));
     }
-    const FVector HoseEnd=CaliperCenter+Steering.RotateVector(FVector(1,-Side*4.f,5));
-    const FVector HoseMid=FMath::Lerp(HoseEnd,Lower,.5f)+Up*7.f;
-    Rod(5,HoseEnd,HoseMid,.48f);Rod(5,HoseMid,Lower,.38f);
+    // The spindle runs through the open bearing bore on every assembly.
+    // Wider tire kits and the staggered rear rim use a hub-centric extension.
+    const FVector Out=Steering.GetAxisY()*Side;
+    const float Pad=WheelSeatCM[Front?0:1];
+    const float Seat=Pad*Rims[I]->GetComponentScale().Y;
+    Rod(0,Hub-Out*(Width*22.f),Hub+Out*Seat,JournalRadiusCM);
+    if(ShaftBrake||Seat-Pad>.1f)
+      Rod(0,Hub+Out*(ShaftBrake?0.f:Pad),Hub+Out*Seat,JournalRadiusCM+1.3f);
+    if(!ShaftBrake){
+      const FVector Port=CaliperPort[Front?0:1];
+      const FVector HoseEnd=Hub+Steering.RotateVector(FVector(Port.X,-Side*Port.Y,Port.Z));
+      const FVector HoseMid=FMath::Lerp(HoseEnd,Lower,.5f)-Out*6.f+Up*7.f;
+      Rod(5,HoseEnd,HoseMid,.48f);Rod(5,HoseMid,Lower,.38f);
+    }
     // Lower wishbone fork, separate rear links and ball-joint ends.
     if(!Beam){
       const FVector LowerBall=Joint-Up*7.f;
@@ -535,7 +574,7 @@ void ATerraVehicle::UpdateVisualDetails(){
     if(Tracks)continue;
     const float X=AxleOffsetM(Axle)*100.f;
     const FVector DiffCenter=Solid?Center:At(X,0,AxleRestZ+3.f);
-    if((Drive.FourDrive||((Axle==0)==Drive.FrontPrimary))&&!IndependentPair){
+    if(ShaftBrake||((Drive.FourDrive||((Axle==0)==Drive.FrontPrimary))&&!IndependentPair)){
       if(!Solid)Ball(2,DiffCenter,FVector(VehicleIndex==4?37.f:28.f,30.f,23.f));
       const FVector Nose=DiffCenter+GetActorForwardVector()*(Axle?20.f:-20.f);
       Rod(0,DiffCenter,Nose,7.f);
@@ -549,6 +588,27 @@ void ATerraVehicle::UpdateVisualDetails(){
       // for an independent axle, rather than a shared floating point.
       if(Axle==2)PropShaft(TandemOutput,Nose,3.4f);
       else if(ShaftDrive&&!(Transverse&&Axle==0))PropShaft(TransferOutput,Nose,Monster?4.4f:3.1f);
+      if(ShaftBrake){
+        // The pinion is driven by the carrier, not by the faster tire.
+        // Use opposite conventions on the two inward-facing shafts.
+        const FVector ToTransfer=(TransferOutput-Nose).GetSafeNormal();
+        const FVector BrakeCenter=Nose+ToTransfer*14.f;
+        const FQuat Carrier=FRotationMatrix::MakeFromYZ(ToTransfer,Up).ToQuat();
+        const float Mean=.5f*(WheelState[Axle*2].Rotation+WheelState[Axle*2+1].Rotation);
+        const float Phase=Mean*Number(TEXT("finalDrive"),12.f)*PortalReduction()*(Axle?1.f:-1.f);
+        Instance(8,BrakeCenter,Carrier*FQuat(FVector::RightVector,Phase),FVector::OneVector);
+        auto* Clamp=HubDetails[Axle*8+2].Get();
+        Clamp->SetWorldLocationAndRotation(BrakeCenter,Carrier);
+        const FVector Vertical=Carrier.GetAxisZ(),Along=Carrier.GetAxisX();
+        for(float S:{-1.f,1.f}){
+          const FVector Ear=BrakeCenter-ToTransfer*3.2f+Vertical*12.6f+Along*(S*5.4f);
+          Rod(0,Nose+Vertical*5.f+Along*(S*4.f),Ear,1.35f);
+        }
+        const FVector Socket=BrakeCenter+Vertical*12.55f+Along*2.48f+ToTransfer*5.235f;
+        const FVector Loop=BrakeCenter+Vertical*23.f+ToTransfer*7.f;
+        Rod(5,Socket,Loop,.5f);
+        Rod(5,Loop,Center+Vertical*21.f,.5f);
+      }
       if(Solid){
         const FVector Cover=Center-Forward*12.f;
         for(int K=0;K<10;++K){const float Angle=K*PI/5.f;

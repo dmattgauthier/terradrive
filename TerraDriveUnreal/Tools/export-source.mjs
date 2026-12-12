@@ -29,7 +29,8 @@ import {createChallengeCourse,challengeLoopFrame} from './native-challenge-cours
 import {createChallengeView} from '../../TerraDrive-v1.13/dist/src/challenge-view.js';
 import {buildRockCourses,challengeCollisionMesh,inQuarry} from './offroad-courses.mjs';
 import {vehicleAdditions,suspensionModels,environmentModels} from './native-models.mjs';
-import {refineVehicle,brakeCaliperModel,brakeRotorModel} from './vehicle-fidelity.mjs';
+import {refineVehicle,staggeredRearRim} from './vehicle-fidelity.mjs';
+import {brakeSpec,brakeRotor,brakeCaliper,exportBrakes} from './brake-assembly.mjs';
 import {beginSourceExport,publishSourceExport} from './source-export-state.mjs';
 import {bakeTireFits} from './tire-fit.mjs';
 import {readCachedJson} from './read-cached-json.mjs';
@@ -117,12 +118,20 @@ const vehicles=[];for(const spec of VEHICLES){const {view,parts}=prepareNativeVe
  exportObj(prefix+'_tire',parts.tire,true);
  exportObj(prefix+'_rim',parts.rim,true,1);
  exportObj(prefix+'_rim_right',parts.rim,true,-1);
+ const rearRim=staggeredRearRim(spec);
+ if(rearRim){
+   exportObj(prefix+'_rear_rim',rearRim,true,1);
+   exportObj(prefix+'_rear_rim_right',rearRim,true,-1);
+ }
+ const caliperPorts=exportBrakes(exportObj,prefix,spec.id);
+ const {hub,bore}=brakeSpec(spec.id);
  const track=createTrackModule({...spec,tracks:{length:1.35,width:.48}},view.materials);track.track.update({rotation:0});exportObj(prefix+'_track',track.root);
  const bodyMaterials=assets.find(a=>a.name===prefix+'_body').slots.map(id=>mats.find(m=>m.id===id));
  const lamps=bodyMaterials.filter(m=>['brake','reverse'].includes(m.role)).map(m=>({material:m.id,role:m.role}));
  const exhaustSlots=bodyMaterials.filter(m=>m.role==='exhaust').map(m=>m.id);
  const rearReservoirSlots=bodyMaterials.filter(m=>m.role==='rearReservoir').map(m=>m.id);
- vehicles.push({...spec,asset:prefix,lamps,...(exhaustSlots.length?{exhaustSlots}:{}),
+ vehicles.push({...spec,asset:prefix,lamps,caliperPorts,wheelSeatCM:100*hub,rearSeatCM:100*brakeSpec(spec.id,false).hub,
+   staggeredRims:!!rearRim,journalRadiusCM:100*bore,...(exhaustSlots.length?{exhaustSlots}:{}),
   ...(rearReservoirSlots.length?{rearReservoirSlots}:{}),nativeModel:{...view.root.userData.nativeFidelity,construction:view.root.userData.nativeConstruction,handedRims:true,upgradeTireBeads:true,bodyShape:spec.bodyStyle==='urus'?{...view.root.userData.visualModel,refinement:view.root.userData.bodyRefinement}:view.root.userData.bodyRefinement}});
  view.dispose();console.log('Vehicle exported',spec.name);}
 // Export the actual shared scenery geometry and original placements.
@@ -167,10 +176,9 @@ const routes=[
 ];
 for(const spec of VEHICLES){const prefix=spec.id.replaceAll('-','_'),parts=vehicleAdditions(spec);exportObj(prefix+'_armor',parts.armor);exportObj(prefix+'_equipment',parts.equipment);}
 const suspension=suspensionModels();exportObj('detail_coil',suspension.coil);exportObj('detail_airstrut',suspension.air);exportObj('detail_nitrogenstrut',suspension.nitrogen);
-exportObj('detail_brake_caliper',brakeCaliperModel());
-exportObj('detail_brake_rotor',brakeRotorModel());
-exportObj('detail_brake_rotor_ceramic',brakeRotorModel(true));
-exportObj('detail_brake_rotor_solid',brakeRotorModel(false,true));
+const pinion=brakeSpec('pinion');
+exportObj('detail_pinion_disc',brakeRotor(pinion));
+exportObj('detail_pinion_caliper',brakeCaliper(pinion));
 const clod=new THREE.Group();clod.add(new THREE.Mesh(new THREE.IcosahedronGeometry(.5,1),new THREE.MeshStandardMaterial({color:'#766858',roughness:.96})));exportObj('detail_soil_clod',clod);
 const environment=environmentModels(terrain,routes,terrain.zones),scans=scannedEnvironment(root,terrain,routes),trail=quarryTrail(terrain,scans,quarry.base);routes.push(trail.route);
 routes.push(...adventureRoutes(terrain));
