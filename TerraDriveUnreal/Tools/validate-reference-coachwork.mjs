@@ -49,6 +49,13 @@ function inspect(spec,view,parts){
     group.traverse(o=>{if(o.name===name)count++;});
     return count;
   };
+  for(const [end,[cmX,cmY,cmZ]] of spec.recoveryPorts.slice(0,2).entries()){
+    const x=-cmY*.01,y=spec.cgHeight+cmZ*.01;
+    const z=cmX*.01-body.getWorldPosition(new T.Vector3()).z;
+    const h=solid((end?rear:front)(x,y)),gap=Math.abs(z-h?.point.z);
+    check('tow point on solid panel or frame '+end,gap<.002,
+      {x,y,z,face:h?.name,actual:h?.point.z,gapMm:gap*1000});
+  }
   const printCounts={jeep:[12],bronco:[11],hummer:[11],van:[16,16]}[spec.bodyStyle];
   if(printCounts){
     const panes=[],dots=[],direction=new T.Vector3(0,0,1).transformDirection(body.matrixWorld);

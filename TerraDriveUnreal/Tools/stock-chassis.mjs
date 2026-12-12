@@ -2,6 +2,8 @@
 // rebound are opposite portions of ONE stroke. Apart from the coupe, the
 // split is estimated from ride-height photography, suspension type and the
 // known stroke (see docs/reference-coachwork.md). It is not spring travel.
+import {recoveryPorts} from './recovery-points.mjs';
+
 const bumpByStyle={
   jeep:[.105,.107],bronco:[.093,.107],sedan:[.062,.071],van:[.079,.080],
   hummer:[.143,.148],urus:[.078,.085],earthcruiser:[.100,.102],
@@ -95,7 +97,7 @@ export function withStockChassis(spec){
     if(spec.monsterTruck)return travel-spec.droopTravel;
     return bumpByStyle[spec.bodyStyle][axle];
   });
-  return {...spec,...hardtopCollision(spec),suspension:{...spec.suspension,bumpFrontM:jounce[0],bumpRearM:jounce[1]},
+  return {...spec,recoveryPorts:recoveryPorts(spec),...hardtopCollision(spec),suspension:{...spec.suspension,bumpFrontM:jounce[0],bumpRearM:jounce[1]},
     // The size-aware export separates both axles and drops these strokes
     // before enlarging a tire for a garage upgrade.
     stampStockSize:true,

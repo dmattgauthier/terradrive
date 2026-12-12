@@ -1,6 +1,6 @@
 // Native additions only. Every mesh is generated from inspectable geometry.
 import * as THREE from '../../TerraDrive-v1.13/dist/vendor/three.module.js';
-import {hardtopEnds} from './stock-chassis.mjs';
+import {attachmentPoints} from './recovery-points.mjs';
 import {inQuarry} from './offroad-courses.mjs';
 import {SIX_PICKUP} from './g63-six-pickup.mjs';
 const hash=(i,s=0)=>{const v=Math.sin(i*127.1+s*311.7)*43758.5453;return v-Math.floor(v);};
@@ -91,39 +91,94 @@ function fitProtection(armor,spec,offset){
   }
 }
 
+// Axle with separate winding, motor and reduction housings. The hawse
+// and the cable use exactly the same centre. Keep the drum below the grille.
+function frontKit(g,spec,offset){
+  const [,height,tip]=attachmentPoints(spec)[2],y=height-spec.cgHeight,z=tip+offset;
+  const dark=new THREE.MeshStandardMaterial({color:'#15191b',metalness:.46,roughness:.42});
+  const spool=new THREE.MeshStandardMaterial({color:'#526572',metalness:.08,roughness:.69});
+  const ys=y+.044,zs=z-.139;
+  box(g,steel,[0,y-.055,zs],[.644,.026,.218]).name='recovery-bed';
+  rod(g,spool,[-.1145,ys,zs],[.1145,ys,zs],.057,32).name='rope-drum';
+  for(let i=0;i<23;i++){
+    const ring=add(g,new THREE.TorusGeometry(.057,.0047,6,36),spool,[(i-11)*.00968,ys,zs]);
+    ring.rotation.y=Math.PI*.5;
+  }
+  for(const s of [-1,1]){
+    const end=(r,l,h,m,n)=>rod(g,m,[s*l,ys,zs],[s*h,ys,zs],r,n);
+    end(.086,.113,.13,dark,32);
+    end(.0908,.126,.277,steel,36);
+    end(.087,.277,.3,dark,36);
+    end(.067,.3,.30795,steel,36);
+    const saddle=box(g,steel,[s*.157,y+.036,zs],[.061,.174,.174]);
+    saddle.name='winch-upright';
+    for(let i=0;i<5;i++)end(.094,.179+i*.019,.185+i*.019,dark,32);
+    for(let i=0;i<8;i++){
+      const a=i*Math.PI/4,yp=ys+.073*Math.sin(a),zp=zs+.073*Math.cos(a);
+      rod(g,chrome,[s*.298,yp,zp],[s*.305,yp,zp],.0047,6);
+    }
+    // Two short webs return to the bumper and hold the lip ahead of the drum.
+    box(g,steel,[s*.115,y-.038,z-.053],[.038,.030,.104]);
+  }
+  box(g,dark,[0,y+.156,zs],[.244,.063,.142]);
+  box(g,steel,[0,y+.192,zs],[.238,.013,.134]);
+  for(const x of [-.094,.094]){
+    box(g,steel,[x,y+.117,zs],[.025,.075,.086]);
+    rod(g,dark,[x,y+.197,zs],[x,y+.201,zs],.0055,6);
+  }
+  const outer=new THREE.Shape(),slot=new THREE.Path();
+  for(const [shape,l,r] of [[outer,.112,.042],[slot,.085,.014]]){
+    shape.absarc(l,0,r,-Math.PI/2,Math.PI/2,false);
+    shape.absarc(-l,0,r,Math.PI/2,Math.PI*1.5,false);
+    shape.closePath();
+  }
+  outer.holes.push(slot);
+  add(g,new THREE.ExtrudeGeometry(outer,{depth:.022,bevelEnabled:true,
+    bevelSegments:3,curveSegments:12,bevelSize:.003,bevelThickness:.003}),
+    chrome,[0,y,z-.025]).name='winch-hawse';
+  for(const x of [-.127,.127])
+    rod(g,dark,[x,y,z-.005],[x,y,z+.004],.009,6);
+  rod(g,spool,[0,y,z-.139],[0,y,z-.004],.00475,12);
+}
+
+function rearKit(g,spec,offset){
+  const [x,h,f]=attachmentPoints(spec)[2],y=h-spec.cgHeight,z=f+offset;
+  if(x){
+    // Small paired eyes at the rear cage rail or valance.
+    for(const s of [-1,1]){
+      rod(g,steel,[s*x,y,z+.037],[s*x,y,z+.104],.015,16);
+      const eye=add(g,new THREE.TorusGeometry(.022,.006,10,32),chrome,[s*x,y,z+.024]);
+      eye.rotation.y=Math.PI/2;
+      eye.name='rear-draw-loop';
+    }
+    return;
+  }
+  const [,,mount]=attachmentPoints(spec)[1];
+  const y0=attachmentPoints(spec)[1][1]-spec.cgHeight;
+  box(g,steel,[0,y0,mount+offset+.037],[.344,.082,.117]).name='receiver-bridge';
+  for(const s of [-1,1]){
+    const x0=s*.113;
+    box(g,steel,[x0,(y+y0)*.5,z+.082],[.048,Math.abs(y0-y)+.042,.095]);
+    box(g,steel,[s*.033,y,z+.063],[.010,.076,.122]);
+    box(g,steel,[0,y+s*.033,z+.063],[.056,.010,.122]);
+    box(g,chrome,[s*.036,y,z+.006],[.014,.086,.012]);
+    box(g,chrome,[0,y+s*.036,z+.006],[.060,.014,.012]);
+  }
+  rod(g,chrome,[-.055,y,z+.057],[.055,y,z+.057],.008,18);
+  box(g,steel,[0,y,z+.076],[.32,.044,.024]);
+}
+
 export function vehicleAdditions(spec){
   const armor=new THREE.Group(),equipment=new THREE.Group(),half=spec.width*.50;
   const datum=spec.cgHeight,offset=spec.bodyStyle==='g63six'?0:(.5-spec.frontWeightFraction)*spec.wheelbase;
   fitProtection(armor,spec,offset);
-  if(['monster','subaru22b'].includes(spec.bodyStyle)){
-    const monster=spec.bodyStyle==='monster';
-    const y=(monster?.89:.31)-datum,z=-spec.length*.41+offset;
-    for(const s of [-1,1]){
-      const x=s*(monster?.235:.40);
-      rod(equipment,chrome,[x,y,z],[x,y,z-.045],monster?.035:.016);
-    }
+  const pack=attachmentPoints(spec)[2];
+  if(pack&&pack[2]<0){
+    rearKit(equipment,spec,offset);
     return {armor,equipment};
   }
-  const front=(hardtopEnds(spec)?.front??(spec.bodyStyle==='g63six'?2.99:spec.bodyStyle==='earthcruiser'?2.70:['g580','g63'].includes(spec.bodyStyle)?2.332:spec.bodyStyle==='van'?3.03:spec.bodyStyle==='hummer'?spec.length*.47:2.43))+offset;
-  if(['earthcruiser','g580','g63','g63six'].includes(spec.bodyStyle)){
-    const rear=(spec.bodyStyle==='g63six'?-2.89:spec.bodyStyle==='earthcruiser'?-3.30:['g580','g63'].includes(spec.bodyStyle)?-2.292:-2.37)+offset;
-    box(equipment,steel,[0,.34-datum,rear],[.23,.055,.09]);
-    box(equipment,chrome,[0,.345-datum,rear-.05],[.065,.065,.018]);
-
-    return {armor,equipment};
-  }
-  if(spec.bodyStyle!=='sedan'&&spec.bodyStyle!=='urus'){
-    // A real fairlead, drum, end plates and recovery shackles replace a blank bumper.
-    const y=.66-datum,z=front+.06;
-    box(equipment,steel,[0,y-.06,z-.12],[.62,.055,.30]);
-    rod(equipment,rubber,[-.20,y+.02,z-.12],[.20,y+.02,z-.12],.105,24);
-    for(const side of [-1,1]){
-      box(equipment,steel,[side*.23,y+.02,z-.12],[.035,.24,.24]);
-      const shackle=add(equipment,new THREE.TorusGeometry(.060,.012,8,20),amber,[side*.43,y-.04,z+.01]);
-      shackle.rotation.x=.10;
-    }
-    box(equipment,chrome,[0,y-.02,z+.055],[.32,.078,.028]);
-    box(equipment,rubber,[0,y-.02,z+.072],[.25,.035,.013]);
+  if(pack){
+    frontKit(equipment,spec,offset);
     // Use the actual model roof, including the body-to-CG offset. Catalogue
     // height and a shared forward position put the SUV bar ahead of its roof.
     const roof={jeep:[1.86,.16],bronco:[1.873,.24],van:[2.407,1.10],hummer:[1.948,.42]}[spec.bodyStyle];

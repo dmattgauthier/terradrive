@@ -59,6 +59,29 @@ for(const index of selected.length?selected:VEHICLES.map((s,i)=>i)){
   }
   body.updateMatrixWorld(true);
   checkProtection(armor,spec);
+  if(spec.recoveryPorts.length===3){
+    const [x,y,z]=spec.recoveryPorts[2];
+    const point=new T.Vector3(-y*.01,z*.01,x*.01),s=Math.sign(x);
+    const direction=new T.Vector3(0,0,-s);
+    const hit=(a,b)=>new T.Raycaster(point.clone().add(new T.Vector3(a,b,s*.5)),direction,0,1)
+      .intersectObject(equipment,true)[0];
+    const center=hit(0,0),off=hit(0,s>0?.025:.035);
+    if(s>0){
+      assert.equal(off?.object.name,'winch-hawse');
+      assert.ok(Math.abs(off.distance-.5)<.001&&center?.distance>.502&&center.distance<.506);
+      const drum=equipment.getObjectByName('rope-drum');
+      assert.ok(Math.abs(drum.geometry.parameters.height-.229)<.0005);
+    }else if(spec.bodyStyle==='monster'||spec.bodyStyle==='subaru22b'){
+      // The torus seam runs straight through the centre ray. Cut the
+      // curved face on both sides of that shared mesh edge.
+      for(const side of [-1,1]){
+        const rim=hit(.0008*side,.0009);
+        assert.ok(rim?.object.name==='rear-draw-loop'&&Math.abs(rim.distance-.496)<.001);
+      }
+    }else{
+      assert.ok(Math.abs(off?.distance-.5)<.001&&center?.distance>.53&&center.distance<.58);
+    }
+  }
   const extrema=tires[index],fits=deriveTireFits(spec);
   assert.equal(extrema.id,spec.id);
   assert.equal(extrema.stages.length,fits.length+1);
