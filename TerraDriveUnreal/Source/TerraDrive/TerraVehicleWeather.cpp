@@ -7,6 +7,7 @@
 #include "Misc/App.h"
 #include "ProceduralMeshComponent.h"
 #include "RHI.h"
+#include "StaticMeshResources.h"
 
 struct FTerraBodyWeather {
   TerraBodyFilm::Grid Deposits;
@@ -140,8 +141,14 @@ void ATerraVehicle::BindWeatherPanels(){
     for(int Slot:Film.Slots)
       if(Body->GetOverlayMaterial(true,Slot)==BodyLayer.Get())Body->SetOverlayMaterial(nullptr,true,Slot);
     Film.Slots.Reset();
-    for(int Slot=0;Slot<Body->GetNumMaterials();++Slot){
-      if(!ExteriorPanel(Body->GetMaterial(Slot),Film.Exteriors))continue;
+    // Interchange retains historical slots when reimporting a changed
+    // OBJ. A material on an orphan slot is not part of the drawn body.
+    const auto* Render=Body->GetStaticMesh()->GetRenderData();
+    if(!Render||Render->LODResources.IsEmpty())return;
+    for(const auto& Section:Render->LODResources[0].Sections){
+      const int32 Slot=Section.MaterialIndex;
+      if(!Section.NumTriangles||Film.Slots.Contains(Slot)||
+         !ExteriorPanel(Body->GetMaterial(Slot),Film.Exteriors))continue;
       Body->SetOverlayMaterial(BodyLayer,true,Slot);
       Film.Slots.Add(Slot);
     }
