@@ -306,11 +306,11 @@ void ATerraVehicle::UpdateUnderbodyDetails(const FString& Style,TerraSim::MotorL
       // The outer pressing, its bolt seats and both mounting brackets are
       // part of the formed body. Armor adds internal backing at that joint.
       if(BodyStage||Frame){
-        const float Anchor=Trail?Front+38.8f:Front+32.1f;
+        const float GuardX=Trail?Front+38.8f:Front+32.1f;
         const float Deck=Trail?RailZ+22.f:RailZ+1.f;
-        Panel(FramePanel,FVector(Anchor,0,Deck-4.f),FVector(9.f,Trail?67.f:78.f,2.f+Frame));
+        Panel(FramePanel,FVector(GuardX,0,Deck-4.f),FVector(9.f,Trail?67.f:78.f,2.f+Frame));
         for(float Side:{-1.f,1.f}){
-          const FVector P(Anchor,Side*(Trail?29.f:33.f),Deck-5.f);
+          const FVector P(GuardX,Side*(Trail?29.f:33.f),Deck-5.f);
           const FVector Q=FVector(Middle+(Trail?213.f:219.f),P.Y,(Trail?52.f:G580?43.f:70.f)-CG*100.f);
           Panel(FramePanel,(P+Q)*.5,FVector((Q-P).Size()+2.,5.f+BodyStage*2.f,3.f+Frame),
                 FRotationMatrix::MakeFromX(Q-P).ToQuat());
@@ -689,13 +689,13 @@ void ATerraVehicle::UpdateVisualDetails(){
     const FQuat Steering=FQuat(Up,Overturned?0.f:WheelState[I].Angle)*GetActorQuat();
     const FVector Joint=AxleHub+Steering.RotateVector(FVector(0,-Side*Width*22.f,0));
     AxleJoints[I]=Joint;
-    const auto Mount=ControlMounts(BodyStyle,Front,AxleRestZ,StockTrack);
+    const auto FrameMount=ControlMounts(BodyStyle,Front,AxleRestZ,StockTrack);
     auto Pivot=[&](bool Upper,bool Ahead){
-      return Transform.TransformPosition(Mount.Pivot(X,Side,Upper,Ahead));
+      return Transform.TransformPosition(FrameMount.Pivot(X,Side,Upper,Ahead));
     };
-    const float ShockTopZ=!Beam?Mount.ShockZ:Monster?(Front?47.f:30.f):
+    const float ShockTopZ=!Beam?FrameMount.ShockZ:Monster?(Front?47.f:30.f):
         Expedition?AxleRestZ+50.f:ModernG?AxleRestZ+39.f:18.f;
-    const float ShockTopY=!Beam?Mount.ShockY:Monster?(Front?40.f:43.f):StockTrack*34.f;
+    const float ShockTopY=!Beam?FrameMount.ShockY:Monster?(Front?40.f:43.f):StockTrack*34.f;
     const FVector Top=At(X,Side*ShockTopY,ShockTopZ);
     const FVector LinkAxle=Monster?AxleHub+Transform.TransformVectorNoScale(FVector(0,-Side*76.f,0)):Joint;
     const FVector ArmB=LinkAxle-Up*(BodyStyle==TEXT("g63")&&Front?12.f:7.f);
@@ -780,12 +780,12 @@ void ATerraVehicle::UpdateVisualDetails(){
         Rod(0,A-Pin*2.5,B+Pin*2.5,3.7f);
         Rod(5,SpringFoot-Pin*3.,SpringFoot+Pin*3.,4.05f);
         for(const FVector& Tip:{A-Pin*3.,B+Pin*3.})Rod(1,Tip-Pin*.95,Tip+Pin*.95,1.56f);
-        for(const FVector& Seat:{ArmA,Ahead}){
-          const FVector D=LowerBall-Seat;
+        for(const FVector& Eye:{ArmA,Ahead}){
+          const FVector D=LowerBall-Eye;
           const auto Q=FRotationMatrix::MakeFromXZ(D,Up).ToQuat();
-          Box(Seat+D*.48,Q,FVector(D.Size()*.84,5.2,4.6));
+          Box(Eye+D*.48,Q,FVector(D.Size()*.84,5.2,4.6));
           for(float S:{-1.f,1.f})
-            Box(Seat+D*.48+Q.GetAxisZ()*(S*2.12),Q,FVector(D.Size()*.82,6.4,.91));
+            Box(Eye+D*.48+Q.GetAxisZ()*(S*2.12),Q,FVector(D.Size()*.82,6.4,.91));
         }
       }
       Ball(2,LowerBall,FVector(7));
