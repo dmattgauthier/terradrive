@@ -106,3 +106,26 @@ return TransformLocalVectorToWorld(Parameters, deltaCM);
                   -300, 1080, Drops=drops), PROP.MP_REFRACTION)
     target(shader('return float3(.38,.43,.46) * Drops.w;', OUT.CMOT_FLOAT3,
                   -300, 1270, Drops=drops), PROP.MP_EMISSIVE_COLOR)
+
+
+def check(material, role, config):
+    # Check both the recompiled graph and assets reused in later batches.
+    # Missing connections can otherwise leave a working sweep on the glass
+    # while the arm itself stays parked.
+    motion = role == 'wiper'
+    if role not in ('glass', 'wiper') or motion != ('poses' in config):
+        raise RuntimeError('Mismatched windscreen recipe for ' + material.get_path_name())
+    pins = [PROP.MP_WORLD_POSITION_OFFSET] if motion else [
+        PROP.MP_NORMAL, PROP.MP_OPACITY, PROP.MP_REFRACTION, PROP.MP_EMISSIVE_COLOR]
+    for pin in pins:
+        source = MAT.get_material_property_input_node(material, pin)
+        if not isinstance(source, unreal.MaterialExpressionCustom):
+            raise RuntimeError('Disconnected windscreen output ' + material.get_path_name() + ' ' + str(pin))
+    filename = config['poses' if motion else 'sweep']
+    if filename:
+        parameter = 'BladeMotion' if motion else 'BladeSweep'
+        texture = MAT.get_material_default_texture_parameter_value(material, parameter)
+        expected = os.path.splitext(os.path.basename(filename))[0]
+        if not texture or texture.get_name() != expected:
+            raise RuntimeError('Missing windscreen texture ' + material.get_path_name() + ' ' + expected)
+        unreal.log('TERRA_PANE_MAP ' + material.get_name() + ' ' + parameter + ' ' + texture.get_name())

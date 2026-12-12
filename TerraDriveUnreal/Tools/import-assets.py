@@ -18,8 +18,6 @@ material_usage_readback = {}
 def verify_scan_usage(m, role):
     if role not in ['scan','snowrock']:
         return
-    if role == 'wiper':
-        screen['bind'](m, rain, load_texture, None)
     edit.set_base_material_usage(m, unreal.MaterialUsage.MATUSAGE_NANITE, True)
     flags = {'nanite': edit.has_material_usage(m, unreal.MaterialUsage.MATUSAGE_NANITE),
              'instancedStaticMeshes': edit.has_material_usage(m, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)}
@@ -323,6 +321,8 @@ return 1 + .14*prism.x + .23*prism.y + .15*prism.x*prism.y;
             edit.connect_material_property(result,'',unreal.MaterialProperty.MP_OPACITY)
         else:
             edit.connect_material_property(node, '', unreal.MaterialProperty.MP_OPACITY)
+    if role == 'wiper':
+        screen['bind'](m, rain, load_texture, None)
     edit.set_base_material_usage(m, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES, True)
     verify_scan_usage(m, role)
     lib.set_metadata_tag(m, 'TerraMaterialSignature', signature)
@@ -342,6 +342,8 @@ for d in data['materials']:
         clip=d.get('alphaTest') or .38, instance_tint=d.get('instanceTint',False),
         clearcoat=d.get('clearcoat',0),coat_roughness=d.get('coatRoughness',.15),
         emissive=d.get('emissive'),role=d.get('role',''),rain=d.get('rain'))
+    if d.get('rain'):
+        screen['check'](materials[d['id']], d['role'], d['rain'])
 texture_names = {'dirt':'forest_ground_04_diff_2k.jpg', 'asphalt':'asphalt_02_diff_1k.jpg',
     'mud':'brown_mud_02_diff_2k.jpg', 'wetland':'brown_mud_02_diff_2k.jpg',
     'rock':'mossy_rock_diff_1k.jpg', 'sand':'sand_03_diff_1k.jpg'}
