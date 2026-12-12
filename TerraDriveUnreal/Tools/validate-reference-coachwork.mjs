@@ -282,19 +282,47 @@ function inspect(spec,view,parts){
     }
   }
   if(spec.bodyStyle==='urus'){
-    const bounds=new T.Box3().makeEmpty(),point=new T.Vector3();
+    const bare=new T.Box3(),bounds=new T.Box3(),point=new T.Vector3();
     body.traverse(o=>{
       if(!o.isMesh||!o.visible||o.material.map?.isCanvasTexture)return;
       const p=o.geometry.attributes.position,matrix=inverse.clone().multiply(o.matrixWorld);
-      for(let i=0;i<p.count;i++)bounds.expandByPoint(point.fromBufferAttribute(p,i).applyMatrix4(matrix));
+      for(let i=0;i<p.count;i++){
+        bounds.expandByPoint(point.fromBufferAttribute(p,i).applyMatrix4(matrix));
+        if(o.parent.name!=='urus-side-mirror')bare.expandByPoint(point);
+      }
     });
     const size=bounds.getSize(new T.Vector3());
     check('finished length including lip',Math.abs(size.z-spec.length)<.003,{lengthM:size.z});
     check('finished height',Math.abs(bounds.max.y-spec.height)<.003,{heightM:bounds.max.y});
     check('mirror span',Math.abs(size.x-2.181)<.003,{spanM:size.x});
+    check('body width including pulls and wheel moldings',countNamed('urus-side-mirror')===2&&
+      Math.abs(bare.max.x-1.013)<.001&&Math.abs(bare.min.x+1.013)<.001,
+      {widthM:bare.max.x-bare.min.x,leftM:bare.max.x,rightM:bare.min.x});
     check('right fuel flap only',solid(side(-1,-1.65,1.221))?.name==='urus-tank-door-seal'&&
       solid(side(1,-1.65,1.221))?.material===m.paint);
     for(const s of [-1,1]){
+      // Side profile landmarks projected from the wheel centres. Read
+      // the sheet itself behind hardware, then verify the actual handles
+      // in front. Compare the long highlight to both sides of the fold.
+      const skin=(z,y)=>side(s,z,y).find(h=>h.name?.startsWith('urus-continuous-door-sheet-'));
+      for(const [z,y] of [[-.035,.946],[-1.155,1.049]]){
+        const grab=solid(side(s,z,y)),dish=skin(z,y);
+        const depth=dish?.distance-grab?.distance;
+        check('separate horizontal door pull '+s+' / '+z,
+          grab?.name==='urus-sculpted-door-handle'&&depth>.035&&depth<.053,{depth});
+        const below=z+.252,h=y-.180;
+        const p=[-.11,0,.11].map(t=>skin(below+t,h-t*.09));
+        const dent=p[1]?.distance-(p[0]?.distance+p[2]?.distance)*.5;
+        check('continuous draw below handle '+s+' / '+z,Math.abs(dent)<.0065,{dent});
+      }
+      for(const [z,y] of [[-.93,1.081],[-.54,1.052],[-.12,1.012],[.32,.963],[.66,.927]]){
+        const strip=[-.038,0,.038].map(t=>skin(z,y+t)?.distance);
+        const crown=(strip[0]+strip[2])*.5-strip[1];
+        check('shoulder ridge '+s+' / '+z,crown>.004&&crown<.022,{crown});
+      }
+      check('raised sill kick ahead of the rear arch '+s,
+        solid(side(s,-.466,.447))?.name==='urus-formed-carbon-sill'&&
+        solid(side(s,.650,.447))?.material===m.paint);
       const guide=front(.713*s,.919);
       check('open light guide beneath cover '+s,guide[0]?.name==='urus-formed-clear-headlamp-cover'&&
         solid(guide)?.name==='urus-headlamp-lower-light-guide'&&solid(guide).distance-guide[0].distance>.002);

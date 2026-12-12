@@ -84,7 +84,7 @@ export function shield(g,base,map,width){
     'LAMBORGHINI',.706,.074,{gap:.18,depth:.009,bevel:.0014});
 }
 
-export function performanteFlanks(g,m,s,skin,belt,pulls,rocker,round){
+export function performanteFlanks(g,m,s,skin,pullY,pulls,grip,rocker,round){
   const {carbon,black,grille,rubber,chrome,red,lens}=m;
   const at=(z,y,d=0)=>skin(s,z,y,d);
   const overlay=(name,material,points,d)=>
@@ -98,14 +98,19 @@ export function performanteFlanks(g,m,s,skin,belt,pulls,rocker,round){
       .name='urus-tank-door-seal';
   }
   for(const z of pulls){
-    const y=belt(z)-.077;
-    const dish=round([[z-.085,y+.016],[z-.071,y-.046],[z-.041,y-.065],
-      [z+.042,y-.055],[z+.086,y+.003],[z+.071,y+.022],[z-.052,y+.024]],.024,4);
-    mappedPolygon(g,black,dish,(a,b)=>at(a,b,.0015),[scaleLoop(dish,z,y-.011,.65,.53)],s>0,10)
+    const y=pullY(z);
+    const dish=round([[z-.122,y+.019],[z-.116,y-.008],[z-.080,y-.011],
+      [z+.081,y-.029],[z+.121,y-.026],[z+.114,y+.006],[z-.089,y+.026]],.008,4);
+    mappedPolygon(g,black,dish,(a,b)=>at(a,b,.002),[scaleLoop(dish,z,y,.94,.83)],s>0,10)
       .name='urus-black-handle-frame';
+    for(const e of [-1,1]){
+      const pin=(u,v,d)=>at(z+e*.099+u,y-.089*(e*.099+u)+v,d);
+      relief(g,black,'urus-handle-pin',pin,oval(0,0,.010,.008,18),-.003,grip(z,e*.099,0));
+    }
     line(g,grille,Array.from({length:12},(_,i)=>{
-      const v=i/11,zp=z+(v-.5)*.115;
-      return at(zp,y+.009,.014+.018*Math.cos((v-.5)*Math.PI*.70));
+      const dz=(i/11-.5)*.153;
+      const dy=.010-.089*dz;
+      return at(z+dz,y+dy,grip(z,dz,.010,.0073));
     }),.0011);
   }
   // Three air-guide blades meet the little tricolour plaque.
@@ -119,7 +124,7 @@ export function performanteFlanks(g,m,s,skin,belt,pulls,rocker,round){
     const p=rocker(u,.21+.105*v);p[0]+=s*(.0014+.002*Math.sin(v*Math.PI));return p;
   },s>0).name='urus-lower-rocker-blade';
   const sill=(u,v,d)=>{
-    const z=-.738-s*u,y=.323+v-.026*(z+.738);
+    const z=-.738-s*u,y=.399+v-.026*(z+.738);
     const alpha=(z-urusOpening.rearSill)/(urusOpening.frontSill-urusOpening.rearSill);
     const low=rocker(alpha,0)[1],high=rocker(alpha,1)[1];
     const p=rocker(alpha,(y-low)/(high-low));
@@ -155,7 +160,7 @@ export function mirrorBand(g,m,s,loop){
   const lineAt=(t,q,d)=>{
     const {x,y}=loop.getPoint(t);
     return [s*(.988+x*Math.cos(q)+Math.sign(x)*d*Math.cos(q)),
-      1.210+y*Math.cos(q),.507+(.177+d)*Math.sin(q)];
+      1.222+y*Math.cos(q),.465+(.215+d)*Math.sin(q)];
   };
   const stripe=(name,material,d,y0,y1)=>surface(g,material,20,4,(u,v)=>
     lineAt(lerp(y0,y1,v),.392+1.101*u,d),s<0).name=name;

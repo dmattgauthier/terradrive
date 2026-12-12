@@ -134,12 +134,10 @@ export function bodyRefinement(view,spec){
    dz+=.056*rearCanopy;
    dx-=sign*.031*side*rearCanopy;
   }else{
-   // Original V8 Performante: the shoulder flows into a full rear haunch,
-   // then folds into a narrower hatch. The front doors have one shallow
-   // swept lower draw, not multiple concave bands.
+   // The formed quarter and molded arch share the finished width
+   // in urus-body. Carry only the lower draw into the rocker here.
    const sheet=side*(1-smooth(y,1.265,1.32))*smooth(y,.39,.55);
-   dx+=sign*sheet*(.015*gauss(z,-1.53,.40)*gauss(y,1.055,.18)
-     -.007*door*gauss(y,.57+.048*z,.105));
+   dx-=sign*sheet*.007*door*gauss(y,.57+.048*z,.105);
    dx-=sign*.009*side*gauss(z,-1.94,.28)*smooth(y,1.33,1.52);
    dz+=.022*smooth(ax,.25,.87)*gauss(z,-2.48,.16)*gauss(y,.91,.32);
    // Turn the bonnet and lamp brow down into the splitter overhang. Apply
