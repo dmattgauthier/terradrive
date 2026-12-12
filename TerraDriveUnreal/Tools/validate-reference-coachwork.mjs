@@ -643,6 +643,39 @@ function inspect(spec,view,parts){
       check('painted sill faces sky '+s,ledge?.name==='22b-closed-rear-window-sill'&&ledge.normal.y>.70);
     }
   }
+  const pan={
+    jeep:[.400,2.09,2.193,.302,1.892,.644,6],
+    bronco:[.412,2.098,2.218,.270,1.862,.637,6],
+    g580:[.331,2.062,2.221,.323,1.766,.397,6],
+    g63:[.538,1.971,2.220,.323,1.766,.668,8]
+  }[spec.bodyStyle];
+  if(pan){
+    const [y,z,lip,x,bolt,rail,n]=pan;
+    const underside=(x,z)=>probe([x,-1,z],[0,1,0]);
+    const plate=solid(front(0,y));
+    check('pressed guard faces the approach with a raked, outward surface',
+      plate?.name==='nose-guard-pressing'&&Math.abs(plate.point.z-z)<.006&&
+      plate.normal.y<-.6&&plate.normal.z>.11,{at:plate?.point.toArray(),name:plate?.name});
+    for(const s of [-1,1]){
+      const overlap=underside(.211*s,lip),edge=overlap.find(h=>h.name==='nose-guard-pressing');
+      check('forward fold enters behind the bumper '+s,edge&&edge.point.y>overlap[0].point.y&&
+        edge.point.y-overlap[0].point.y<.012,{from:overlap[0]?.name,to:edge?.point.y});
+      const stay=underside(s*x,bolt),pan=stay.find(h=>h.name==='nose-guard-pressing');
+      const saddle=stay.find(h=>h.name==='nose-guard-saddle');
+      const frame=probe([s*.60,rail,bolt],[-s,0,0]).filter(h=>h.name==='nose-guard-cheek'&&s*h.point.x>0);
+      check('both cheeks reach the frame and the saddle meets the plate '+s,
+        saddle&&pan&&Math.abs(saddle.point.y-pan.point.y)<.006&&new Set(frame.map(h=>h.object)).size===2,
+        {saddle:saddle?.point.y,sheet:pan?.point.y,cheeks:frame.length});
+    }
+    check('captive hex heads in the depressions',countNamed('nose-guard-hex')===n);
+    if(spec.bodyStyle==='g580'){
+      for(const z of [-.835,.126,.714])for(const x of [-.28,0,.28]){
+        const floor=solid(underside(x,z));
+        check('continuous composite slide plate '+x+' '+z,
+          floor?.name==='g580-battery-protector'&&Math.abs(floor.point.y-.257)<.001,{floor:floor?.name});
+      }
+    }
+  }
   return {vehicle:spec.id,count:checks.length,checks};
 }
 

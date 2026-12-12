@@ -6,6 +6,7 @@ import {buildNativeHummer,buildHummerUnderbody} from './hummer-body.mjs';
 import {buildCivic} from './civic-body.mjs';
 import {buildSprinter} from './sprinter-body.mjs';
 import {buildSUV} from './suv-body.mjs';
+import {frontGuard} from './nose-guards.mjs';
 import {nativeGeometry as geo,mergeStaticMeshes} from './vehicle-geometry.mjs';
 import {nativeInterior} from './vehicle-cabin.mjs';
 import {nativeFender} from './vehicle-fenders.mjs';
@@ -72,6 +73,7 @@ export function vehicleFinishes(view,spec){
 
 export function prepareNativeVehicle(spec){
  const view=nativeVehicle(spec);let parts;
+ frontGuard(view,spec);
  if(spec.bodyStyle==='monster')parts=refineGraveDigger(view,spec);
  else if(spec.bodyStyle==='subaru22b')parts=refineSubaru22b(view,spec);
  else if(spec.bodyStyle==='g63six'||spec.gClassVariant==='squared')parts=refineGVariant(view,spec);

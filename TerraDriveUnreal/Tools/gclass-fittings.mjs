@@ -509,17 +509,29 @@ export function electricUndertray(g,m){
       const z=lerp(-1.452,1.281,u);
       return map(s*(width(z)+.005*Math.sin(Math.PI*v)),z,-.103*v);
     },s>0).name='g580-battery-flange';
-    for(let i=0;i<11;i++){
-      const z=-1.378+i*.255;
+    for(let i=0;i<19;i++){
+      const z=-1.346+i*.137;
+      const point=s*(width(z)-.026);
+      relief(g,m.gGrille,'g580-shield-seat',map,oval(point,z,.015,.015,12),-.003,.002,.083);
       relief(g,m.gSatin,'g580-shield-fastener',map,oval(s*(width(z)-.026),z,.008,.008,8),-.003,.003,.083);
     }
   }
   for(const z of [-1.452,1.281]){
     surface(g,m.gTrim,10,5,(u,v)=>map((2*u-1)*width(z),z,-.103*v),z<0);
   }
-  for(let i=-4;i<=4;i++){
-    const len=Math.abs(i)===4?2.330:2.532;
-    relief(g,m.gGrille,'g580-shield-rib',map,roundRect(i*.106,-.108,.036,len,.016),-.003,.006,.063);
+  // The sliding face of the composite protection plate is uninterrupted.
+  // Shallow pressed channels run across the shorter end covers only.
+  for(const end of [-1,1]){
+    const z=end<0?-1.031:.850,face=end<0?-1.273:1.055;
+    const w=end<0?.569:.389;
+    relief(g,m.gGrille,'g580-shield-end-joint',map,roundRect(0,z,2*w,.014,.005),-.003,.004,.042);
+    for(const x of [-.299,-.137,.137,.299]){
+      relief(g,m.gTrim,'g580-cover-pressing',map,roundRect(x,face,.092,.334,.032),-.005,.005,.049);
+      for(const n of [-1,1]){
+        relief(g,m.gGrille,'g580-cover-boss',map,oval(x,face+n*.131,.026,.026,18),.004,.006,.084);
+        relief(g,m.gSatin,'g580-cover-bolt',map,oval(x,face+n*.131,.012,.012,6),.005,.007,.069);
+      }
+    }
   }
 }
 

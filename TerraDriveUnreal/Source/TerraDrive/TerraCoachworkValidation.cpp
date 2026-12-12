@@ -49,7 +49,7 @@ void OrbitFrame(ATerraVehicle* V){
   const double L=Box.GetSize().X;
   const double Height=FMath::Max(H,Box.Max.Z-Floor);
   const bool Close=State.Pose>=Around;
-  const double Angle=FMath::DegreesToRadians(Close?47.+.55*(State.Pose-Around):360.*State.Pose/Around);
+  const double Angle=FMath::DegreesToRadians(Close?25.+6.5*(State.Pose-Around):360.*State.Pose/Around);
   const double Radius=Close?W*1.22:FMath::Max(FMath::Sqrt(L*L+W*W)*1.59,Height*3.73);
   const auto Target=T.TransformPosition(FVector(Box.GetCenter().X+(Close?.28*L:0),Close?-.344*W:0,
     Floor+(Close?.526:.51)*Height));

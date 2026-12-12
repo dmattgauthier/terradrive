@@ -11,6 +11,30 @@
 namespace {
 enum EUnderbodyGroup { FramePanel, AlloyPanel, SteelPipe, RubberPipe, UnderbodyGroupCount };
 
+// Shared by the chassis-mounted clevises and the articulated links.
+// Frame coordinates use the rest spindle and the factory portal offset.
+// A retrofit lifts the chassis relative to the hubs, never the pivot bosses.
+struct FControlMounts {
+  float Lateral,LowerZ,UpperZ,ShockY,ShockZ;
+  bool Split;
+  FVector Pivot(float X,float Side,bool Upper,bool Forward) const {
+    const float DX=Forward?(Upper?17.f:19.f):-17.f;
+    return FVector(X+DX,Side*(Lateral+(Upper?1.f:0.f)),Upper?UpperZ:LowerZ);
+  }
+};
+
+FControlMounts ControlMounts(const FString& Style,bool Front,float RestZ,float Track){
+  const bool Wagon=Style==TEXT("g580")||Style==TEXT("g63");
+  const bool EV=Style==TEXT("hummer"),Ford=Style==TEXT("bronco");
+  const bool Split=EV||(Front&&(Wagon||Ford));
+  const bool High=Style==TEXT("g63");
+  const bool Van=Style==TEXT("van");
+  const float Half=Wagon?38.f:Ford?33.f:EV?(Front?35.f:49.f):
+      Van?35.f:Front?(Style==TEXT("urus")?34.f:31.f):48.f;
+  return {Half,RestZ-(High?6.f:4.f),RestZ+14.f,Track*(Split?.306f:.332f)*100.f,
+          RestZ+(Van?53.f:High?40.f:Split?43.f:39.f),Split};
+}
+
 float TransferHeight(float CG,float Clearance){
   return (Clearance-CG)*100.f+20.f;
 }
@@ -217,6 +241,44 @@ void ATerraVehicle::UpdateUnderbodyDetails(const FString& Style,TerraSim::MotorL
         Bridge(Rear-40.f,BackRail,RearZ);
       }
     }
+    // Follow each branch all the way into a rubber eye and double-shear
+    // clevis. The fixed parts participate in the installed wheel sweep.
+    const float AxleRest=(Number(TEXT("tireRadius"),.42f)+Number(TEXT("factoryPortalLiftM"),0)-CG)*100.f;
+    for(int Axle=0;Axle<AxleCount();++Axle){
+      const bool IsFront=Axle==0;
+      const FString Type=Spec->GetObjectField(TEXT("suspension"))->GetStringField(IsFront?TEXT("frontType"):TEXT("rearType"));
+      if(Type.Contains(TEXT("solid"))||Type.Contains(TEXT("live"))||Type.Contains(TEXT("De-Dion")))continue;
+      const float X=AxleOffsetM(Axle)*100.f;
+      const auto Mount=ControlMounts(Style,IsFront,AxleRest,Number(TEXT("track"),1.63f));
+      const float AnchorZ=ModernG?RailZ+1.f:Hummer?Floor+25.f:
+          RailZ+(Trail?22.f:IsFront?(Unibody?8.f:13.f):7.f);
+      const float AnchorY=ModernG?38.f:Hummer?(IsFront?35.f:50.f):IsFront?FrontRail:BackRail;
+      for(float Side:{-1.f,1.f}){
+        for(bool Upper:{false,true}){
+          if(Upper&&!Mount.Split)continue;
+          for(bool Ahead:{false,true}){
+            const FVector Seat=Mount.Pivot(X,Side,Upper,Ahead);
+            const FVector Root(Seat.X,Side*AnchorY,AnchorZ);
+            const FVector Axis(1,0,0);
+            for(float S:{-1.f,1.f}){
+              const FVector Base=FVector::Dist(Root,Seat)>3.?Root:Root+FVector(0,0,6);
+              const FVector D=Base-Seat;
+              Panel(FramePanel,(Base+Seat)*.5+Axis*S*3.35,FVector(1.1,6.7,D.Size()+6.2),
+                    FRotationMatrix::MakeFromZX(D,Axis).ToQuat());
+            }
+            Pipe(RubberPipe,Seat-Axis*2.95,Seat+Axis*2.95,3.25f);
+            Pipe(SteelPipe,Seat-Axis*4.28,Seat+Axis*4.28,1.48f);
+          }
+        }
+        const FVector Seat(X,Side*Mount.ShockY,Mount.ShockZ);
+        const FVector Root(X,Side*AnchorY,AnchorZ);
+        for(float Offset:{-9.f,9.f}){
+          const FVector Base=Root+FVector(Offset,0,0);
+          Pipe(SteelPipe,Base,Seat+FVector(Offset*.47f,0,0),1.75f);
+        }
+        Pipe(RubberPipe,Seat-FVector(0,0,1),Seat+FVector(0,0,2.5),7.0f);
+      }
+    }
     const float SkidWidth=(ModernG?88.f:Expedition?78.f:FrontRail*2.f+3.f)*(BodyStage?1.05f:.94f);
     if(Hummer){
       // Join the 3X motor cover to the rear edge of the formed silver
@@ -240,6 +302,20 @@ void ATerraVehicle::UpdateUnderbodyDetails(const FString& Style,TerraSim::MotorL
       const FVector Run=Lip-Back;
       Panel(FramePanel,(Back+Lip)*.5f,FVector(Run.Size(),SkidWidth,2.f+Frame),
             FRotationMatrix::MakeFromX(Run).ToQuat());
+    }else if(Trail||G580||Squared){
+      // The outer pressing, its bolt seats and both mounting brackets are
+      // part of the formed body. Armor adds internal backing at that joint.
+      if(BodyStage||Frame){
+        const float Anchor=Trail?Front+38.8f:Front+32.1f;
+        const float Deck=Trail?RailZ+22.f:RailZ+1.f;
+        Panel(FramePanel,FVector(Anchor,0,Deck-4.f),FVector(9.f,Trail?67.f:78.f,2.f+Frame));
+        for(float Side:{-1.f,1.f}){
+          const FVector P(Anchor,Side*(Trail?29.f:33.f),Deck-5.f);
+          const FVector Q=FVector(Middle+(Trail?213.f:219.f),P.Y,(Trail?52.f:G580?43.f:70.f)-CG*100.f);
+          Panel(FramePanel,(P+Q)*.5,FVector((Q-P).Size()+2.,5.f+BodyStage*2.f,3.f+Frame),
+                FRotationMatrix::MakeFromX(Q-P).ToQuat());
+        }
+      }
     }else if(BodyStage>0||!Unibody){
       const float SkidLength=Electric?37.f:32.f+BodyStage*3.f;
       const float SkidBack=Front+23.f;
@@ -303,8 +379,20 @@ void ATerraVehicle::UpdateUnderbodyDetails(const FString& Style,TerraSim::MotorL
       }
       for(float S:{-1.f,1.f})Pipe(RubberPipe,FVector(Middle-94.f,S*73.f,Floor+22.f),
         FVector(Middle+91.f,S*73.f,Floor+22.f),1.55f);
+    }else if(G580){
+      // Keep the case modules and their reinforcement above the continuous
+      // 257 mm outer surface. The earlier generic trays broke through it.
+      const float Base=30.f-CG*100.f;
+      Panel(FramePanel,FVector(Middle-9.f,0,Base+6.f),FVector(203.f,104.f,14.f));
+      for(float Offset:{-84.f,-46.f,-8.f,30.f,68.f}){
+        Panel(AlloyPanel,FVector(Middle+Offset,0,Base),FVector(8.f,115.f,2.f+Frame));
+      }
+      for(float Side:{-1.f,1.f}){
+        const FVector Outer(Middle,Side*58.f,Base+2.f);
+        Pipe(RubberPipe,Outer-FVector(88,0,0),Outer+FVector(81,0,0),1.6f);
+      }
     }else{
-      const float PackLength=Span*(G580?.64f:.58f),PackWidth=HalfRail*2.f*(G580?.88f:.90f);
+      const float PackLength=Span*.58f,PackWidth=HalfRail*2.f*.90f;
       const bool ShaftTunnel=Layout==TerraSim::MotorLayout::Single;
       const float PackX=Middle-(ShaftTunnel?27.f:0.f);
       // A single-motor conversion retains the longitudinal driveshaft.
@@ -547,7 +635,7 @@ void ATerraVehicle::UpdateVisualDetails(){
   const bool ModernG=BodyStyle==TEXT("g580")||BodyStyle==TEXT("g63")||BodyStyle==TEXT("g63six");
   // Frame attachment points do not move as tire diameter changes. The
   // moving knuckles and shafts below follow the compressed wheel.
-  const float AxleRestZ=(Number(TEXT("tireRadius"),.42f)-CG)*100.f;
+  const float AxleRestZ=(Number(TEXT("tireRadius"),.42f)+Number(TEXT("factoryPortalLiftM"),0)-CG)*100.f;
   const float StockTrack=Number(TEXT("track"),1.63f);
   const auto MotorLayout=ElectricLayout();
   const bool Electric=MotorLayout!=TerraSim::MotorLayout::None;
@@ -601,11 +689,18 @@ void ATerraVehicle::UpdateVisualDetails(){
     const FQuat Steering=FQuat(Up,Overturned?0.f:WheelState[I].Angle)*GetActorQuat();
     const FVector Joint=AxleHub+Steering.RotateVector(FVector(0,-Side*Width*22.f,0));
     AxleJoints[I]=Joint;
-    const float ShockTopZ=Monster?(Front?47.f:30.f):Expedition?AxleRestZ+50.f:ModernG?AxleRestZ+47.f:VehicleIndex==2?20.f:18.f;
-    const float ShockTopY=Monster?(Front?40.f:43.f):StockTrack*(VehicleIndex==2?.36f:.34f)*100;
+    const auto Mount=ControlMounts(BodyStyle,Front,AxleRestZ,StockTrack);
+    auto Pivot=[&](bool Upper,bool Ahead){
+      return Transform.TransformPosition(Mount.Pivot(X,Side,Upper,Ahead));
+    };
+    const float ShockTopZ=!Beam?Mount.ShockZ:Monster?(Front?47.f:30.f):
+        Expedition?AxleRestZ+50.f:ModernG?AxleRestZ+39.f:18.f;
+    const float ShockTopY=!Beam?Mount.ShockY:Monster?(Front?40.f:43.f):StockTrack*34.f;
     const FVector Top=At(X,Side*ShockTopY,ShockTopZ);
     const FVector LinkAxle=Monster?AxleHub+Transform.TransformVectorNoScale(FVector(0,-Side*76.f,0)):Joint;
-    const FVector Lower=LinkAxle+Up*5.f;
+    const FVector ArmB=LinkAxle-Up*(BodyStyle==TEXT("g63")&&Front?12.f:7.f);
+    const FVector SpringFoot=FMath::Lerp((Pivot(false,false)+Pivot(false,true))*.5,ArmB,.71);
+    const FVector Lower=Wishbone?SpringFoot:LinkAxle+Up*5.f;
     Link(I*4,Lower,FMath::Lerp(Lower,Top,.68f),3.2f);
     Link(I*4+1,FMath::Lerp(Lower,Top,.45f),Top,1.4f);
     auto *Coil=SuspensionParts[I*4+2].Get();
@@ -622,15 +717,14 @@ void ATerraVehicle::UpdateVisualDetails(){
     Coil->SetWorldScale3D(FVector(CoilWidth,CoilWidth,FMath::Max(.12f,D.Size()/100.f)));
     // The fourth legacy link is a lower arm or a live-axle trailing arm.
     const float ArmY=Monster?35.f:StockTrack*24.f;
-    const FVector ArmA=At(X+(Beam?(Front?-43.f:43.f):-17.f),Side*ArmY,ModernG?AxleRestZ+(Beam?10.f:-4.f):-15.f);
-    const FVector ArmB=LinkAxle-Up*7.f;
+    const FVector ArmA=Beam?At(X+(Front?-43.f:43.f),Side*ArmY,ModernG?AxleRestZ+10.f:-15.f):Pivot(false,false);
     Link(I*4+3,ArmA,ArmB,VehicleIndex==4?2.4f:1.9f);
     for(int K=0;K<2;++K)SuspensionParts[I*4+K]->SetVisibility(!Tracks);
     SuspensionParts[I*4+3]->SetVisibility(!Tracks&&!(Expedition&&Leaf));
     if(HubDetails.Num()!=WheelCount()*4)continue;
     for(int Branch=0;Branch<2;++Branch){
       auto *Part=HubDetails[I*4+Branch].Get();Part->SetVisibility(!Tracks&&Wishbone);
-      const FVector A=At(X+(Branch?17.f:-17.f),Side*StockTrack*27.f,ModernG?AxleRestZ+15.f:3.f);
+      const FVector A=Pivot(true,Branch!=0);
       const FVector Upper=Joint+Up*11.f,UD=Upper-A;Part->SetWorldLocationAndRotation((A+Upper)*.5f,FRotationMatrix::MakeFromZ(UD).ToQuat());
       Part->SetWorldScale3D(FVector(.038,.038,UD.Size()/100.f));
     }
@@ -676,8 +770,24 @@ void ATerraVehicle::UpdateVisualDetails(){
     }
     // Lower wishbone fork, separate rear links and ball-joint ends.
     if(!Beam){
-      const FVector LowerBall=Joint-Up*7.f;
-      Rod(0,At(X+19.f,Side*StockTrack*25.f,ModernG?AxleRestZ-1.f:-15.f),LowerBall,VehicleIndex==4?2.4f:1.8f);
+      const FVector LowerBall=ArmB,Ahead=Pivot(false,true);
+      Rod(0,Ahead,LowerBall,VehicleIndex==4?2.4f:1.8f);
+      if(Wishbone){
+        // The damper pin lies on a bridge spanning the moving fork. Use
+        // the same fraction on each branch, including at full steering.
+        const FVector A=FMath::Lerp(ArmA,LowerBall,.71),B=FMath::Lerp(Ahead,LowerBall,.71);
+        const FVector Pin=(B-A).GetSafeNormal();
+        Rod(0,A-Pin*2.5,B+Pin*2.5,3.7f);
+        Rod(5,SpringFoot-Pin*3.,SpringFoot+Pin*3.,4.05f);
+        for(const FVector& Tip:{A-Pin*3.,B+Pin*3.})Rod(1,Tip-Pin*.95,Tip+Pin*.95,1.56f);
+        for(const FVector& Seat:{ArmA,Ahead}){
+          const FVector D=LowerBall-Seat;
+          const auto Q=FRotationMatrix::MakeFromXZ(D,Up).ToQuat();
+          Box(Seat+D*.48,Q,FVector(D.Size()*.84,5.2,4.6));
+          for(float S:{-1.f,1.f})
+            Box(Seat+D*.48+Q.GetAxisZ()*(S*2.12),Q,FVector(D.Size()*.82,6.4,.91));
+        }
+      }
       Ball(2,LowerBall,FVector(7));
       if(Wishbone)Ball(2,Joint+Up*11.f,FVector(6));
       if(!Front){
@@ -691,7 +801,7 @@ void ATerraVehicle::UpdateVisualDetails(){
     // MacPherson struts have no upper wishbone. A real steering arm and
     // rack tie rod follows the upright angle and vertical wheel travel.
     if(Front||FMath::Abs(WheelState[I].Angle)>.001f){
-      const FVector Rack=At(X-20.f,Side*StockTrack*22.f,ModernG?AxleRestZ+9.f:-7.f);
+      const FVector Rack=At(X-20.f,Side*StockTrack*22.f,Beam&&!ModernG?-7.f:AxleRestZ+9.f);
       const FVector SteeringArm=Joint+Steering.RotateVector(FVector(-12,-Side*1.5f,3));
       if(!Expedition){Rod(1,Rack,SteeringArm,1.10f);Ball(2,SteeringArm,FVector(4.2f));
         const FVector BootEnd=FMath::Lerp(Rack,SteeringArm,.34f);Boot(Rack,BootEnd,2.2f);}
@@ -806,7 +916,7 @@ void ATerraVehicle::UpdateVisualDetails(){
         Box(SteeringBox,GetActorQuat(),FVector(16,13,20));Rod(0,SteeringBox,Pitman,2.2f);
         Rod(1,Pitman,DragEnd,1.7f);Ball(2,DragEnd,FVector(5));
       }else{
-        const float RackZ=ModernG?AxleRestZ+9.f:-7.f;
+        const float RackZ=Solid&&!ModernG?-7.f:AxleRestZ+9.f;
         Rod(0,At(X-20.f,-StockTrack*22.f,RackZ),At(X-20.f,StockTrack*22.f,RackZ),2.8f);
       }
       if(Solid)Rod(0,A+GetActorForwardVector()*-12.f+Up*3.f,B+GetActorForwardVector()*-12.f+Up*3.f,1.7f);

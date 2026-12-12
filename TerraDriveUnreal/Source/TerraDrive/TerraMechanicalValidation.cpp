@@ -17,7 +17,7 @@ namespace TerraMechanicalValidation {
 namespace {
 constexpr int PortalStages=4;
 constexpr int MigrationChecks=9,PersistenceChecks=3,CapabilityChecksPerVehicle=8,
-  StationaryChecksPerTrial=10,GrowthChecksPerVehicle=PortalStages-1,SpinChecksPerVehicle=4,HubFitChecks=1,BodyFitChecks=13,
+  StationaryChecksPerTrial=10,GrowthChecksPerVehicle=PortalStages-1,SpinChecksPerVehicle=4,HubFitChecks=1,BodyFitChecks=13+5+8*(PortalStages+1),
   TrackTireChecksPerVehicle=4,TrackCapableVehicles=ATerraVehicle::VehicleCount-3;
 struct FState {
   TWeakObjectPtr<ATerraVehicle> Vehicle;
@@ -200,6 +200,63 @@ void TrackTireChecks(ATerraVehicle* V,TFunctionRef<void(const FString&,bool,floa
     V->Wheels[0]->GetStaticMesh()==KitMesh&&FMath::IsNearlyEqual(V->TireDiameter(),KitDiameter),V->TireDiameter());
   V->ResetUpgrades(false);
 }
+// Compare actual instance transforms with the articulated meshes. Read
+// both ends of the cylinders, so shortening a rod without moving its
+// midpoint cannot leave a disconnected pivot unnoticed.
+void MountCheck(ATerraVehicle* V,const FString& Label,TFunctionRef<void(const FString&,bool,float)> Check){
+  const int Id=V->VehicleIndex;
+  if(Id==0||Id==6||Id==9||Id==10)return;
+  const auto* Seats=V->UnderbodyMeshes.IsValidIndex(3)?V->UnderbodyMeshes[3].Get():nullptr;
+  const auto* Rods=V->RunningGearMeshes.IsValidIndex(0)?V->RunningGearMeshes[0].Get():nullptr;
+  const auto* Pins=V->RunningGearMeshes.IsValidIndex(5)?V->RunningGearMeshes[5].Get():nullptr;
+  const int Corners=Id==1||Id==3||Id==7||Id==8?2:4;
+  bool Fit=Seats&&Rods&&Pins&&V->SuspensionParts.Num()>=Corners*4&&V->HubDetails.Num()>=Corners*4;
+  int Joined=0;
+  auto AtSeat=[&](const FVector& End){
+    for(int J=0;Seats&&J<Seats->GetInstanceCount();++J){
+      FTransform Seat;
+      if(Seats->GetInstanceTransform(J,Seat,true)&&Seat.GetLocation().Equals(End,.12)&&
+         FMath::Abs(Seat.GetScale3D().Z-.059)<.0001)return true;
+    }
+    return false;
+  };
+  auto End=[](const FTransform& Part,int Side){return Part.TransformPosition(FVector(0,0,Side*50));};
+  const bool Fork=Id==1||Id==4||Id==7||Id==8;
+  for(int I=0;Fit&&I<Corners;++I){
+    const FTransform Arm=V->SuspensionParts[I*4+3]->GetComponentTransform();
+    const FVector A=End(Arm,-1),Ball=End(Arm,1);
+    const FVector Local=V->GetActorTransform().InverseTransformPosition(A);
+    const float Rest=100.f*(V->SpecValue(TEXT("tireRadius"))+V->SpecValue(TEXT("factoryPortalLiftM"))-V->SpecValue(TEXT("cgHeight")));
+    Fit&=AtSeat(A)&&FMath::Abs(Local.Z-Rest+(Id==8?6:4))<.12;
+    int Links=0;
+    FVector B=FVector::ZeroVector;
+    for(int J=0;J<Rods->GetInstanceCount();++J){
+      FTransform Link;
+      if(Rods->GetInstanceTransform(J,Link,true)&&End(Link,1).Equals(Ball,.12)&&AtSeat(End(Link,-1))){
+        B=End(Link,-1);
+        Links++;
+      }
+    }
+    Fit&=Links==1;
+    if(Fork&&Links==1){
+      for(int K=0;K<2;K++){
+        const auto* Branch=V->HubDetails[I*4+K].Get();
+        Fit&=Branch->IsVisible()&&AtSeat(End(Branch->GetComponentTransform(),-1));
+      }
+      const FVector Foot=End(V->SuspensionParts[I*4]->GetComponentTransform(),-1);
+      int Found=0;
+      for(int J=0;J<Pins->GetInstanceCount();++J){
+        FTransform Pin;
+        if(Pins->GetInstanceTransform(J,Pin,true)&&Pin.GetLocation().Equals(Foot,.12)&&
+            FMath::Abs(Pin.GetScale3D().X-.081)<.0001)++Found;
+      }
+      Fit&=Found==1&&Foot.Equals(FMath::Lerp((A+B)*.5,Ball,.71),.12);
+    }
+    if(Fit)Joined++;
+  }
+  Check(Label+TEXT("independent suspension eyes and damper feet meet the actual mounts"),Fit&&Joined==Corners,Joined);
+}
+
 void GearChecks(ATerraVehicle* V,int Stage,const FString& Label,TFunctionRef<void(const FString&,bool,float)> Check){
   bool Loaded=V->RunningGearMeshes.Num()==9,Finite=Loaded,Lightweight=Loaded;
   int Instances=0,Rotors=0;
@@ -287,8 +344,25 @@ void SpinChecks(ATerraVehicle* V,TFunctionRef<void(const FString&,bool,float)> C
         Caliper->GetComponentLocation().Equals(WheelCenter,.1f)&&
         Caliper->GetStaticMesh()->GetName()==Base+(I%2?TEXT("_caliper_right"):TEXT("_caliper"));
   }
+  MountCheck(V,Label,Check);
   const float Midpoint=(V->AxleOffsetM(0)+V->AxleOffsetM(V->AxleCount()-1))*50.f;
   const float Drop=V->SpecValue(TEXT("cgHeight"))*100.f;
+  if(V->VehicleIndex==0||V->VehicleIndex==1||V->VehicleIndex==7||V->VehicleIndex==8){
+    const auto* Plates=V->UnderbodyMeshes.IsValidIndex(1)?V->UnderbodyMeshes[1].Get():nullptr;
+    const float Front=V->AxleOffsetM(0)*100.f;
+    int Extra=0,Cells=0;
+    for(int I=0;Plates&&I<Plates->GetInstanceCount();++I){
+      FTransform T;
+      if(!Plates->GetInstanceTransform(I,T,false)){++Extra;continue;}
+      const FVector Size=T.GetScale3D()*100.;
+      if(Size.Y>56.&&T.GetLocation().X>Front+15.)++Extra;
+      if(V->VehicleIndex==7&&Size.Y>99.&&FMath::Abs(T.GetLocation().X-Midpoint)<95.){
+        if(T.GetLocation().Z+Drop-Size.Z*.5>25.7)++Cells;
+      }
+    }
+    Check(Label+TEXT("front pressing has no second bumper below it"),Plates&&Extra==0,Extra);
+    if(V->VehicleIndex==7)Check(Label+TEXT("EQ tray reinforcement stays behind the composite plate"),Cells==5,Cells);
+  }
   const auto* Pipes=V->UnderbodyMeshes.IsValidIndex(2)?V->UnderbodyMeshes[2].Get():nullptr;
   auto Termination=[&](const FVector& End,float Outer){
     int Count=0;
@@ -424,6 +498,7 @@ bool Tick(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bool,float)
     if(Stage>0){const float Lift[]={0,.08f,.13f,.18f};const float Step=(Lift[Stage]-Lift[Stage-1])*(V->SpecValue(TEXT("factoryPortalLiftM"))>0?.18f:1.f);
       Check(Label+TEXT("physical clearance follows the selected retrofit or factory reinforcement calibration"),Height>State.PreviousHeight+.001f&&FMath::Abs(Height-State.PreviousHeight-Step)<.025f,(Height-State.PreviousHeight)/.0254f);}
     GearChecks(V,Stage,Label,Check);
+    MountCheck(V,Label,Check);
     State.PreviousHeight=Height;
     UE_LOG(LogTemp,Display,TEXT("TERRA_MECHANICAL vehicle=%d stage=%d massLb=%.2f rideIn=%.3f expectedIn=%.3f portalIn=%.3f reduction=%.2f inertia=%.3f"),Vehicle,Stage,V->Mass*2.2046226f,Height/.0254f,V->ExpectedRideHeight()/.0254f,V->PortalLift()/.0254f,V->PortalReduction(),V->WheelInertia());
     if(Stage==0){V->TestBrake=0;V->TestThrottle=.35f;V->TestSteer=.25f;State.Phase=4;State.Time=0;}
