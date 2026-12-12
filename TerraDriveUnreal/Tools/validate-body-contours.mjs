@@ -57,8 +57,15 @@ for(const index of [2,5]){
   assert.ok(hit,spec.name+' physical contour probe reaches a solid surface');
   const point=view.body.worldToLocal(hit.point.clone());assert.ok(point.toArray().every(Number.isFinite));return point;
  };
- const faceY=index===2?.63:.90;
- const middle=ray([0,faceY,3],[0,0,-1]),corner=ray([.75,faceY,3],[0,0,-1]);
+ // On the Performante the lower lip of the lamp now passes through the
+ // former probe. Keep checking the visible lip, then measure the painted panel
+ // sweep along the unbroken strip below it, out to the wing return.
+ if(index===5){
+  const trim=ray([0,.90,3],[0,0,-1]).z-ray([.75,.90,3],[0,0,-1]).z;
+  add('Urus shield to headlamp return has independent depth',trim>inch*3.25&&trim<inch*4.25,trim/inch);
+ }
+ const faceY=index===2?.63:.855,flank=index===2?.75:.82;
+ const middle=ray([0,faceY,3],[0,0,-1]),corner=ray([flank,faceY,3],[0,0,-1]);
  const noseSweep=middle.z-corner.z;
  add(spec.name+' nose wraps back around the corners',noseSweep>inch*5&&noseSweep<inch*11,noseSweep/inch);
  const rearY=index===2?.88:1.0;
@@ -82,6 +89,6 @@ for(const index of [2,5]){
  }
  measured.push({vehicle:spec.name,noseCornerSweepIn:noseSweep/inch,rearCornerSweepIn:rearSweep/inch});view.dispose();
 }
-const report={kind:'source-geometry',revision:11,nativeAcceptance:false,displayUnits:'imperial',checks,measured,pass:true};
+const report={kind:'source-geometry',revision:12,nativeAcceptance:false,displayUnits:'imperial',checks,measured,pass:true};
 fs.writeFileSync(new URL('../docs/body-contour-validation.json',import.meta.url),JSON.stringify(report,null,2)+'\n');
 console.log(JSON.stringify(report));
