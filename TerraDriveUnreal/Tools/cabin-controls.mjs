@@ -326,9 +326,11 @@ function mercedes(g,m,cfg){
 }
 
 function raceCab(g,m){
-  const frame=toward([0,2.508,.535]);
+  // Keep the bezel between the wheel and the cross tube. The alloy
+  // foot must meet the back of the pod instead of crossing the dial.
+  const frame=toward([0,2.498,.535]);
   relief(g,m.black,'tach-pod',frame,oval(0,0,.057),-.063,.003);
-  dial(g,m,[0,2.508,.529],.042);
+  dial(g,m,[0,2.498,.529],.042);
   const right=new T.Group();
   g.add(right);right.position.set(-.337,2.498,.327);right.rotation.y=-.39;
   box(right,m.hide,[0,0,0],[.284,.152,.041],.014);
@@ -362,7 +364,7 @@ function raceCab(g,m){
     curve(g,m.black,[[s*.521,2.438,.450],[s*.497,2.334,.457],[s*.414,2.280,.514],[s*.317,2.254,.620]],.008);
   }
   line(g,m.alloy,[[0,2.325,.618],[0,2.330,.82]],.043);
-  line(g,m.alloy,[[0,2.487,.539],[0,2.438,.470]],.014);
+  line(g,m.alloy,[[0,2.475,.577],[0,2.409,.480]],.011);
   return [0,2.325,.618];
 }
 

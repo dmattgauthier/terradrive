@@ -137,7 +137,14 @@ function inspect(spec){
       if(hit)receipt.push([i,name(hit)]);
     }
     readings[key]=12-receipt.length;
-    ok(receipt.length<=1,key+' occlusion '+JSON.stringify(receipt));
+    if(id==='monster'&&key==='left'){
+      for(const r of [.60,.85,.94])for(let j=1;j<=64;j++){
+        const q=new T.Vector3().fromBufferAttribute(p,j).multiplyScalar(r).applyMatrix4(o.matrixWorld);
+        const hit=first(driver,q);
+        ok(!hit,'tach rim behind '+name(hit));
+      }
+    }
+    ok(receipt.length===0,key+' occlusion '+JSON.stringify(receipt));
   }
   assert.ok(readings.left!==undefined&&readings.right!==undefined,id+' dial pair');
   assert.ok(readings.radio!==undefined||id==='monster');
