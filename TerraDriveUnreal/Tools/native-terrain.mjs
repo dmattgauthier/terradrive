@@ -1,5 +1,6 @@
 // The browser terrain is preserved. This native-only grading pass cuts/fills a
 // narrow quarry service trail into the same height field used by tire physics.
+import {copperDunes} from './copper-dunes.mjs';
 import {Terrain as BrowserTerrain} from '../../TerraDrive-v1.13/dist/src/terrain.js';
 import * as T from '../../TerraDrive-v1.13/dist/vendor/three.module.js';
 import {QUARRY_TRAIL_POINTS} from './quarry-trail.mjs';
@@ -21,10 +22,12 @@ export class Terrain extends BrowserTerrain {
    }
    return {x:p.x,y:p.y,h:sum/weight};
   });
+  this.duneOffset=copperDunes(raw,(x,y)=>this.surfaceAt(-y,x)==='sand',this.zones.find(z=>z.id==='sand').spawn);
   this.gradeVersion='slate-rim-heightfield-1';
  }
  heightAt(x,z){
   let original=super.heightAt(x,z);const px=z,py=-x;
+  if(this.duneOffset&&px<60&&py< -110)return original+this.duneOffset(px,py);
   if(px> -149&&px< -65&&py> -77&&py< -25)original=deepMudHeight(px,py,original);
   if(!this.gradeLine||px<70||px>300||py< -375||py> -140)return original;
   let best=Infinity,grade=original,along=0,index=0;
@@ -49,7 +52,8 @@ export class Terrain extends BrowserTerrain {
    sample.height=this.heightAt(x,z);sample.surface='mud';
    sample.waterDepth=Math.max(sample.waterDepth||0,(DEEP_MUD.waterLevel-sample.height)*wet);
   }
-  if(!this.gradeLine||z<70||z>300||x<140||x>375)return sample;
+  const onDune=sample.surface==='sand'&&this.duneOffset;
+  if(!onDune&&(!this.gradeLine||z<70||z>300||x<140||x>375))return sample;
   sample.height=this.heightAt(x,z);
   const e=.20,dx=(this.heightAt(x+e,z)-this.heightAt(x-e,z))/(2*e),dz=(this.heightAt(x,z+e)-this.heightAt(x,z-e))/(2*e),length=Math.hypot(dx,1,dz);
   sample.normal={x:-dx/length,y:1/length,z:-dz/length};return sample;

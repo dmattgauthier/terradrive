@@ -1,0 +1,52 @@
+// Positions in metres. Use the real slope even on faces that turn back
+// towards the basin. Let far photographs converge to broad geological tones.
+struct RangeWeather {
+  float hash(float2 xy){
+    float3 h=frac(float3(xy.xyx)*float3(.1031,.11369,.13787));
+    h+=dot(h,h.yzx+19.19);
+    return frac((h.x+h.y)*h.z);
+  }
+  float noise(float2 p){
+    float2 i=floor(p),t=frac(p);
+    t=t*t*(3-2*t);
+    return lerp(lerp(hash(i),hash(i+float2(1,0)),t.x),
+                lerp(hash(i+float2(0,1)),hash(i+1),t.x),t.y);
+  }
+};
+RangeWeather f;
+float3 p=World*.01,n=normalize(GeoNormal);
+float2 xy=p.xy;
+float2 across=float2(.74,.673);
+float shoulder=dot(xy,across);
+float warp=f.noise(xy*.0092)*19+f.noise(xy*.034)*6.6;
+float2 bed=float2((p.z+warp+shoulder*.14)*.184,shoulder*.012);
+float faces=f.noise(xy*.034+p.z*.014);
+float broad=f.noise(.0073*xy);
+float strata=f.noise(bed);
+float seams=f.noise(bed*float2(3.9,2.3));
+float grain=f.noise(xy*.32+p.z*.26);
+float rock=smoothstep(.10,.46,1-n.z+faces*.20+strata*.10-.14);
+rock=max(rock,smoothstep(66,153,p.z+52*(faces-.5)));
+float canopy=smoothstep(.34,.71,.55*broad+.45*faces)*smoothstep(.64,.94,n.z);
+float3 slope=lerp(float3(.193,.147,.079),float3(.101,.122,.050),faces);
+slope=lerp(slope,float3(.034,.058,.033),canopy);
+float3 cliff=lerp(float3(.089,.088,.092),float3(.244,.227,.187),strata);
+cliff=lerp(cliff,cliff*float3(.82,.91,1.13),broad)*(.76+.41*seams);
+float3 axis=pow(abs(n),4);
+axis/=dot(axis,1);
+float3 scree=Texture2DSample(Stone,StoneSampler,p.yz*.28).rgb*axis.x
+           + Texture2DSample(Stone,StoneSampler,p.xz*.28).rgb*axis.y
+           + Texture2DSample(Stone,StoneSampler,p.xy*.28).rgb*axis.z;
+float3 roots=Texture2DSample(Forest,ForestSampler,p.xy*.41).rgb;
+float footprint=max(length(ddx(p)),length(ddy(p)));
+float closeUp=1-smoothstep(.08,.61,footprint);
+float3 substrate=lerp(slope,cliff,rock);
+float3 photo=lerp(roots*float3(.94,1.20,.88),scree*float3(.94,.99,1.36),rock);
+float3 ground=lerp(substrate,photo,closeUp*.48)*(.68+.58*broad+.15*grain);
+float shelter=dot(n.xy,float2(.72,-.69));
+// South- and west-facing faces melt first. Hold snow on benches and
+// drainage lines well below the top. Leave steep bluffs exposed.
+float deposit=p.z-194+shelter*40+(broad-.5)*75+(faces-.5)*35
+               +(seams-.5)*21+(grain-.5)*14;
+float snow=smoothstep(-15,11,deposit)*smoothstep(.39,.79,n.z+.16*seams-.13);
+return lerp(ground,float3(.69,.745,.79)*(.88+.12*grain+.08*seams),snow);

@@ -47,6 +47,7 @@
 #include "TerraRutValidation.h"
 #include "TerraRutTransitionValidation.h"
 #include "TerraPerimeterValidation.h"
+#include "TerraHabitatValidation.h"
 #include "TerraChallengeValidation.h"
 #include "TerraRockCrawlValidation.h"
 #include "TerraGraniteFitValidation.h"
@@ -312,7 +313,10 @@ void ATerraGameMode::Tick(float Dt) {
   if(Stage==0&&FParse::Param(FCommandLine::Get(),TEXT("TerraModelHeroOnly"))){ModelVehicle=0;FParse::Value(FCommandLine::Get(),TEXT("TerraModelHeroVehicle="),ModelVehicle);ModelVehicle=FMath::Clamp(ModelVehicle,0,ATerraVehicle::VehicleCount-1);Next(64);}
   if(Stage==0&&FParse::Param(FCommandLine::Get(),TEXT("TerraGroundOnly")))Next(66);
   if(Stage==0&&FParse::Param(FCommandLine::Get(),TEXT("TerraTransitionsOnly")))Next(80);
-  if(Stage==0&&FParse::Param(FCommandLine::Get(),TEXT("TerraTerrainDetailOnly")))Next(84);
+  if(Stage==0&&FParse::Param(FCommandLine::Get(),TEXT("TerraTerrainDetailOnly"))){
+    if(!TerraHabitatValidation::Tick(V,Dt,Check,Capture))return;
+    Next(84);
+  }
   if(Stage==0&&FParse::Param(FCommandLine::Get(),TEXT("TerraLockersOnly")))Next(16);
   if(Stage==0&&FParse::Param(FCommandLine::Get(),TEXT("TerraDescentOnly")))Next(119);
   if(Stage==0&&(FParse::Param(FCommandLine::Get(),TEXT("TerraRenderOnly"))||FParse::Param(FCommandLine::Get(),TEXT("TerraPerfOnly"))))Next(69);

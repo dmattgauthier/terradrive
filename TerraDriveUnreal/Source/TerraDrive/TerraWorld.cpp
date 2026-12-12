@@ -8,18 +8,10 @@
 #include "TerraGroundGrid.h"
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
-#include "Components/DirectionalLightComponent.h"
-#include "Components/ExponentialHeightFogComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "Components/SkyLightComponent.h"
-#include "Engine/DirectionalLight.h"
-#include "Engine/ExponentialHeightFog.h"
-#include "Engine/SkyLight.h"
-#include "Engine/StaticMeshActor.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
-#include "Engine/TextureCube.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -630,40 +622,7 @@ void ATerraWorld::BeginPlay() {
     ZoneNames.Add(O->GetStringField(TEXT("name")));
   }
   LoadScenery();
-  auto *Sun = GetWorld()->SpawnActor<ADirectionalLight>(FVector(0, 0, 10000),
-                                                        FRotator(-36, -44, 0));
-  Sun->GetLightComponent()->SetIntensity(4.f);
-  Sun->GetLightComponent()->SetLightColor(FLinearColor(1, .91, .78));
-  // A soft, unshadowed ground-bounce light keeps the underside of the loop
-  // and an inverted vehicle readable in this non-baked procedural world.
-  auto *Bounce = GetWorld()->SpawnActor<ADirectionalLight>(FVector(0,0,-10000),FRotator(62,140,0));
-  Bounce->GetLightComponent()->SetMobility(EComponentMobility::Movable);
-  Bounce->GetLightComponent()->SetIntensity(.65f);
-  Bounce->GetLightComponent()->SetLightColor(FLinearColor(.74f,.68f,.60f));
-  Bounce->GetLightComponent()->SetCastShadows(false);
-  auto *Sky = GetWorld()->SpawnActor<ASkyLight>();
-  Sky->GetLightComponent()->SetMobility(EComponentMobility::Movable);
-  Sky->GetLightComponent()->SetIntensity(.45f);
-  Sky->GetLightComponent()->SourceType=SLS_SpecifiedCubemap;
-  Sky->GetLightComponent()->SetCubemap(LoadObject<UTextureCube>(nullptr,TEXT("/Game/Textures/kloofendal_48d_partly_cloudy_puresky_1k")));
-  // Ground bounce keeps downward-facing surfaces readable inside the loop.
-  // The default black lower hemisphere makes the inverted car disappear.
-  Sky->GetLightComponent()->SetLowerHemisphereColor(FLinearColor(.16f,.14f,.11f));
-  Sky->GetLightComponent()->bRealTimeCapture = false;
-  auto *Fog = GetWorld()->SpawnActor<AExponentialHeightFog>();
-  Fog->GetComponent()->SetFogDensity(.006f);
-  Fog->GetComponent()->SetFogInscatteringColor(FLinearColor(.48, .61, .72));
-  // A native sky dome gives the skylight something to capture.
-  auto *Dome = GetWorld()->SpawnActor<AStaticMeshActor>();
-  Dome->GetStaticMeshComponent()->SetStaticMesh(LoadObject<UStaticMesh>(
-      nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere")));
-  Dome->SetActorScale3D(FVector(19000));
-  Dome->GetStaticMeshComponent()->SetCollisionEnabled(
-      ECollisionEnabled::NoCollision);
-  Dome->GetStaticMeshComponent()->SetCastShadow(false);
-  Dome->GetStaticMeshComponent()->SetMaterial(
-      0,
-      LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Sky")));
+  InstallSky();
   Ready = true;
   UE_LOG(LogTemp, Display,
          TEXT("TERRA_WORLD_READY terrain=%d trees=%d zones=%d"), N, Trees.Num(),
@@ -1108,6 +1067,12 @@ void ATerraWorld::LoadScenery() {
     C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     C->SetMobility(EComponentMobility::Movable);
     C->SetNumCustomDataFloats(3);
+    bool Backdrop=false;
+    if(O->TryGetBoolField(TEXT("backdrop"),Backdrop)&&Backdrop){
+      C->ComponentTags.Add(TEXT("TerraHorizon"));
+      C->SetCanEverAffectNavigation(false);
+      C->SetCastShadow(false);
+    }
     C->RegisterComponent();
     Scenery.Add(C);
     for (auto V : O->GetArrayField(TEXT("instances"))) {
@@ -1304,7 +1269,7 @@ float ATerraWorld::VegetationCoverage(FVector P) const{
   // instance. Eight metres covers the source pivots of the installed tufts
   // and shrubs; their actual transformed footprint determines the result.
   constexpr float Reach=800.f;
-  float Coverage=0;
+  float Coverage=MeadowCover(P);
   for(int X=FMath::FloorToInt((P.X-Reach)/400);X<=FMath::FloorToInt((P.X+Reach)/400);++X)
     for(int Y=FMath::FloorToInt((P.Y-Reach)/400);Y<=FMath::FloorToInt((P.Y+Reach)/400);++Y){
       const auto* Entries=PlantGrid.Find({X,Y});if(!Entries)continue;
@@ -1331,6 +1296,7 @@ float ATerraWorld::VegetationCoverage(FVector P) const{
   return Coverage;
 }
 void ATerraWorld::CrushPlants(FVector P,FVector F,float HalfW,float HalfL,float Strength){
+  PressMeadow(P,F,HalfW,HalfL,Strength);
   const float Radius=FMath::Max(HalfW,HalfL)+35;
   const FVector Side(-F.Y,F.X,0);
   for(int X=FMath::FloorToInt((P.X-Radius)/400);X<=FMath::FloorToInt((P.X+Radius)/400);++X)
@@ -1368,6 +1334,8 @@ void ATerraWorld::Tick(float Dt) {
   if (!Ready)
     return;
   ++SoilWorldTick;
+  UpdateSky(Dt);
+  UpdateMeadow();
   TSet<FIntPoint> HandoffChunks;int Promoted=0;
   for(auto& Pair:Detail)if(!Pair.Value.CoarseReplaced&&GroundRendererReady(Pair.Value.Mesh)){
     Pair.Value.CoarseReplaced=true;++Promoted;
@@ -1481,6 +1449,7 @@ void ATerraWorld::ResetSoil() {
   for(auto& Old:RetiredSoilMeshes)if(IsValid(Old.Mesh))Old.Mesh->DestroyComponent();
   RetiredSoilMeshes.Empty();
   SoilCache.Empty();
+  RecoverMeadow();
   TireMarks.Empty();NextMark=0;SkidMarkCount=SoftMarkCount=0;BreakTireMarks();
   if(TireMarkMesh)TireMarkMesh->ClearAllMeshSections();
   BodyMarks.Empty();BodyMarkSequence=0;NextBodyMark=0;BodyMarksDirty=false;

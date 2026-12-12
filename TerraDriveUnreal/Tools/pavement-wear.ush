@@ -1,0 +1,16 @@
+// UV.x runs across the contact patch, UV.y in accumulated metres.
+// Transfer, end taper and lateral scrub blend the trail into the base.
+float u = UV.x;
+float v = UV.y;
+float shoulder = min(u, 1.0 - u);
+float2 cell = float2(u * 79.0, v * 44.0);
+float3 p = frac(floor(cell).xyx * float3(.1031,.1030,.0973));
+p += dot(p, p.yzx + 33.33);
+float tooth = frac((p.x + p.y) * p.z) - .5;
+float close = 1.0 - smoothstep(.5, 2., max(fwidth(cell.x), fwidth(cell.y)));
+float edge = smoothstep(.01,.19,shoulder + .107 * tooth * close);
+float s = 4.0 * u + .04 * sin(11. * v) + .012 * tooth * close;
+float rib = 1.0 - smoothstep(.018,.073,abs(frac(s+.5) - .5));
+float visible = (1.0 - smoothstep(.06,.35,fwidth(s))) * (1.0 - Deposit.b);
+float groove = lerp(.96, .96 - .45 * rib + .07 * sin(u * 94.+ v * 8.), visible);
+return saturate(Deposit.r * smoothstep(.0, .86, Deposit.g) * edge * (groove + .29 * tooth * close));

@@ -108,6 +108,7 @@ try{
  if($SavedBuild){$taskExpected+=9} # One saved-profile check per real-time pose.
  if($QuarrySurvey){$taskExpected+=9}
  if($ArtVehicle -ge 0){$taskExpected=11}
+ if($Mode -eq 'Detail'){$taskExpected+=44}
  if($Mode -eq 'Rollover'){
   $taskQuick=$RolloverQuickVehicle -ge 0
   $taskExpected=if($RolloverInPlace){100}elseif($taskQuick){91}else{685}
@@ -160,6 +161,11 @@ try{
  }
  if($Mode -eq 'Carcass'){$taskExpectedCaptures=@('native-carcass-low.png','native-carcass-road.png','native-carcass-high.png','native-underbody-g580.png','native-underbody-g63-sixwheel.png','native-underbody-wrangler-stock.png','native-underbody-wrangler-quad-portal.png','native-underbody-wrangler-single.png','native-underbody-urus.png','native-underbody-urus-quad.png')}
  if($Mode -eq 'RockCrawl'){$taskExpectedCaptures=@('rock-crawl-menu.png','rock-crawl-high-open.png','rock-crawl-low-open.png','rock-crawl-low-locked.png','rock-crawl-low-open-bench.png','rock-crawl-finish.png')}
+ if($Mode -eq 'Detail'){
+  $taskExpectedCaptures+=@('pasture-before.png','pasture-contact.png','pasture-track.png','mountain-approach.png','pasture-return.png',
+    'road-transfer.png','straight-sun.png','straight-overcast.png','straight-driver.png','pine-sign.png',
+    'copper-approach.png','copper-crest.png','copper-descent.png','copper-ruts.png')
+ }
  if($Mode -eq 'Perimeter'){
   $taskExpectedCaptures=@('perimeter-finish.png')
   foreach($taskSector in 0..10){$taskExpectedCaptures+=('perimeter-sector-{0:00}.png' -f $taskSector)}

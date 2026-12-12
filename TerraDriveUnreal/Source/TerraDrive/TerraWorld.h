@@ -67,9 +67,9 @@ struct FTerraTree {
   TArray<FTransform> Original;
 };
 struct FTerraTireMark {
-  FVector A,B,Side;
-  float Width=28,Phase=0;
-  uint8 Surface=0;
+  FVector A,B,StartEdge,EndEdge;
+  float Phase=0,StartInk=0,EndInk=0,Smear=0;
+  bool FeatherStart=true,FeatherEnd=true,Burn=false;
 };
 struct FTerraCrushable {
   UInstancedStaticMeshComponent *Mesh=nullptr;
@@ -123,7 +123,8 @@ public:
   void ActivateSoil(FVector P,float RadiusCM=350);
   bool HasVisibleSoilCoverage(FVector P,float RadiusCM=350) const;
   void TireMark(int Wheel,FVector Point,FVector Forward,float Width,float Slip,
-      float LongSpeed,float LateralSpeed,bool Grounded,bool Constructed,float Dt);
+      float LongSpeed,float LateralSpeed,bool Grounded,bool Constructed,float Dt,
+      float RelativeLoad=1.f,float Footprint=.18f);
   void BreakTireMarks();
   int TireMarkCount() const { return TireMarks.Num(); }
   int SkidMarkCount=0,SoftMarkCount=0;
@@ -154,6 +155,13 @@ public:
   bool IsLooseGround(FVector P) const;
 
 private:
+  friend struct FTerraMeadow;
+  TSharedPtr<struct FTerraMeadow> Meadow;
+  void UpdateMeadow();
+  float MeadowCover(FVector P) const;
+  void PressMeadow(FVector P,FVector F,float HalfW,float HalfL,float Strength);
+  void RecoverMeadow();
+
   TArray<float> Heights, Water;
   TArray<float> GardenHeights;
   bool GardenGeologyLoaded=false;
@@ -172,6 +180,9 @@ private:
   TMap<FIntPoint, UProceduralMeshComponent *> Ground;
   TArray<FTerraRetiredSoilMesh> RetiredSoilMeshes;
   uint64 SoilWorldTick=0;
+  TSharedPtr<struct FTerraParkLight> ParkLight;
+  void InstallSky();
+  void UpdateSky(float Dt);
   UPROPERTY() TArray<TObjectPtr<UMaterialInterface>> Materials;
   UPROPERTY() TObjectPtr<UMaterialInterface> GroundBlendMaterial;
   UPROPERTY() TArray<TObjectPtr<UInstancedStaticMeshComponent>> Scenery;
@@ -188,6 +199,7 @@ private:
   void LoadScenery();
   TArray<FTerraTireMark> TireMarks;
   FVector LastMark[6];
+  int LastPatch[6]={};
   bool MarkConnected[6]={},MarksDirty=false;
   float MarkPhase[6]={};
   int NextMark=0,ThrottleMarkRefresh=0;

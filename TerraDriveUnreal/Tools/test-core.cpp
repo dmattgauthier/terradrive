@@ -1,6 +1,7 @@
 #include "../Source/TerraDrive/TerraSimCore.h"
 #include "../Source/TerraDrive/TerraTireCarcass.h"
 #include "../Source/TerraDrive/TerraTreadContact.h"
+#include "../Source/TerraDrive/TerraPavement.h"
 #include "../Source/TerraDrive/TerraUpgrades.h"
 #include "../Source/TerraDrive/TerraContact.h"
 #include "../Source/TerraDrive/TerraUnits.h"
@@ -733,6 +734,25 @@ int main(){
         "a sedan has less physical bump travel than the Hummer");
     check(TerraSim::SuspensionBumpTravel(.24f,.21f)>TerraSim::SuspensionBumpTravel(.24f,0)+.09f,
         "suspension upgrades add usable compression travel as well as droop");
+    {
+        using TerraSim::RubberTransfer;
+        using TerraSim::RubberSpanM;
+        const float lock=RubberTransfer(-1,14,0,1,false);
+        const float scrub=RubberTransfer(0,0,4,1,false);
+        check(RubberTransfer(0,35,0,1,false)==0,"free rolling tire does not stain asphalt");
+        check(RubberTransfer(.2f,15,-1.1f,1,false)==0,"contact below either sliding threshold remains clean");
+        check(scrub>.1f&&lock>scrub&&lock<.8f,"sideways scrub and braking distribute rubber by sliding speed");
+        check(RubberTransfer(-1,14,0,0,false)==0,"an unloaded tire does not leave a trace");
+        check(RubberTransfer(-1,-14,0,1,false)==lock,"reverse slide leaves the same optical density");
+        check(RubberTransfer(-1,14,0,1,true)<lock,"wet pavement retains less of the sliding rubber");
+        check(RubberTransfer(-1,14,0,.25f,false)<lock,"inside wheel unloading lightens its trace");
+        check(RubberTransfer(2,0,0,1,false)>0,"spinning at rest can deposit rubber");
+        const float w=RubberSpanM(.3f,.14f,1);
+        check(std::abs(w-.273f)<1e-5f&&RubberSpanM(.3f,.14f,-1)==w,"forward and reverse show full tread width");
+        check(RubberSpanM(.3f,.14f,0)==.14f,"broadside slide leaves a finite ribbon at footprint length");
+        const float diagonal=RubberSpanM(.3f,.14f,.5f);
+        check(diagonal>.14f&&diagonal<w,"width blends continuously with yaw");
+    }
     for(float dt:{1.f/120,1.f/30,1.f/20}){
         // Coast over a road/loose-ground boundary through the actual tire
         // solver. Changing grip/resistance alone must not become an impulse

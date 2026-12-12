@@ -1,23 +1,38 @@
-"""Masked, lit tire rubber and tread impressions. Geometry follows soil height."""
-for name,road in [('TireSkid',True),('TireImprint',False)]:
-    dest='/Game/Materials/'+name
-    m=lib.load_asset(dest) if lib.does_asset_exist(dest) else tools.create_asset(name,'/Game/Materials',unreal.Material,unreal.MaterialFactoryNew())
+"""Lit rubber transfer on pavement. Loose soil uses the terrain itself."""
+def make_paved_skid():
+    name = 'TireSkid'
+    dest = '/Game/Materials/' + name
+    m = lib.load_asset(dest) if lib.does_asset_exist(dest) else tools.create_asset(
+        name, '/Game/Materials', unreal.Material, unreal.MaterialFactoryNew())
     edit.delete_all_material_expressions(m)
-    m.set_editor_property('two_sided',True)
-    m.set_editor_property('blend_mode',unreal.BlendMode.BLEND_MASKED)
-    m.set_editor_property('opacity_mask_clip_value',.4)
-    color=edit.create_material_expression(m,unreal.MaterialExpressionVertexColor,-450,0)
-    edit.connect_material_property(color,'RGB',unreal.MaterialProperty.MP_BASE_COLOR)
-    uv=edit.create_material_expression(m,unreal.MaterialExpressionTextureCoordinate,-450,150)
-    custom=edit.create_material_expression(m,unreal.MaterialExpressionCustom,-150,150)
-    custom.set_editor_property('output_type',unreal.CustomMaterialOutputType.CMOT_FLOAT1)
-    item=unreal.CustomInput();item.set_editor_property('input_name','UV');custom.set_editor_property('inputs',[item])
-    custom.set_editor_property('code',
-        'float edge=smoothstep(0,.09,min(UV.x,1-UV.x)); return edge*(.72+.28*sin(UV.x*77+sin(UV.y*24)));' if road else
-        'float u=UV.x;float v=frac(UV.y*8+abs(u-.5)*1.2);float rib=step(.14,frac(u*5));return step(.14,v)*step(v,.88)*rib*step(.025,u)*step(u,.975);')
-    edit.connect_material_expressions(uv,'',custom,'UV')
-    edit.connect_material_property(custom,'',unreal.MaterialProperty.MP_OPACITY_MASK)
-    for prop,value in [(unreal.MaterialProperty.MP_ROUGHNESS,.96),(unreal.MaterialProperty.MP_SPECULAR,.06)]:
-        node=edit.create_material_expression(m,unreal.MaterialExpressionConstant,-100,350)
-        node.set_editor_property('r',value);edit.connect_material_property(node,'',prop)
-    edit.recompile_material(m);lib.save_loaded_asset(m)
+    m.set_editor_property('two_sided', True)
+    m.set_editor_property('blend_mode', unreal.BlendMode.BLEND_TRANSLUCENT)
+    m.set_editor_property('translucency_lighting_mode', unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING)
+    custom = edit.create_material_expression(m, unreal.MaterialExpressionCustom, -320, 120)
+    with open(os.path.join(root, 'Tools', 'pavement-wear.ush'), encoding='utf8') as shader:
+        custom.set_editor_property('code', shader.read())
+    custom.set_editor_property('output_type', unreal.CustomMaterialOutputType.CMOT_FLOAT1)
+    pins = []
+    for key in ('UV', 'Deposit'):
+        pin = unreal.CustomInput()
+        pin.set_editor_property('input_name', key)
+        pins.append(pin)
+    custom.set_editor_property('inputs', pins)
+    uv = edit.create_material_expression(m, unreal.MaterialExpressionTextureCoordinate, -650, 100)
+    ink = edit.create_material_expression(m, unreal.MaterialExpressionVertexColor, -650, 260)
+    if not (edit.connect_material_expressions(uv, '', custom, 'UV') and
+            edit.connect_material_expressions(ink, 'RGB', custom, 'Deposit') and
+            edit.connect_material_property(custom, '', unreal.MaterialProperty.MP_OPACITY)):
+        raise RuntimeError('Cannot bind tire mark vertex data')
+    for prop, value, y in [(unreal.MaterialProperty.MP_BASE_COLOR, .023, -360),
+                           (unreal.MaterialProperty.MP_ROUGHNESS, .89, -210),
+                           (unreal.MaterialProperty.MP_SPECULAR, .09, -60)]:
+        channel = edit.create_material_expression(m, unreal.MaterialExpressionConstant, -330, y)
+        channel.set_editor_property('r', value)
+        if not edit.connect_material_property(channel, '', prop):
+            raise RuntimeError('Cannot bind tire mark finish')
+    edit.recompile_material(m)
+    lib.save_loaded_asset(m)
+
+
+make_paved_skid()
