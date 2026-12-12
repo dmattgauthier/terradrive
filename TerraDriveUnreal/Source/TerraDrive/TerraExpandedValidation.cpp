@@ -492,10 +492,15 @@ bool Tick(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bool,float)
       CheckStockTireClearance(V,*Spec,{TEXT("rear reservoirs"),TEXT("rearReservoirSlots"),3},Check);
     }
     CheckStockTireClearance(V,*Spec,{*Id,nullptr,0},Check);
-    bool Mounted=V->Body->GetStaticMesh()&&V->Rims.Num()==V->WheelCount();
+    // Check against the authored tire specification independently of
+    // the garage's mesh-selection flag and loaded assets.
+    const bool Staggered=Spec->HasField(TEXT("rearTireSize"));
+    bool Mounted=V->Body->GetStaticMesh()&&V->Rims.Num()==V->WheelCount()&&
+          Spec->GetBoolField(TEXT("staggeredRims"))==Staggered;
     for(int I=0;I<V->Rims.Num();++I){
       const auto* Rim=V->Rims[I]->GetStaticMesh().Get();
-      const FString Expected=Spec->GetStringField(TEXT("asset"))+(I%2?TEXT("_rim_right"):TEXT("_rim"));
+      const FString Expected=Spec->GetStringField(TEXT("asset"))+
+          (Staggered&&I>=2?TEXT("_rear"):TEXT(""))+(I%2?TEXT("_rim_right"):TEXT("_rim"));
       Mounted&=Rim&&Rim->GetName()==Expected;
     }
     Test(TEXT("body and independent rim meshes are cooked"),Mounted);
