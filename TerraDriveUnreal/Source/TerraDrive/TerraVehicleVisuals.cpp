@@ -781,11 +781,11 @@ void ATerraVehicle::UpdateVisualDetails(){
         Rod(5,SpringFoot-Pin*3.,SpringFoot+Pin*3.,4.05f);
         for(const FVector& Tip:{A-Pin*3.,B+Pin*3.})Rod(1,Tip-Pin*.95,Tip+Pin*.95,1.56f);
         for(const FVector& Eye:{ArmA,Ahead}){
-          const FVector D=LowerBall-Eye;
-          const auto Q=FRotationMatrix::MakeFromXZ(D,Up).ToQuat();
-          Box(Eye+D*.48,Q,FVector(D.Size()*.84,5.2,4.6));
+          const FVector BranchSpan=LowerBall-Eye;
+          const auto Q=FRotationMatrix::MakeFromXZ(BranchSpan,Up).ToQuat();
+          Box(Eye+BranchSpan*.48,Q,FVector(BranchSpan.Size()*.84,5.2,4.6));
           for(float S:{-1.f,1.f})
-            Box(Eye+D*.48+Q.GetAxisZ()*(S*2.12),Q,FVector(D.Size()*.82,6.4,.91));
+            Box(Eye+BranchSpan*.48+Q.GetAxisZ()*(S*2.12),Q,FVector(BranchSpan.Size()*.82,6.4,.91));
         }
       }
       Ball(2,LowerBall,FVector(7));
