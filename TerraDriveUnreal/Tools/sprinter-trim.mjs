@@ -1,6 +1,6 @@
 // 144-inch Crew van, standard roof. W906 steel wheel, grille, pressed
 // mouldings and rear-door hardware. Dimensions before the body-wide draw.
-import {T,mesh} from './body-surface.mjs';
+import {T,mappedPolygon} from './body-surface.mjs';
 import {mercedesStar} from './mercedes-stars.mjs';
 import {oval,roundRect,turned,relief,loft} from './formed-trim.mjs';
 import {inscription} from './casting.mjs';
@@ -17,23 +17,21 @@ export function sprinterWheel(g,m,s,w,r){
     [.895,-.010],[.862,-.035],[.824,-.042],[.802,-.040],[.782,-.030]]);
   // Form the dish around eighteen actual holes. Short rolled hems turn
   // down behind the dish. A flat cut through the wheel loses this contour.
-  const shape=new T.Shape();
-  shape.absarc(0,0,r*.840,0,Math.PI*2,false);
+  const holes=[];
   const dish=(x,y,d=0)=>{
     const t=Math.hypot(x,y)/r;
     return steel(x,y,d+.023-.056*T.MathUtils.smoothstep(t,.458,.825));
   };
   for(let i=0;i<18;i++){
     const a=i*Math.PI/9,x=r*.687*Math.cos(a),y=r*.687*Math.sin(a);
-    const path=new T.Path();path.absarc(x,y,r*.081,0,Math.PI*2,true);shape.holes.push(path);
+    holes.push(oval(x,y,r*.081,r*.081,24));
     turned(g,m.base,'sprinter-hole-flange',dish,x,y,
       [[.083*r,0],[.078*r,.001],[.072*r,0],[.068*r,-.003],[.069*r,-.009]],{n:24});
   }
-  const sheet=geo.subdivideBendRegions(new T.ShapeGeometry(shape,12),-Infinity,.014);
-  const p=sheet.attributes.position;
-  for(let i=0;i<p.count;i++)p.setXYZ(i,...dish(p.getX(i),p.getY(i)));
-  sheet.computeVertexNormals();
-  mesh(g,sheet,m.base).name='sprinter-steel-18-port-dish';
+  // Explicit loops avoid duplicate vertices at the end of each circular
+  // hole. Evaluate the normal on the curved dish, including the shoulders.
+  mappedPolygon(g,m.base,oval(0,0,r*.840,r*.840,90),dish,holes,false,6)
+    .name='sprinter-steel-18-port-dish';
   bead('sprinter-wheel-emboss',[[.558,.014],[.542,.019],[.510,.0235],[.492,.023]]);
   turned(g,m.black,'sprinter-hubcap-rim',steel,0,0,[[.096,.018],[.098,.025],[.095,.031],[.090,.032],[.054,.039],[.052,.040]],{n:60});
   relief(g,m.black,'sprinter-hubcap',steel,oval(0,0,.054),.019,.041,.032);
