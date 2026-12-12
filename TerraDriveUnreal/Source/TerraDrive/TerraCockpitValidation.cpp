@@ -4,7 +4,12 @@
 #include "Camera/CameraComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/SceneCaptureComponent2D.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
+#include "Engine/TextureRenderTarget2D.h"
+#include "Materials/Material.h"
+#include "TextureResource.h"
 #include "StaticMeshResources.h"
 #include "GameFramework/HUD.h"
 #include "GameFramework/PlayerController.h"
@@ -19,6 +24,61 @@ struct FRun {
   float Time=0;
   void Next(int N){Time=0;Phase=N;}
 } Run;
+
+int CockpitResolution(ATerraVehicle* V){
+  if(!V->Instruments)return 0;
+  TArray<UTexture*> Used;
+  const UMaterialInterface* Cluster=V->Instruments;
+  Cluster->GetUsedTextures(Used);
+  for(auto* Texture:Used){
+    const auto* Atlas=Cast<UTexture2D>(Texture);
+    if(Atlas&&Atlas->GetName().StartsWith(TEXT("Cabin_"))&&Atlas->GetSizeY()==1024&&
+       Atlas->NeverStream&&Atlas->GetNumResidentMips()==Atlas->GetNumMips())return Atlas->GetSizeX();
+  }
+  return 0;
+}
+
+int ViewContrast(ATerraVehicle* V,const FJsonObject& Config,int Side){
+  // Verify the actual render target and every linked material slot.
+  // This GPU readback is confined to the explicit cockpit test route.
+  TInlineComponentArray<USceneCaptureComponent2D*> Cameras(V);
+  for(const auto& Item:Config.GetArrayField(TEXT("mirrors"))){
+    const auto M=Item->AsObject();
+    if(int(M->GetNumberField(TEXT("side")))!=Side)continue;
+    const auto& P=M->GetArrayField(TEXT("origin"));
+    const FVector Origin(P[0]->AsNumber(),P[1]->AsNumber(),P[2]->AsNumber());
+    for(auto* Lens:Cameras){
+      if(!Lens->ComponentHasTag(TEXT("TerraMirror"))||!Lens->GetRelativeLocation().Equals(Origin,.02))continue;
+      UTextureRenderTarget2D* Image=Lens->TextureTarget;
+      if(!Image||!Lens->IsVisible()||Lens->bCaptureEveryFrame||Lens->bCaptureOnMovement||
+         Lens->GetRelativeRotation().Vector().X>-.85||
+         Lens->GetRelativeRotation().Vector().Y*Side<-.001||
+         FMath::Abs(double(Image->SizeX)/Image->SizeY-M->GetNumberField(TEXT("aspect")))>.05)return -1;
+      const auto& Slots=M->GetArrayField(TEXT("slots"));
+      if(Slots.Num()!=(Side&&(Run.Car==3||Run.Car==6)?2:1))return -2;
+      for(const auto& Slot:Slots){
+        bool Found=false;
+        for(int I=0;I<V->Body->GetNumMaterials();++I){
+          auto* Pane=Cast<UMaterialInstanceDynamic>(V->Body->GetMaterial(I));
+          if(Pane&&Pane->GetBaseMaterial()->GetName()==Slot->AsString()&&
+            Pane->K2_GetTextureParameterValue(TEXT("TerraReflection"))==Image&&
+            Pane->K2_GetScalarParameterValue(TEXT("TerraReflectionGain"))>.4f)Found=true;
+        }
+        if(!Found)return -3;
+      }
+      auto* Resource=Image->GameThread_GetRenderTargetResource();
+      TArray<FColor> Pixels;
+      if(!Resource||!Resource->ReadPixels(Pixels)||Pixels.Num()!=Image->SizeX*Image->SizeY)return -4;
+      int Bright=0,Dark=255;
+      for(const auto& RGB:Pixels){
+        const int L=(RGB.R+2*RGB.G+RGB.B)/4;
+        Bright=FMath::Max(Bright,L);Dark=FMath::Min(Dark,L);
+      }
+      return Bright-Dark;
+    }
+  }
+  return -5;
+}
 
 bool ClusterLinked(ATerraVehicle* V){
   if(!V->Instruments||!V->Body->GetStaticMesh())return false;
@@ -70,6 +130,8 @@ bool Tick(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bool,float)
           FMath::Abs(V->Camera->FieldOfView-Config->GetNumberField(TEXT("fovDegrees")))<.01,Eye.Y);
     Check(Label+TEXT("correct driving side"),Run.Car==10?FMath::Abs(Eye.Y)<.01:Run.Car==11?Eye.Y>30:Eye.Y<-30,Eye.Y);
     Check(Label+TEXT("live cluster resting at zero"),ClusterLinked(V)&&FMath::Abs(Read(TEXT("TerraRoadSpeed")))<1.f,Read(TEXT("TerraRoadSpeed")));
+    const int Resolution=CockpitResolution(V);
+    Check(Label+TEXT("dashboard and controls have their full printed texture at rest"),Resolution==2048,Resolution);
     Photo(TEXT("still"));
     Run.Next(3);return false;
   }
@@ -121,10 +183,47 @@ bool Tick(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bool,float)
   }
   if(Run.Phase==8){
     if(Run.Time<.3f)return false;
-    V->TestSteer=0;V->CycleCamera();
-    Run.Next(9);return false;
+    V->TestSteer=0;
+    Run.Next(10);return false;
+  }
+  if(Run.Phase>=10){
+    const auto& Mirrors=Config->GetArrayField(TEXT("mirrors"));
+    const int Index=(Run.Phase-10)/2;
+    if(!Mirrors.IsValidIndex(Index)){
+      V->CycleCamera();Run.Next(9);return false;
+    }
+    const auto M=Mirrors[Index]->AsObject();
+    const int Side=int(M->GetNumberField(TEXT("side")));
+    if(Run.Phase%2==0){
+      if(Run.Time<.32f)return false;
+      const auto& P=M->GetArrayField(TEXT("origin"));
+      const FVector Center(P[0]->AsNumber(),P[1]->AsNumber(),P[2]->AsNumber());
+      const FRotator Look=(Center-Point(TEXT("eyeCM"))).Rotation();
+      V->SetDriverLook(Look.Yaw,float(Look.Pitch-Config->GetNumberField(TEXT("pitchDegrees"))));
+      Run.Next(Run.Phase+1);return false;
+    }
+    if(Run.Time<.45f)return false;
+    const int Contrast=ViewContrast(V,*Config,Side);
+    const TCHAR* Name=Side<0?TEXT("left-glass"):Side>0?TEXT("right-glass"):TEXT("rear-glass");
+    Check(Label+Name+TEXT(" displays a live rear view on every pane"),Contrast>12,Contrast);
+    Photo(Name);
+    Run.Next(Run.Phase+1);return false;
   }
   if(Run.Time<.35f)return false;
+  TInlineComponentArray<USceneCaptureComponent2D*> Cameras(V);
+  int Count=0;
+  bool Stopped=true;
+  for(const auto* Lens:Cameras)if(Lens->ComponentHasTag(TEXT("TerraMirror"))){
+    ++Count;
+    Stopped&=!Lens->IsVisible()&&!Lens->bCaptureEveryFrame&&!Lens->bCaptureOnMovement;
+  }
+  for(int I=0;I<V->Body->GetNumMaterials();++I){
+    auto* Dynamic=Cast<UMaterialInstanceDynamic>(V->Body->GetMaterial(I));
+    float Gain=0;
+    if(Dynamic&&Dynamic->GetScalarParameterValue(FMaterialParameterInfo(TEXT("TerraReflectionGain")),Gain))
+      Stopped&=Gain==0.f;
+  }
+  Check(Label+TEXT("chase mode retires the driver reflections"),Stopped&&Count==(Run.Car==10?0:Run.Car==6?2:3),Count);
   Check(Label+TEXT("third cycle restores chase boom and field of view"),
         !V->UsingCockpit()&&V->Camera->GetAttachParent()==V->CameraArm&&V->Camera->FieldOfView==64.f,V->Camera->FieldOfView);
   Run.Next(0);

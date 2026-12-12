@@ -244,7 +244,7 @@ function inspect(spec,view,parts){
       check('open step '+s,tread?.material===m.grille&&step?.material===m.black&&
         tread.point.y-step.point.y>.001&&tread.point.y<.389);
       const mirror=solid(rear(s*1.093,1.501));
-      check('rear-facing mirror '+s,mirror?.material===m.chrome&&mirror.point.z>.63&&mirror.point.z<.68);
+      check('rear-facing mirror '+s,mirror?.material?.userData.mirror?.side===-s&&mirror.material.metalness>.9&&mirror.point.z>.63&&mirror.point.z<.68);
       check('no apron bleed '+s,solid(rear(s*.8,.513))?.material!==m.paint);
       const gate=solid(rear(s*.815,.913)),badge=solid(rear(s*.731,.910));
       const stand=gate?.point.z-badge?.point.z;
@@ -356,6 +356,22 @@ function inspect(spec,view,parts){
     check('entry assembly is only on the passenger side',
       solid(side(-1,-1.128,1.890))?.material===m.black&&solid(side(-1,-1.828,1.224))?.material===m.dark&&
       solid(side(1,-1.128,1.890))?.material===m.whiteShell&&solid(side(1,-1.828,1.224))?.material===m.whiteShell);
+    // The camper is batched by material at export. Probe all twelve stems
+    // or crossbars in the finished cap rather than counting source meshes.
+    const cap=solid(rear(-.339,2.683));
+    for(const [finish,points] of [[m.dark,[.811,.739,.698,.625,.585]],
+      [m.black,[.530,.467,.404,.339,.295,.253,.189]]]){
+      const marks=points.map(x=>solid(rear(x,x===.739?2.671:2.683)));
+      const depths=marks.map(h=>(cap?.point.z-h?.point.z)*1000);
+      check('all strokes visible on closed cap '+points[0],cap?.material===m.whiteShell&&
+        marks.every(h=>h?.material===finish)&&depths.every(d=>d>.94&&d<2.3),{depths});
+    }
+    for(const s of [-1,1]){
+      const seat=solid(rear(s*.888,2.668)),clasp=solid(rear(s*.888,2.577));
+      check('draw catch holds the overhanging lid '+s,seat?.material===m.satinMetal&&
+        clasp?.material===m.satinMetal&&clasp.point.z<seat.point.z-.008&&seat.point.z<cap.point.z-.007,
+        {seat:seat?.name,clasp:clasp?.name});
+    }
     const cover=solid(rear(-.575,1.518)),locker=solid(rear(.49,1.45));
     check('covered spare sits beside the rear locker',cover?.material===m.canvas&&locker?.material===m.whiteShell&&
       locker.point.z-cover.point.z>.117&&locker.point.z-cover.point.z<.154);
@@ -494,6 +510,16 @@ function inspect(spec,view,parts){
       const star=solid(rear(.067,1.185)),top=solid(rear(.067,1.44));
       check('offset crowned box and separate lid',star?.name==='g580-box-star-facets'&&
         top?.name==='g580-design-box-compound-lid'&&star.point.z<top.point.z-.009);
+      const latch=solid(side(-1,-2.292,1.254)),grip=solid(side(-1,-2.293,1.203));
+      check('design box release above handle on right',latch?.name==='g580-box-release'&&
+        grip?.name==='g580-box-grip',{upper:latch?.name,lower:grip?.name});
+      for(const h of [1.067,1.308]){
+        const pivot=solid(side(1,-2.281,h+(1.17-h)*.038));
+        check('left hinge on box '+h,pivot?.name==='g580-box-pivot',{at:pivot?.name});
+      }
+      const seal=solid(side(-1,-2.2822,1.124));
+      check('box split behind lid and roof seal',seal?.name==='g580-box-side-gasket'&&
+        [-.74,0,.74].every(x=>solid(rear(x,1.937))?.name==='g580-header-gasket'),{seal:seal?.name});
       const hand=solid(rear(-.458,.995)),dish=solid(rear(-.458,1.025));
       check('tailgate grasp and finger bowl',hand?.name==='gclass-boot-grip-highlight'&&
         dish?.name==='gclass-tailgate-finger-bowl'&&dish.point.z-hand.point.z>.050);
@@ -501,6 +527,22 @@ function inspect(spec,view,parts){
   }
   if(spec.gClassVariant==='squared'){
     const {rim}=parts;
+    for(const [face,ray,y] of [['amber',front,2.188],['red',rear,2.209]]){
+      for(const x of [-.779,-.165,0,.165,.779]){
+        const hits=ray(x,y),lamp=solid(hits),first=hits[0];
+        const gap=lamp?.distance-first?.distance;
+        check('clearance lamp under lens '+face+' / '+x,first?.name==='g63-clearance-lens'&&
+          lamp?.name==='g63-clearance-'+face&&lamp.material.userData.nativeRole==='lens'&&
+          lamp.material.emissiveIntensity>0&&gap>.001&&gap<.004,
+          {first:first?.name,lamp:lamp?.name,depthMm:gap*1000});
+      }
+      for(const s of [-1,1]){
+        const hits=side(s,face==='amber'?1.995:-2.011,1.266),back=solid(hits);
+        check('unobstructed side marker '+face+' / '+s,hits[0]?.name==='g63-side-marker-lens'&&
+          back?.name==='g63-side-marker-'+face&&Math.abs(back.point.x-s*.932)<.004,
+          {first:hits[0]?.name,back:back?.name});
+      }
+    }
     const spoke=solid(front(.336,1.216)),slot=solid(front(.306,1.216));
     check('vertical slats ahead of a visible radiator',spoke?.name==='g63-panamericana-grille-bar'&&
       slot?.point.z<spoke.point.z-.035&&countNamed('g63-panamericana-grille-bar')===13,
@@ -576,6 +618,24 @@ function inspect(spec,view,parts){
       optic('rear outboard reverse '+s,rear(s*.839,.992),[.003,.018],m.reverse);
       optic('rear outboard amber '+s,rear(s*.839,1.043),[.002,.014],m.amber);
     }
+    for(const s of [-1,1]){
+      for(const z of [-1.13,-1.795,-2.272,-2.590]){
+        const strip=solid(side(s,z,1.276)),edge=solid(side(s,z,1.311));
+        check('waist strip continues across pickup '+s+' / '+z,
+          strip?.name==='g63-six-bed-protective-molding-'+s&&edge?.material===m.paint,
+          {strip:strip?.name,edge:edge?.name});
+      }
+      const lid=solid(side(s,-2.636,1.174));
+      check('single rear filler '+s,(lid?.name==='g63-six-filler-cap')===(s===-1)&&lid?.material===m.paint,{first:lid?.name});
+      check('four horizontal bed boards '+s,[1.222,1.361,1.448,1.565].every(y=>{
+        const p=solid(probe([0,y,-1.710],[s,0,0]));
+        return p?.name.startsWith('g63-six-bamboo-inner-side-');
+      }));
+      check('both guard rails beyond drilled pan '+s,[.563,.508].every(y=>
+        solid(rear(s*.74,y))?.name==='g63-six-rear-tube'));
+    }
+    check('closed short sliding panel',solid(roof(0,.58))?.name==='g63-six-closed-hatch'&&
+      solid(roof(.538,.58))?.name==='g63-six-hatch-seal');
     check('all six lamps behind each roof lens',countNamed('g63-six-roof-emitter')===12);
     check('four lashing eyes and two recessed channels',countNamed('g63-six-lashing-eye')===4&&
       countNamed('g63-six-channel-inlay')===2&&countNamed('g63-six-bamboo-end-board')===30);
@@ -709,6 +769,33 @@ function inspect(spec,view,parts){
     first('right rear fuel door',side(-1,-1.455,.793),'fuel-door');
     check('single right fill port',countNamed('22b-fuel-door')===1);
     check('eight split forks per side',countNamed('22b-bbs-web',parts.rim)===32);
+    const glassL=body.getObjectByName('22b-parked-rear-blade');
+    const wiper=new T.Box3().setFromObject(glassL);
+    check('rear blade parks left from the middle',wiper.max.x>.414&&wiper.min.x>-.059&&wiper.min.x<.009,
+      {min:wiper.min.x,max:wiper.max.x});
+    for(const s of [-1,1]){
+      const upper=side(s,-.487,1.223),glass=side(s,-1.008,1.196);
+      const pillar=solid(upper);
+      const belt=upper.find(h=>h.name==='22b-belt-anchor');
+      check('anchor under raked pillar '+s,pillar?.name==='22b-black-pillar'&&
+        belt?.distance-pillar.distance>.010&&belt.distance-pillar.distance<.045,
+        {first:pillar?.name,gapMm:(belt?.distance-pillar?.distance)*1000});
+      check('both quarter flanges enclose the glass '+s,glass[0]?.name==='22b-stamped-side-window-frame-'+s&&
+        side(s,-1.008,1.117)[0]?.material===m.privacyGlass&&
+        side(s,-.514,.98)[0]?.name==='22b-black-pillar');
+      const outer=side(s,-1.954,1.105),plate=outer[0],inner=outer[1];
+      check('solid curved wing upright '+s,plate?.name==='22b-wing-endplate'&&inner?.name==='22b-wing-inboard'&&
+        plate.point.x*s>.705&&inner.distance-plate.distance>.042&&inner.distance-plate.distance<.055&&
+        solid(rear(s*.685,1.074))?.name==='22b-wing-rolled-edge'&&
+        solid(rear(s*.638,1.220))?.name==='22b-wing-rolled-edge');
+      for(const y of [.699,.737]){
+        const rays=rear(s*.450,y);
+        check('inner rear prism behind cover '+s+' / '+y,rays[0]?.material.transparent&&
+          solid(rays)?.name==='22b-inner-ruby-bar'&&solid(rays).distance-rays[0].distance>.0008);
+      }
+    }
+    first('top camber spans centre of glass',rear(0,1.265),'adjustable-rear-wing');
+    first('open lower apron shows silencer',rear(.28,.25),'muffler');
     check('three fixed wipers',countNamed('22b-wiper-spindle')===3);
   }
   // Test the first exterior faces on *both* sides. Two-sided materials
@@ -740,7 +827,7 @@ function inspect(spec,view,parts){
         wall.normal.x*s>.999&&top?.name==='g63-six-tandem-wheel-ceiling-'+s&&top.normal.y<-.94);
     }
     if(spec.bodyStyle==='subaru22b'){
-      const mirror=side(s,.734,1)[0],ledge=roof(s*.552,-1.487)[0];
+      const mirror=side(s,.629,.974)[0],ledge=roof(s*.552,-1.487)[0];
       check('mirror cap faces outward '+s,mirror?.name==='22b-rounded-mirror-shell-'+s&&mirror.normal.x*s>.8);
       check('painted sill faces sky '+s,ledge?.name==='22b-closed-rear-window-sill'&&ledge.normal.y>.70);
     }

@@ -50,6 +50,12 @@ def load_texture(filename, mask=False):
         if not task.imported_object_paths:
             raise RuntimeError('Texture import failed: ' + filename)
         texture = lib.load_asset(task.imported_object_paths[0])
+    # The handwheel keys, switches, screens and dials share a single small
+    # sheet per car. A sudden seat change cannot wait for streamed-in mips.
+    if filename.startswith('vehicle/Cabin_') and not texture.get_editor_property('never_stream'):
+        texture.set_editor_property('never_stream', True)
+        if not lib.save_loaded_asset(texture) or not texture.get_editor_property('never_stream'):
+            raise RuntimeError('Dashboard residency failed for ' + filename)
     if mask:
         texture.set_editor_property('srgb', False)
         lib.save_loaded_asset(texture)
@@ -64,7 +70,7 @@ def material(name, color, roughness=.8, metallic=0, opacity=1,
         5 if instance_tint else 4, color, roughness, metallic, opacity, sky,
         texture.get_path_name() if texture else None,
         alpha.get_path_name() if alpha else None, clip,
-        clearcoat, coat_roughness, emissive, role, instrument_signature if role=='instruments' else 14 if role in ('brake','lens') else 12 if role in ['scan','snowrock'] else 10, normal.get_path_name() if normal else None, rough_map.get_path_name() if rough_map else None
+        clearcoat, coat_roughness, emissive, role, instrument_signature if role=='instruments' else 15 if role=='mirror' else 14 if role in ('brake','lens') else 12 if role in ['scan','snowrock'] else 10, normal.get_path_name() if normal else None, rough_map.get_path_name() if rough_map else None
     ]).encode()).hexdigest()
     if lib.does_asset_exist(dest):
         m = lib.load_asset(dest)
@@ -145,6 +151,26 @@ def material(name, color, roughness=.8, metallic=0, opacity=1,
         mix=edit.create_material_expression(m,unreal.MaterialExpressionLinearInterpolate,20,30)
         edit.connect_material_expressions(output,'',mix,'A');edit.connect_material_expressions(white,'',mix,'B');edit.connect_material_expressions(mask,'',mix,'Alpha')
         output=mix
+    if role == 'mirror':
+        # The glass retains the metallic fallback outside the cab. In the
+        # driver's view the selected window supplies linear scene radiance.
+        pane = edit.create_material_expression(m, unreal.MaterialExpressionTextureSampleParameter2D, -660, 520)
+        pane.set_editor_property('parameter_name', 'TerraReflection')
+        pane.set_editor_property('texture', lib.load_asset('/Engine/EngineResources/DefaultTexture'))
+        pane.set_editor_property('sampler_type', unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
+        gain = edit.create_material_expression(m, unreal.MaterialExpressionScalarParameter, -660, 760)
+        gain.set_editor_property('parameter_name', 'TerraReflectionGain')
+        gain.set_editor_property('default_value', 0.)
+        silver = edit.create_material_expression(m, unreal.MaterialExpressionOneMinus, -390, 680)
+        light = edit.create_material_expression(m, unreal.MaterialExpressionMultiply, -120, 570)
+        fallback = edit.create_material_expression(m, unreal.MaterialExpressionMultiply, -120, 360)
+        for src, pin, dest_node, input_name in [
+                (pane, 'RGB', light, 'A'), (gain, '', light, 'B'),
+                (gain, '', silver, ''), (silver, '', fallback, 'A'), (output, '', fallback, 'B')]:
+            if not edit.connect_material_expressions(src, pin, dest_node, input_name):
+                raise RuntimeError('Mirror material connection failed for ' + name)
+        connect(light, unreal.MaterialProperty.MP_EMISSIVE_COLOR, 'EmissiveColor')
+        output = fallback
     connect(output, unreal.MaterialProperty.MP_EMISSIVE_COLOR if sky else unreal.MaterialProperty.MP_BASE_COLOR, 'EmissiveColor' if sky else 'BaseColor')
     for prop, value, pin in [(unreal.MaterialProperty.MP_ROUGHNESS, roughness, 'Roughness'), (unreal.MaterialProperty.MP_METALLIC, metallic, 'Metallic')]:
         node = edit.create_material_expression(m, unreal.MaterialExpressionConstant, -180, 280)

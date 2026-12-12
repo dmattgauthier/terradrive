@@ -26,6 +26,7 @@ class UPhysicalMaterial;
 class UProceduralMeshComponent;
 class UTexture2D;
 struct FTerraBodyWeather;
+struct FTerraMirrorSet;
 struct FTerraDamageVisualCache;
 struct FTerraRolledBodySupport {
   FVector BodyLocalPoint=FVector::ZeroVector,SurfaceLocalPoint=FVector::ZeroVector,SurfaceLocalNormal=FVector::UpVector;
@@ -278,6 +279,10 @@ public:
   void SetGarageView(int View);
   void SetNearCamera(bool Near){NearCamera=Near;DriverView=false;}
   void CycleCamera();
+  void SetDriverLook(float Yaw,float Pitch){
+    LookYaw=FMath::Clamp(Yaw,-78.f,78.f);
+    LookPitch=FMath::Clamp(Pitch,-40.f,54.f);
+  }
   bool UsingCockpit() const {return DriverView&&!Garage&&CockpitReady;}
   TSharedPtr<STerraGarage> GetGarageWidget() const { return GarageWidget; }
   void UpdateWheelVisuals();
@@ -347,6 +352,10 @@ private:
   // The driver's eye and handwheel refer to the same body frame as
   // the baked interior, including the per-model axle and deck offsets.
   enum class EInstrumentUnit : uint8 { RoadSpeed, EngineRPM, MotorPower };
+  TSharedPtr<FTerraMirrorSet> Mirrors;
+  void ResetMirrors();
+  void ReadMirrors(const FJsonObject& Config);
+  void UpdateMirrors();
   void ReadCockpit();
   void UpdateCockpit();
   FVector DriverEye=FVector::ZeroVector;

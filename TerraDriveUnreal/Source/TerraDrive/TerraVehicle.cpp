@@ -653,8 +653,7 @@ void ATerraVehicle::Input(float Dt) {
   if (Press(A::CameraNear)) CycleCamera();
   if (UsingCockpit()) {
     if (Down(A::CameraOrbit)) {
-      LookYaw=FMath::Clamp(LookYaw+MX*.22f,-78.f,78.f);
-      LookPitch=FMath::Clamp(LookPitch+MY*.20f,-40.f,25.f);
+      SetDriverLook(LookYaw+MX*.22f,LookPitch+MY*.20f);
     } else {
       LookYaw=FMath::FInterpTo(LookYaw,0.f,Dt,8.f);
       LookPitch=FMath::FInterpTo(LookPitch,0.f,Dt,8.f);

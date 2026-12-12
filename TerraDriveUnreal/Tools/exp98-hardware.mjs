@@ -1,5 +1,6 @@
 // Original fittings for the 2022 EXP98. X is left, Z forward. The portions
 // on the camper follow its curved shell in the closed travel position.
+import {silver} from './driving-mirrors.mjs';
 import {T,mesh,box,lerp,line,curve,surface,mappedPolygon,smooth} from './body-surface.mjs';
 import {loft,oval,relief,roundRect,turned,scaleLoop} from './formed-trim.mjs';
 import {inscription} from './casting.mjs';
@@ -274,7 +275,7 @@ export function nprDoor(g,m,map,s,window,pull,lower){
   relief(g,m.black,'exp98-reveal',mirror,scaleLoop(shell,0,0,.916),-.042,-.011,.057);
   for(const [y,h] of [[.041,.286],[-.144,.071]]){
     const glass=roundRect(0,y,.140,h,.021,6);
-    relief(g,m.chrome,'exp98-reflection',(x,v,d)=>mirror(x,v,d-.009*(x/.070)**2),glass,-.019,-.001,.037);
+    relief(g,silver(s,y<0),'exp98-reflection',(x,v,d)=>mirror(x,v,d-.009*(x/.070)**2),glass,-.019,-.001,.037);
   }
   for(const y of [-.212,.212])line(g,m.grille,[mirror(0,y*.84,-.048),mirror(0,y*1.07,-.048)],.019);
 }
@@ -518,6 +519,16 @@ export function expTail(g,m,tail,back){
   // Staggered upper lamps, big storage box on the left and the tire on
   // the right. Amber, stop and reverse positions are separate circuits.
   const wall=(u,v,d=0)=>tail(-u,v,d);
+  // The travel cap ends 11 mm behind the centre of the curved rear wall.
+  // Keep the name on its flat face and bridge that step at each fastener.
+  const cap=(x,y,d)=>[-x,y,-3.311-d];
+  inscription(g,m.dark,'exp98-cap-earth',(u,v,d)=>cap(u-.682,2.683+v,d-.0002),
+    'EARTH',.269,.055,{gap:.313,depth:.00125,bevel:.00014});
+  inscription(g,m.black,'exp98-cap-cruiser',(u,v,d)=>cap(u-.339,2.683+v,d-.0002),
+    'CRUISER',.397,.055,{gap:.127,depth:.0014,bevel:.0011});
+  relief(g,m.rubber,'exp98-camera-gland',wall,roundRect(0,2.542,.031,.110,.012),-.006,.012,.076);
+  line(g,m.dark,[wall(0,2.451,.021),wall(0,2.531,.019),wall(0,2.577,.011)],.0062);
+
   for(const s of [-1,1]){
     for(const [ax,y,emitter,cover] of [[.473,2.415,m.reverse,m.lens],
       [.584,2.293,m.red,m.redLens],[.695,2.165,m.amber,m.lens]]){
@@ -535,7 +546,17 @@ export function expTail(g,m,tail,back){
       }
       relief(g,cover,'exp98-oval-lens',wall,shape,.020,.032,.10);
     }
-    line(g,m.badge,[wall(.888*s,2.275,.008),wall(.888*s,2.514,.009),wall(.906*s,2.668,.010)],.008);
+    const post=.888*s;
+    const clasp=(x,y,d)=>cap(post+x,y,d);
+    line(g,m.badge,[wall(post,2.275,.008),wall(post,2.514,.009),clasp(0,2.563,.018)],.008);
+    relief(g,m.dark,'exp98-cap-strap',clasp,roundRect(0,2.612,.028,.125,.006),-.041,.006,.093);
+    relief(g,m.satinMetal,'exp98-cap-seat',clasp,roundRect(0,2.667,.052,.046,.005),-.012,.010,.042);
+    for(const dx of [-.017,.017])
+      relief(g,m.dark,'exp98-cap-stud',clasp,oval(dx,2.668,.0038,.0038,6),.009,.013,.082);
+    relief(g,m.grille,'exp98-draw-catch',clasp,roundRect(0,2.569,.039,.083,.008),-.003,.016,.143);
+    relief(g,m.satinMetal,'exp98-catch-handle',clasp,roundRect(0,2.577,.021,.051,.006),.011,.020,.116);
+    line(g,m.satinMetal,[clasp(-.013,2.593,.019),clasp(-.012,2.650,.014),clasp(0,2.659,.014),
+      clasp(.012,2.650,.014),clasp(.013,2.593,.019)],.0029);
     relief(g,m.whiteShell,'exp98-corner-strut',wall,roundRect(.888*s,2.370,.045,.171,.017),-.009,.033,.152);
   }
   relief(g,m.black,'exp98-camera-foot',wall,roundRect(0,2.418,.075,.069,.015),-.007,.050,.092);

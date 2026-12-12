@@ -1,6 +1,7 @@
 // G-Class exterior details. Values are in metres, measured either on the
 // fitted production shell or on a rigid local component. +X is driver side.
-import {T,lerp,smooth,line,station,surface,mappedPolygon} from './body-surface.mjs';
+import {silver} from './driving-mirrors.mjs';
+import {T,box,lerp,smooth,line,station,surface,mappedPolygon} from './body-surface.mjs';
 import {loft,oval,relief,roundRect,scaleLoop,turned} from './formed-trim.mjs';
 import {inscription} from './casting.mjs';
 import {mercedesStar} from './mercedes-stars.mjs';
@@ -181,7 +182,7 @@ export function gMirror(g,m,s,classic,painted=false){
   const nose=(x,y,d)=>lens(s*.022-x,y+.017,-.144-d);
   relief(assembly,classic||painted?m.paint:m.gBlackPanel,'gclass-mirror-tip',nose,oval(0,0,.013,.012,16),-.006,0,.22);
   mappedPolygon(assembly,m.gTrim,scaleLoop(loop,0,0,.925),(x,y)=>lens(x,y,-.017),[],false,4);
-  mappedPolygon(assembly,m.chrome,scaleLoop(loop,0,0,.848),(x,y)=>
+  mappedPolygon(assembly,silver(s),scaleLoop(loop,0,0,.848),(x,y)=>
     lens(x,y,-.004-.0027*(x/.09)**2),[],false,6).name='gclass-rear-facing-mirror-glass-'+s;
   const signal=(u,v,d)=>{
     const a=lerp(-.008,1.997,u);
@@ -425,6 +426,44 @@ export function designBox(g,m){
   line(g,m.gTrim,Array.from({length:61},(_,i)=>{
     const p=lid(i/60,breakY);p[2]-=.0008;return p;
   }),.0014);
+  // The box opens to the left as seen from behind. Carry the seal around
+  // all four returns, behind the change from the lid cap to body colour.
+  const join=.52;
+  for(const edge of [0,1]){
+    const s=2*edge-1;
+    const rim=(u,y,v)=>{
+      const p=wall(u,y,join+.064*(v-.5));
+      const dy=(y-1.17)/.377;
+      p[0]+=(2*u-1)*.0019;
+      p[1]+=.002*dy**5;
+      return p;
+    };
+    surface(g,m.gTrim,68,2,(u,v)=>rim(edge,lerp(.798,1.553,.5-.5*Math.cos(u*Math.PI)),v),
+      !edge).name='g580-box-side-gasket';
+    surface(g,m.gTrim,40,2,(u,v)=>rim(u,edge?1.553:.798,v),!!edge).name='g580-box-end-gasket';
+
+    const onFlank=h=>(u,v,d)=>{
+      const p=wall(edge,h+v,join-s*u/.079);
+      p[0]+=s*d;
+      return p;
+    };
+    if(edge){
+      for(const h of [1.067,1.308]){
+        const tab=onFlank(h);
+        relief(g,m.gTrim,'g580-box-hinge',tab,roundRect(0,0,.039,.068,.006,3),-.006,.007,.102);
+        relief(g,m.gBlackPanel,'g580-box-pivot',tab,roundRect(0,0,.017,.066,.007,3),.006,.012,.19);
+      }
+    }else{
+      const handle=onFlank(1.209);
+      relief(g,m.gTrim,'g580-box-handle',handle,roundRect(-.006,0,.055,.142,.015,4),-.009,.014,.065);
+      relief(g,m.gBlackPanel,'g580-box-grip',handle,roundRect(-.012,-.015,.028,.095,.011,3),.012,.018,.091);
+      relief(g,m.gGrille,'g580-box-release',handle,roundRect(-.012,.049,.025,.024,.007,4),.012,.019,.12);
+    }
+  }
+  box(g,m.gTrim,[0,1.937,-2.217],[1.740,.017,.031],.008).name='g580-header-gasket';
+  for(const s of [-1,1]){
+    line(g,m.gTrim,[[s*.862,1.938,-2.224],[s*.879,1.932,-2.211],[s*.881,1.924,-2.179]],.0055);
+  }
   const star=(u,v,d)=>{
     const p=lid(.5-u*.5/station(section,1.185+v,1),1.185+v);
     p[2]-=d+.004;return p;

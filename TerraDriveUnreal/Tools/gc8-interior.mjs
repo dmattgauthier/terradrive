@@ -93,11 +93,11 @@ export function stiDashboard(g,m){
     relief(g,m.upholstery,'22b-suede-door-insert',inner,roundRect(-side*.026,.763,.802,.149,.059),.016,.042,.133);
     relief(g,m.glossBlack,'22b-inside-release',inner,roundRect(side*.238,.763,.133,.059,.021),.039,.048,.069);
     relief(g,m.dark,'22b-armrest',inner,roundRect(0,.624,.613,.067,.024),.011,.101,.104);
-    const anchor=[side*.620,1.223,-.497];
-    rod(g,m.black,[side*.636,1.223,-.497],anchor,.022,12).name='22b-belt-anchor';
+    const anchor=[side*.603,1.223,-.487];
+    rod(g,m.black,[side*.618,1.223,-.487],anchor,.017,16).name='22b-belt-anchor';
     surface(g,m.black,3,14,(u,v)=>[
-      side*(lerp(.672,.620,v)-.010*Math.sin(Math.PI*v)),lerp(.459,1.223,v),
-      -.497+.042*(u-.5)
+      side*(lerp(.672,.603,v)-.010*Math.sin(Math.PI*v)),lerp(.459,1.223,v),
+      -.487+.042*(u-.5)
     ],side>0).name='22b-shoulder-belt';
   }
   rod(g,m.dark,[-.095,.565,.144],[-.113,.768,-.117],.015,10);

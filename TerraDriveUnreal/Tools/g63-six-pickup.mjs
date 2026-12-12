@@ -10,13 +10,13 @@ import {moldedOptic,opticFace} from './vehicle-optics.mjs';
 export const SIX_PICKUP=Object.freeze({
  revision:26,height:2.326,width:2.185,length:5.875,bodyRise:.281,cabRoofY:2.260,
  axles:Object.freeze([2.100,-1.020,-2.120]),tireRadius:.4699,rimInches:18,
- cabRearZ:-.895,bedFrontZ:-.925,bedRearZ:-2.750,bedTopY:1.515,bedFloorY:.985,
+ cabRearZ:-.895,bedFrontZ:-.925,bedRearZ:-2.750,bedTopY:1.642,bedFloorY:.985,
  stepRearZ:-.390,stepFrontZ:1.465,
- mainHoopRadius:.0335,braceRadius:.030,hoopTopY:2.2925,hoopTopZ:-1.095,
+ mainHoopRadius:.0335,braceRadius:.030,hoopTopY:2.2925,hoopTopZ:-1.047,
  // The original rounded arches falsely suggested three small wheel openings.
  // A long, joined rear pressing follows both real tandem tire centres.
- frontOpening:Object.freeze([[1.460,.680],[1.790,1.285],[1.900,1.315],[2.360,1.315],[2.475,1.270],[2.680,.680]]),
- rearOpening:Object.freeze([[-2.775,.680],[-2.575,1.250],[-2.435,1.300],[-1.950,1.300],[-1.775,1.225],[-1.460,1.225],[-1.285,1.300],[-.765,1.300],[-.430,.680]])
+ frontOpening:Object.freeze([[1.460,.680],[1.805,1.156],[1.900,1.168],[2.360,1.168],[2.481,1.136],[2.680,.680]]),
+ rearOpening:Object.freeze([[-2.775,.680],[-2.498,1.139],[-2.412,1.174],[-1.944,1.174],[-1.845,1.115],[-1.442,1.115],[-1.327,1.174],[-.825,1.174],[-.741,1.127],[-.430,.680]])
 });
 const named=(o,n)=>{o.name=n;return o;};
 export const sixOpeningY=z=>station(z>0?SIX_PICKUP.frontOpening:SIX_PICKUP.rearOpening,z,1);
@@ -38,14 +38,14 @@ function tube(g,m,points,r,name){
 function arch(g,m,s,profile,name){
  const a=profile[0][0],b=profile.at(-1)[0],outer=SIX_PICKUP.width/2;
  const at=(u,v)=>{
-  const z=lerp(a,b,u),end=1-Math.sin(Math.PI*u),top=.095+.039*end;
+  const z=lerp(a,b,u),end=1-Math.sin(Math.PI*u),top=.071+.025*end;
   const x=outer-.033*end**2-.013*(1-Math.sin(Math.PI*v));
   return[z,station(profile,z,1)+top*v,x,top];
  };
  named(surface(g,m,112,8,(u,v)=>{const[z,y,x]=at(u,v);return[s*x,y,z];},s>0),name+'-outer-'+s);
- named(surface(g,m,112,5,(u,v)=>{const[z,y,x,top]=at(u,1);return[s*lerp(x,.886,v),y-((top-.095)*v)+.014*Math.sin(v*Math.PI),z];},s>0),name+'-crown-'+s);
+ named(surface(g,m,112,5,(u,v)=>{const[z,y,x,top]=at(u,1);return[s*lerp(x,.886,v),y-((top-.071)*v)+.014*Math.sin(v*Math.PI),z];},s>0),name+'-crown-'+s);
  named(surface(g,m,112,4,(u,v)=>{const[z,y,x]=at(u,0);return[s*lerp(x,.883,v),y-.012*v,z];},s<0),name+'-inner-return-'+s);
- for(const u of [0,1])named(surface(g,m,5,5,(v,w)=>{const[z,y,x,top]=at(u,v);return[s*lerp(.886,x,w),y-v*(top-.095)*(1-w),z];},s*(u?1:-1)<0),name+'-closed-end-'+s+'-'+u);
+ for(const u of [0,1])named(surface(g,m,5,5,(v,w)=>{const[z,y,x,top]=at(u,v);return[s*lerp(.886,x,w),y-v*(top-.071)*(1-w),z];},s*(u?1:-1)<0),name+'-closed-end-'+s+'-'+u);
 }
 function woodMaterial(i){
  const colors=['#b78450','#c89760','#c18f59','#b58651'];
@@ -132,10 +132,15 @@ export function buildSixPickup(g,m){
   }
  }
  for(const s of [-1,1]){
-  const low=z=>Math.max(.825,sixOpeningY(z)+.096);
+  const low=z=>Math.max(.825,sixOpeningY(z)+.070);
   // The pickup bed has a shallow outward draw, a rolled top flange and
   // a wrap into the tailgate. Use the same section for skin and rail.
-  const sideX=(z,t)=>.939+.019*Math.sin(Math.PI*t)-.025*(1-smooth(z,rear,rear+.24))*(.55+.45*t);
+  const sideX=(z,t)=>{
+   const y=lerp(low(z),top,t);
+   const lip=.043*smooth(y,1.515,top);
+   const corner=.023*(1-smooth(z,rear,rear+.133));
+   return .939+.006*Math.sin(Math.PI*t)-lerp(corner,.0,smooth(y,1.515,top))-lip;
+  };
   named(surface(g,paint,112,16,(u,v)=>{const z=lerp(rear,front,u);return[s*sideX(z,v),lerp(low(z),top,v),z];},s>0),'g63-six-scalloped-bed-side-'+s);
   named(surface(g,paint,112,7,(u,v)=>{const z=lerp(rear,front,u);return[s*.887,lerp(low(z),top,v),z];},s<0),'g63-six-double-wall-bed-inner-'+s);
   named(surface(g,paint,112,5,(u,v)=>{const z=lerp(rear,front,u);return[s*lerp(.887,sideX(z,1),v),top+.009*Math.sin(v*Math.PI),z];},s<0),'g63-six-painted-bed-rail-'+s);
@@ -177,12 +182,15 @@ export function buildSixPickup(g,m){
     const z=lerp(rear+.017,front-.022,u);
     return[s*.881,lerp(innerY(z),top-.017,v),z];
   },s<0),'g63-six-bed-side-backing-'+s);
-  for(let i=0;i<19;i++){
-    const z0=lerp(rear+.027,front-.029,i/19),z1=lerp(rear+.027,front-.029,(i+1)/19);
-    named(surface(g,wood[(i+1)%4],8,2,(u,v)=>{
-      const z=lerp(z0+.001,z1-.001,u);
-      return[s*(.869+.002*(2*u-1)**6),lerp(innerY(z),top-.026,v),z];
-    },s<0),'g63-six-bamboo-inner-side-'+s+'-'+i);
+  // The liner has long horizontal planks. Their joints run parallel
+  // to the rails and only the lowest board follows the wheel tub.
+  for(let i=0;i<4;i++){
+   named(surface(g,wood[i],82,6,(u,v)=>{
+    const z=lerp(rear+.027,front-.029,u);
+    const end=top-.026-i*.113;
+    const start=i===3?innerY(z):end-.113;
+    return[s*(.869+.003*(2*v-1)**8),lerp(start+.0013,end-.0013,v),z];
+   },s<0),'g63-six-bamboo-inner-side-'+s+'-'+i);
   }
   box(g,cage,[s*.869,top-.018,(front+rear)*.5],[.034,.025,front-rear-.024],.006)
     .name='g63-six-bed-cap-strip';
@@ -191,10 +199,26 @@ export function buildSixPickup(g,m){
     const low=innerY(z);
     box(g,trim,[s*.789,(top+low)*.5,z],[.195,top-low,.035],.004).name='g63-six-bed-corner';
   }
-  // Proper full-height front hoop plus short, dog-legged rear braces.
-  tube(g,cage,[[s*.950,1.455,-1.005],[s*.894,2.2925,-1.095],[s*.765,2.2925,-1.095]],r.mainHoopRadius,'g63-six-hoop-upright-'+s);
-  tube(g,cage,[[s*.825,2.2925,-1.095],[s*.923,1.920,-2.340],[s*.950,1.455,-2.505]],r.braceRadius,'g63-six-rear-stay-'+s);
-  for(const z of [-1.005,-2.505])named(box(g,cage,[s*.950,1.472,z],[.075,.055,.115],.018),'g63-six-cast-rollbar-foot-'+s+'-'+z);
+  // Both diagonal feet finish inside the sloping bed rail. The short
+  // front leg leans forward to meet the same cross-tube as the rear stay.
+  const hoop=(x,y,z)=>[s*x,y,z];
+  tube(g,cage,[hoop(.945,1.449,-1.474),hoop(.836,r.hoopTopY,r.hoopTopZ),
+    hoop(.765,r.hoopTopY,r.hoopTopZ)],r.mainHoopRadius,'g63-six-hoop-upright-'+s);
+  tube(g,cage,[hoop(.796,r.hoopTopY,r.hoopTopZ),hoop(.903,1.924,-2.142),
+    hoop(.947,1.448,-2.352)],r.braceRadius,'g63-six-rear-stay-'+s);
+  // The fittings are embedded in the outer wall with the two mounting
+  // screws exposed below each leg. The tubes end within each collar.
+  for(const [z,pitch,h] of [[-1.474,.445,.0335],[-2.352,.414,.03]]){
+    const foot=new T.Group();g.add(foot);
+    foot.position.set(s*.945,1.471,z+.011);
+    foot.rotation.set(pitch,0,s*.10);
+    const socket=mesh(foot,new T.CylinderGeometry(h+.003,h+.008,.085,28),cage);
+    socket.name='g63-six-cast-rollbar-foot-'+s+'-'+z;
+    for(const y of [-.019,.007]){
+      const pin=mesh(foot,new T.CylinderGeometry(.005,.005,.006,6),metal,[s*(h+.005),y,0]);
+      pin.rotation.z=Math.PI/2;pin.name='g63-six-hoop-screw';
+    }
+  }
   // Straight lower cabin repair matches the *new* tandem opening, without
   // the old SUV notch/paint triangle between the middle tire and rear door.
   named(surface(g,paint,52,10,(u,v)=>{
@@ -215,9 +239,17 @@ export function buildSixPickup(g,m){
   }
   // Seat the straight pickup strip above the tandem wheel openings.
   named(surface(g,trim,80,7,(u,v)=>{
-   const z=lerp(rear+.028,front-.018,u),y=1.435+.040*(v-.5),t=(y-low(z))/(top-low(z));
+   const z=lerp(rear+.028,front-.018,u),y=1.276+.034*(v-.5),t=(y-low(z))/(top-low(z));
    return[s*(sideX(z,t)+.002+.011*Math.sin(Math.PI*v)),y,z];
   },s>0),'g63-six-bed-protective-molding-'+s);
+  // Single fuel door at the back of the right rail.
+  if(s<0){
+   const joint=roundRect(-2.636,1.174,.148,.117,.021,6);
+   const gap=joint.map(([z,y])=>[-2.636+(z+2.636)*.956,1.174+(y-1.174)*.951]);
+   const seam=(z,y,d=0)=>[s*(sideX(z,(y-low(z))/(top-low(z)))+d),y,z];
+   mappedPolygon(g,trim,joint,(z,y)=>seam(z,y,.002),[gap],false,4).name='g63-six-filler-seal';
+   mappedPolygon(g,paint,gap,(z,y)=>seam(z,y,.003),[],false,6).name='g63-six-filler-cap';
+  }
   for(const z of [r.stepRearZ+.018,r.stepFrontZ-.018]){
    box(step,paint,[s*.967,.719,z],[.181,.078,.036],.009).name='g63-six-step-endcap';
   }
@@ -230,16 +262,20 @@ export function buildSixPickup(g,m){
    // Only the chamfered face and two side bevels of each plank are
    // exposed. Its back terminates in the solid inner steel pressing.
    const normal=z< -2?1:-1;
-   const board=(x,y,d)=>[i*.093+normal*x,1.238+y,z+normal*d];
+   const board=(x,y,d)=>[i*.093+normal*x,(floor+top)*.5+y,z+normal*d];
    relief(g,wood[(i+7)%4],'g63-six-bamboo-end-board',board,
-     roundRect(0,0,.091,.482,.002,2),-.011,.008,.023);
+     roundRect(0,0,.091,top-floor-.054,.002,2),-.011,.008,.023);
   }
  }
- for(const z of [front-.048,rear+.039])box(g,cage,[0,1.486,z],[1.412,.023,.022],.005);
- const gateBottom=.927,gateWidth=y=>.916-.026*(1-smooth(y,gateBottom,gateBottom+.062));
+ for(const z of [front-.048,rear+.039])box(g,cage,[0,top-.028,z],[1.412,.023,.022],.005);
+ const gateBottom=.927,gateWidth=y=>.916-.026*(1-smooth(y,gateBottom,gateBottom+.062))-.020*smooth(y,1.515,top);
  const gate=(u,y)=>{
   const x=lerp(-gateWidth(y),gateWidth(y),u),ends=Math.abs(x)/gateWidth(y);
-  const pressing=(.010*Math.exp(-(((y-1.103)/.027)**2))+.008*Math.exp(-(((y-1.402)/.024)**2)))*(1-ends**8);
+  const crease=(h,w)=>smooth(y,h-w,h+w);
+  // The cross member carrying the release and lettering stands forward
+  // of two recessed planes. Roll the top edge back towards the load.
+  const pressing=.014*(crease(1.051,.012)-crease(1.213,.009))+.009*crease(1.439,.009)
+    +.029*crease(1.589,.060);
   return[x,y,rear-.063+.034*ends**6+.015*(1-smooth(y,gateBottom,gateBottom+.076))+pressing];
  };
  named(surface(g,paint,58,36,(u,v)=>gate(u,lerp(gateBottom,top,v)),true),'g63-six-sculpted-tailgate');
@@ -252,7 +288,7 @@ export function buildSixPickup(g,m){
   p[2]-=d;
   return p;
  };
- const handle=onGate(0,1.255);
+ const handle=onGate(0,1.321);
  relief(g,trim,'g63-six-tailgate-pocket',handle,roundRect(0,0,.161,.107,.011),-.015,.004,.086);
  relief(g,m.gGrille,'g63-six-latch-escutcheon',handle,roundRect(0,0,.141,.075,.005),.002,.008,.066);
  relief(g,trim,'g63-six-release-flap',handle,roundRect(0,.009,.126,.045,.005),.006,.016,.044);
@@ -260,10 +296,10 @@ export function buildSixPickup(g,m){
  const bottom=[];
  for(let i=0;i<=40;i++)bottom.push(onGate(0,.938)((i-20)*.029,0,.002));
  line(g,trim,bottom,.004);
- inscription(g,m.chrome,'g63-six-gate-amg',onGate(.423,1.194),'AMG',.122,.020,
+ inscription(g,m.chrome,'g63-six-gate-amg',onGate(.408,1.263),'AMG',.157,.024,
    {slant:.24,gap:.15,depth:.003,bevel:.00038});
- for(let i=0;i<4;i++)line(g,metal,[onGate(.423,1.194)(-.093+i*.007,-.010,.002),
-   onGate(.423,1.194)(-.087+i*.007,.010,.002)],.0024);
+ for(let i=0;i<4;i++)line(g,metal,[onGate(.408,1.263)(-.108+i*.007,-.010,.002),
+   onGate(.408,1.263)(-.102+i*.007,.010,.002)],.0024);
  for(const s of [-1,1]){
   const gap=onGate(.584*s,0);
   line(g,trim,Array.from({length:36},(_,i)=>gap(0,lerp(.937,top,i/35),.0017)),.0033);
@@ -272,20 +308,35 @@ export function buildSixPickup(g,m){
   relief(g,paint,'g63-six-gate-hinge',hinge,roundRect(0,.022,.073,.081,.009),-.018,.018,.082);
   tube(g,metal,[hinge(-.048,0,.012),hinge(.048,0,.012)],.011,'g63-six-gate-pin');
   for(const x of [-.023,.023])relief(g,metal,'g63-six-hinge-stud',hinge,oval(x,.036,.006,.006,6),.016,.022);
-  inscription(g,m.chrome,'g63-six-rear-script',onGate(s*.708,1.189),s>0?'G 63':'6X6',
-    .117,.025,{slant:.12,gap:.15,depth:.0035,bevel:.00049});
+  inscription(g,m.chrome,'g63-six-rear-script',onGate(s*.714,1.265),s>0?'G 63':'6X6',
+    .135,.030,{slant:.12,gap:.15,depth:.0035,bevel:.00049});
   const x=s*.749,z=rear-.079,cy=1.017;
   named(box(g,trim,[x,cy,z],[.307,.126,.047],.023),'g63-six-horizontal-rear-lamp-housing-'+s);
   const cell=(mat,name,dx,dy,w,h,d,cells,horizontal=false)=>{
     moldedOptic(g,mat,'g63-six-'+name,opticFace([x+s*dx,cy+dy,z-d],w,h,
       Math.min(.011,h*.264),.0015),{cells,rows:6,relief:.0011,horizontal});
   };
-  cell(m.gReflector,'passive-ruby-cell',0,0,.290,.108,.024,12,true);
-  cell(m.red,'rear-brake-lamp-'+s,-.050,0,.178,.093,.028,10,true);
-  cell(m.gIndicatorLens,'turn-lens',.090,.025,.091,.044,.028,9);
-  cell(m.reverse,'clear-reverse-cell',.090,-.025,.091,.043,.028,10);
-  cell(m.amber,'turn-insert',.090,.026,.053,.017,.031,9);
-  cell(m.red,'tail-bar',0,0,.266,.014,.034,21);
+  // A single ruby blade runs through the oval. The large inboard
+  // chambers light under braking. The clear U wraps the outer corner.
+  cell(m.gReflector,'passive-ruby-cell',0,0,.296,.114,.024,12,true);
+  cell(m.red,'rear-brake-lamp-'+s,-.034,.030,.165,.029,.028,15,true);
+  cell(m.red,'rear-brake-return',-.034,-.030,.165,.029,.028,15,true);
+  cell(m.gIndicatorLens,'turn-lens',.077,.028,.056,.024,.028,9);
+  cell(m.reverse,'clear-reverse-cell',.077,-.027,.059,.025,.028,10);
+  cell(m.amber,'turn-insert',.080,.026,.042,.017,.031,9);
+  const ring=(side,u,v,d)=>{
+   const theta=(u-.5)*Math.PI,rad=lerp(.028,.045,v);
+   return [x+s*side*(.086+rad*Math.cos(theta)),cy+rad*Math.sin(theta),z-.030-d];
+  };
+  for(const side of [-1,1]){
+    const shell=(u,v,d)=>ring(side,u,v,d);
+    moldedOptic(g,side>0?metal:m.gReflector,'g63-six-folded-reflector',shell,{cells:31,rows:5,relief:.0012});
+    for(let i=0;i<7;i++)surface(g,side>0?m.gIndicatorLens:m.gReflector,16,2,
+      (u,v)=>shell((i+u*.88+.06)/7,.16+.66*v,.0025),s*side<0).name='g63-six-perimeter-prism';
+  }
+  const blade=opticFace([x,cy,z-.034],.201,.025,.012,.001);
+  moldedOptic(g,m.red,'g63-six-tail-bar',blade,{cells:17,rows:8,relief:.0007});
+  for(const t of [.02,.98])line(g,metal,Array.from({length:18},(_,i)=>blade(i/17,t,.001)),.0009);
   const cover=opticFace([x,cy,z-.038],.295,.113,.019,.0033);
   surface(g,m.lens,22,12,(u,v)=>cover(u,v,0),true).name='g63-six-molded-clear-cover';
  }
@@ -318,10 +369,10 @@ export function buildSixPickup(g,m){
  for(const s of [-1,1]){
   const seat=(u,v,d)=>rearFace(s*.695-u,.827+v,d);
   relief(g,trim,'g63-six-recessed-bumper-light',seat,roundRect(0,0,.152,.084,.020),-.018,.004,.060);
-  relief(g,s>0?m.gIndicatorLens:m.gReflector,'g63-six-bumper-lamp',seat,
+  relief(g,s>0?m.gReflector:m.gIndicatorLens,'g63-six-bumper-lamp',seat,
     roundRect(0,0,.131,.064,.015),.002,.009,.072);
   for(const y of [-.016,-.008,0,.008,.016]){
-    line(g,s>0?metal:m.gReflector,[seat(-.055,y,.009),seat(.055,y,.009)],.0018);
+    line(g,s>0?m.gReflector:metal,[seat(-.055,y,.009),seat(.055,y,.009)],.0018);
   }
   const block=(u,v,d)=>rearFace(s*.347-u,.822+v,d);
   relief(g,metal,'g63-six-step-guard',block,roundRect(0,0,.068,.159,.009),-.028,.026,.123);
@@ -329,6 +380,28 @@ export function buildSixPickup(g,m){
   relief(g,trim,'g63-six-bumper-plug',sensor,oval(0,0,.013,.013,24),-.012,.005,.18);
   for(const z of [-2.648,-2.598]){
     box(g,trim,[s*.475,.649-(z+2.648)*.31,z],[.092,.203,.038],.006).name='g63-six-sump-cleat';
+  }
+ }
+ // Two polished cross-tubes ahead of the original drilled rear skid.
+ // Keep their supports at the frame, clear of all pan apertures.
+ for(const s of [-1,1]){
+  const cleat=(u,v,d)=>[s*(.481+d),.644+v,-2.777-s*u];
+  relief(g,metal,'g63-six-tube-cleat',cleat,[
+   [-s*.148,.113],[s*.078,.113],[s*.126,-.108],[s*.103,-.146],[-s*.020,-.146]
+  ],-.022,.022,.087);
+  for(const y of [.553,.663]){
+   relief(g,trim,'g63-six-bracket-recess',cleat,oval(s*.041,y-.644,.017,.017,16),.021,.023,.05);
+   relief(g,cage,'g63-six-bracket-fastener',cleat,oval(s*.041,y-.644,.010,.010,6),.023,.030,.07);
+  }
+ }
+ for(const [y,z] of [[.563,-2.900],[.508,-2.909]]){
+  tube(g,cage,[[-.971,y,z],[.971,y,z]],.021,'g63-six-rear-tube');
+  for(const s of [-1,1]){
+   const cap=(u,v,d)=>[s*(.971+d),y+v,z-s*u];
+   turned(g,cage,'g63-six-guard-end',cap,0,0,[[.021,-.002],[.021,0],[.020,.002],[.017,.004],[.011,.005],[.003,.0055]]);
+   relief(g,cage,'g63-six-guard-button',cap,oval(0,0,.004,.004,16),.004,.0055,.01);
+   const weld=(u,v,d)=>[s*.481+u,y+v,z+.008+d];
+   relief(g,metal,'g63-six-guard-pad',weld,roundRect(0,0,.060,.031,.010),0,.047,.076);
   }
  }
  const tuck=(u,t,d)=>[-u,.578+.889*t-.458*d,-2.768-.458*t-.889*d];
@@ -342,8 +415,21 @@ export function buildSixPickup(g,m){
 }
 export function buildSixRoof(g,m){
  named(surface(g,m.paint,48,40,(u,v)=>{const x=lerp(-.861,.861,u),z=lerp(-.889,1.115,v);return[x,2.254+.006*(1-(x/.861)**4),z];},true),'g63-six-solid-ribbed-metal-roof');
- for(let i=-3;i<=3;i++){
-  const rib=named(mesh(g,new T.CylinderGeometry(.006,.006,1.695,12),m.paint,[i*.190,2.257,.10]),'g63-six-longitudinal-roof-pressing-'+i);rib.rotation.x=Math.PI/2;
+ // Closed steel sliding panel, narrow seal and folded drainage lip.
+ // The shorter pressings behind the cassette stop before the joint.
+ const hatch=roundRect(0,.576,1.083,.593,.036,6);
+ const roofPoint=(x,z,d)=>[x,2.254+.006*(1-(x/.861)**4)+d,z];
+ const inside=hatch.map(([x,z])=>[x*.986,.576+.976*(z-.576)]);
+ mappedPolygon(g,m.gTrim,hatch,(x,z)=>roofPoint(x,z,.002),[inside],true,2).name='g63-six-hatch-seal';
+ surface(g,m.paint,48,16,(u,v)=>{
+   const h=.576+.289*(v*2-1),edge=Math.max(0,Math.abs(h-.576)-.262);
+   const w=.506+.027*Math.sqrt(Math.max(0,1-(edge/.027)**2));
+   return roofPoint(w*(2*u-1),h,.002+.003*Math.sin(Math.PI*u)*Math.sin(Math.PI*v));
+ },true).name='g63-six-closed-hatch';
+ for(let i=-4;i<=4;i++){
+  const length=Math.abs(i)>=3?1.695:.938,at=-.748+length/2;
+  const rib=named(mesh(g,new T.CylinderGeometry(.006,.006,length,12),m.paint,[i*.190,2.257,at]),'g63-six-longitudinal-roof-pressing-'+i);
+  rib.rotation.x=Math.PI/2;
  }
  const c=new T.MeshPhysicalMaterial({color:'#141b20',roughness:.30,clearcoat:.6});c.userData.automotive='carbon';c.userData.automotiveOwner='g63six';
  // The fairing slopes from the roof and rolls round both lamp pods.

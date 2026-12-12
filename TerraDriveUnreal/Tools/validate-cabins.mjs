@@ -81,6 +81,40 @@ function inspect(spec){
     const hit=first(driver,driver.clone().add(new T.Vector3(3*slope,0,3)));
     ok(!hit,'road obscured by '+name(hit));
   }
+  const glass=view.cockpit.mirrors;
+  assert.equal(glass.length,id==='monster'?0:id==='earthcruiser'?2:3,id+' housings');
+  let mirrorPanes=0;
+  for(const {side,origin,yaw,fov,aspect,panes} of glass){
+    const target=new T.Vector3(-origin[1],origin[2],origin[0]).multiplyScalar(.01);
+    const sight=target.clone().sub(driver).normalize();
+    const left=new T.Vector3(sight.z,0,-sight.x).normalize();
+    const up=new T.Vector3().crossVectors(sight,left);
+    assert.ok(yaw>155&&yaw<205&&(180-yaw)*side>=0);
+    assert.ok(fov>12&&fov<62&&aspect>.4&&aspect<5.5);
+    assert.ok(Math.abs(Math.atan2(sight.x,sight.z))<78*Math.PI/180);
+    assert.ok(Math.asin(sight.y)*180/Math.PI-c.pitchDegrees<54);
+    assert.equal(panes.length,side&&(id==='earthcruiser'||id==='van')?2:1);
+    for(const pane of panes){
+      const {position,uv}=pane.geometry.attributes;
+      const center=new T.Box3().setFromObject(pane,true).getCenter(new T.Vector3());
+      const hit=first(driver,center.addScaledVector(sight,.034));
+      ok(hit===pane,'mirror '+side+' hidden by '+name(hit));
+      // Work in projected coordinates. A landmark on the left of the
+      // vehicle belongs on the left of the image as seen from the seat.
+      const samples=[];
+      for(let j=0;j<position.count;j++){
+        const d=new T.Vector3().fromBufferAttribute(position,j).applyMatrix4(pane.matrixWorld).sub(driver);
+        const u=uv.getX(j),v=uv.getY(j);
+        assert.ok(u>0&&u<1&&v>0&&v<1,id+' clipped projection');
+        samples.push([left.dot(d)/sight.dot(d),up.dot(d)/sight.dot(d),u,v]);
+      }
+      for(const n of [0,1]){
+        samples.sort((a,b)=>a[n]-b[n]);
+        assert.ok(samples.at(-1)[n+2]-samples[0][n+2]>.16,id+' mirror axis '+n);
+      }
+      mirrorPanes++;
+    }
+  }
   // A complete revolution sweeps the upper arc to every position,
   // including the flattened lower section of the sport wheels.
   const sweep=[];
@@ -113,7 +147,7 @@ function inspect(spec){
   const end=stem.localToWorld(new T.Vector3(0,-stem.geometry.parameters.height/2,0));
   ok(end.distanceTo(hub)<.0001,'column at hub');
   view.dispose();
-  return {id,readings,sweep:36-sweep.length,errors};
+  return {id,mirrorPanes,readings,sweep:36-sweep.length,errors};
 }
 
 const ids=process.argv.slice(2).map(Number);

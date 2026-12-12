@@ -1,5 +1,6 @@
 // MY24 3X SUV, not the pickup. Detail pieces take the actual panel samplers
 // used by the body so the light bar, emblems and charge hatch follow the draw.
+import {silver} from './driving-mirrors.mjs';
 import {scaleLoop,loft,roundRect,oval,relief,turned} from './formed-trim.mjs';
 import {inscription} from './casting.mjs';
 import {moldedOptic,opticFace,passiveRuby} from './vehicle-optics.mjs';
@@ -227,5 +228,5 @@ export function hummerMirror(g,m,{profile,roundedBox},side){
   relief(g,m.white,'3x-mirror-repeater',head,roundRect(0,0,.143,.013,.005),.084,.088,.044);
   const rear=(u,v,d)=>head(-u,v,-d);
   relief(g,m.glossBlack,'3x-mirror-seal',rear,roundRect(0,0,.194,.175,.022),.067,.082);
-  relief(g,m.chrome,'3x-mirror-glass',rear,roundRect(0,0,.175,.153,.015),.079,.084,.024);
+  relief(g,silver(side),'3x-mirror-glass',rear,roundRect(0,0,.175,.153,.015),.079,.084,.024);
 }

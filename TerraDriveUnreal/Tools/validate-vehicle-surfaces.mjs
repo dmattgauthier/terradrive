@@ -11,7 +11,7 @@ const expected={
 const imported=!process.argv.includes('--source-only');
 const bound=new Map(imported?read('Saved/automotive-bindings.json').bindings.map(r=>[r.slot,r]):[]);
 const table=new Map(data.materials.map(m=>[m.id,m]));
-const stats={bodies:0,coated:0,brakes:0,instruments:0,weather:0,carbon:0,instances:0,imported};
+const stats={bodies:0,coated:0,brakes:0,instruments:0,panes:0,weather:0,carbon:0,instances:0,imported};
 for(const v of data.vehicles){
   const name=v.asset+'_body',slots=data.assets.find(a=>a.name===name).slots;
   const c=v.cockpit;
@@ -27,6 +27,19 @@ for(const v of data.vehicles){
   assert.ok(c.gauges.length===2&&c.gauges.every(d=>d.maximum>d.step&&d.step>0));
   assert.ok(c.gauges.some(d=>d.unit===(['subaru22b','g63six'].includes(v.bodyStyle)?'KM/H':'MPH')));
   assert.ok(c.gauges.some(d=>d.unit===(['hummer','g580'].includes(v.bodyStyle)?'POWER':'RPM')));
+  const views=c.mirrors;
+  assert.equal(views.length,v.bodyStyle==='monster'?0:v.bodyStyle==='earthcruiser'?2:3,name+' mirrors');
+  const mirrorMaterials=views.flatMap(view=>view.slots);
+  assert.equal(mirrorMaterials.length,new Set(mirrorMaterials).size,name+' individual panes');
+  for(const view of views){
+    const truck=view.side&&['earthcruiser','van'].includes(v.bodyStyle);
+    assert.equal(view.slots.length,truck?2:1,name+' dual radius glass');
+    for(const id of view.slots){
+      assert.ok(slots.includes(id)&&table.get(id).role==='mirror'&&!v.weatherSlots.includes(id));
+      stats.panes++;
+    }
+  }
+  assert.equal(slots.filter(id=>table.get(id).role==='mirror').length,mirrorMaterials.length);
   stats.instruments++;
   const main=slots.filter(id=>table.get(id).bodyCoat);
   assert.equal(main.length,1,name+' needs one primary body coating');
@@ -85,5 +98,6 @@ for(const m of data.materials.filter(m=>m.automotive)){
   stats.instances++;
 }
 assert.equal(stats.coated,5);
+assert.equal(stats.panes,36);
 if(imported)assert.ok(stats.carbon>=1&&stats.instances===bound.size);
 console.log(JSON.stringify(stats));

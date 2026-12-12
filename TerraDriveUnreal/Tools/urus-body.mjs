@@ -1,5 +1,6 @@
 // Original V8 Urus Performante. Hand-authored reference reconstruction, not OEM CAD.
 // Datum: tyre contact Y=0; axle midpoint Z=0; nose +Z. Units are metres.
+import {silver} from './driving-mirrors.mjs';
 import {VehicleView} from '../../TerraDrive-v1.13/dist/src/vehicle-view.js';
 import {T,mesh,box,surface,mappedPolygon,line,curve,station,lerp,clamp,smooth} from './body-surface.mjs';
 import {urusOpening,extractor,shield,performanteFlanks,mirrorBand,rearHardware,performanteInlets,closeDeck,performanteFloor} from './performante-detail.mjs';
@@ -334,10 +335,10 @@ export function urusView(spec){
   // Aerodynamic angular mirror cap and recessed reflecting face.
   const mirrorShape=[[-.085,-.046],[-.092,.011],[-.065,.055],[.051,.057],[.094,.029],[.099,-.034],[.051,-.055],[-.060,-.057]];
   const mirrorLoop=new T.CatmullRomCurve3(mirrorShape.map(([x,y])=>new T.Vector3(x,y,0)),true,'centripetal');
-  surface(cap,carbon,96,28,(u,v)=>{const p=mirrorLoop.getPoint(u),r=Math.cos(v*Math.PI/2);return[s*(.988+p.x*r),1.222+p.y*r,.465+.215*Math.sin(v*Math.PI/2)];},s<0);
+  surface(cap,carbon,96,28,(u,v)=>{const p=mirrorLoop.getPoint(u),r=Math.cos(v*Math.PI/2);return[s*(.988+p.x*r),1.222+p.y*r,.465+.215*Math.sin(v*Math.PI/2)];},s>0);
   mirrorBand(cap,detail,s,mirrorLoop);
-  mappedPolygon(cap,black,mirrorShape,(x,y)=>[s*(.988+x),1.222+y,.464],[],s<0,14);
-  mappedPolygon(cap,m.chrome,mirrorShape.map(p=>p.map(n=>n*.85)),(x,y)=>[s*(.988+x),1.222+y,.462-.002*(1-(x/.09)**2)],[],s<0,14);
+  mappedPolygon(cap,black,mirrorShape,(x,y)=>[s*(.988+x),1.222+y,.464],[],s>0,14);
+  mappedPolygon(cap,silver(s),mirrorShape.map(p=>p.map(n=>n*.85)),(x,y)=>[s*(.988+x),1.222+y,.462-.002*(1-(x/.09)**2)],[],s>0,14);
  }
  const canopy=(u,z,off=0)=>{
   const t=u*2-1,crown=.011+.017*smooth(z,-1.40,-1.06)*(1-smooth(z,-.30,.26));

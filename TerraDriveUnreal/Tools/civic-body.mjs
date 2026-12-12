@@ -1,4 +1,5 @@
 // Native-only coachwork fork; browser source remains immutable.
+import {silver} from './driving-mirrors.mjs';
 import {panelJoint} from './coachwork-craft.mjs';
 import {civicNose,civicWipers,civicCornerLights,civicTailLights,civicFinishers,civicDoorMirror} from './civic-sport.mjs';
 export function buildCivic(view, geometry) {
@@ -713,7 +714,7 @@ export function buildCivic(view, geometry) {
     roundedBox(g,m.interior,0,1.349,.170,.133,.017,.155,.008);
     for(const side of [-1,1])roundedBox(g,m.headliner,side*.034,1.338,.183,.040,.006,.064,.002);
     roundedBox(g,m.black,0,1.226,.533,.222,.061,.031,.011);
-    roundedBox(g,m.chrome,0,1.226,.515,.198,.043,.006,.005);
+    roundedBox(g,silver(),0,1.226,.515,.198,.043,.006,.005);
     line(g,m.black,[0,1.252,.546],[0,1.312,.494],.009);
     view.root.userData.coachworkDetail={revision:11,openHexMeshCells:lowerMesh.cells,upperBars:3,lowerBars:6,lowerGrilleProbe:lowerMesh.probe,compoundBumperCheeks:true,convergingBonnetDrawLines:true,crownedTrunkSheet:true,formedRearRecess:true,straightAPillarEdges:true};
   }

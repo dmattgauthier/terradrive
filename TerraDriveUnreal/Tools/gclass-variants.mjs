@@ -3,7 +3,7 @@
 import {T,box,mesh,surface,mappedPolygon,line,lerp,smooth} from './body-surface.mjs';
 import {sixRim} from './gclass-rims.mjs';
 import {sixGuard} from './six-fascia.mjs';
-import {bumperCorners,portalCarrier,portalGuard,portalOpening,portalSteps} from './g63-squared.mjs';
+import {bumperCorners,portalCarrier,portalGuard,portalMarkers,portalOpening,portalSteps} from './g63-squared.mjs';
 import {gClassView,gClassRim} from './mercedes-gclass.mjs';
 import {refineFactoryTire} from './vehicle-fidelity.mjs';
 import {SIX_PICKUP,sixOpeningY,buildSixPickup,buildSixRoof,sixWall,sixFrame} from './g63-six-pickup.mjs';
@@ -111,6 +111,7 @@ function squaredRoofSpoiler(g,carbon,trim,m){
  const leadingZ=x=>.586-.042*(x/half)**6;
  const lowerY=x=>2.164+.011*(x/half)**6;
  const front=(x,y)=>[x,y,leadingZ(x)-.35*(y-topY(x))];
+ portalMarkers(g,m,carbon,front);
  const top=(u,v)=>{
   const x=lerp(-half,half,u),z=lerp(.139+.066*(x/half)**4,leadingZ(x),v);
   const hump=(.014+.005*pod(x))*Math.sin(Math.PI*v);
@@ -204,8 +205,6 @@ export function gClassSquaredView(spec){
  for(const o of donorParts)o.removeFromParent();
  const c=carbon(),black=m.gTrim,metal=m.gSatin;
  squaredSpare(g,m,c);
- named(box(g,m.paint,[0,2.209,-2.197],[1.739,.054,.146],.024),'g63-squared-rear-roof-lip');
- box(g,black,[0,2.184,-2.254],[1.714,.016,.026],.006).name='g63-squared-header-rubber';
  portalGuard(g,m);
  for(const s of [-1,1]){
   for(const axle of [-1.445,1.445])wideArch(g,c,black,s,axle,1.050,'g63-squared-carbon-extension',m.paint);

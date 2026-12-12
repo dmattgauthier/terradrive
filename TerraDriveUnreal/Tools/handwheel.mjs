@@ -4,6 +4,7 @@ import {box} from './cabin-fitting.mjs';
 import {T,mesh,line,surface,lerp,smooth} from './body-surface.mjs';
 import {roundRect,oval,turned,loft,relief} from './formed-trim.mjs';
 import {casting,inscription} from './casting.mjs';
+import {shield} from './performante-detail.mjs';
 import {hondaMark} from './civic-sport.mjs';
 import {glassFace,toward} from './cabin-hardware.mjs';
 
@@ -68,7 +69,7 @@ function mark(w,m){
     star(w,m,emblem,style==='van'?.025:.032);
   }else if(style==='jeep'){
     turned(w,m.alloy,'jeep-horn-ring',at,0,0,[[.045,.049],[.044,.053],[.042,.053],[.041,.049]]);
-    inscription(w,m.alloy,'wrangler-horn',emblem,'JEEP',.056,.014,{depth:.0011,bevel:.00022});
+    inscription(w,m.alloy,'wrangler-horn',emblem,'Jeep',.058,.018,{depth:.0011,bevel:.00022});
   }else if(style==='bronco'){
     // Raised pony medallion. The contour is drawn for this small casting.
     const pony=[[-28,-10],[-26,1],[-20,8],[-21,4],[-16,4],[-12,0],[-7,-1],[2,3],[8,10],[14,16],[21,18],[19,15],[27,12],
@@ -79,17 +80,12 @@ function mark(w,m){
     relief(w,m.piano,'honda-horn-inlay',at,roundRect(0,0,.063,.050,.014),.049,.052);
     hondaMark(w,m.alloy,emblem,.056);
   }else if(style==='urus'){
-    const shape=[[-.019,.018],[-.017,-.005],[-.011,-.015],[0,-.023],[.011,-.015],[.017,-.005],[.019,.018],[.010,.021],[-.010,.021]];
-    relief(w,m.contrast,'urus-wheel-shield',at,shape,.050,.053);
-    relief(w,m.piano,'urus-wheel-enamel',at,shape.map(p=>p.map(v=>v*.92)),.0525,.054);
-    const bull=[[-12,4],[-9,8],[-6,2],[-1,5],[10,4],[13,-5],[8,-3],[6,-9],[4,-8],[4,-2],[-4,-3],[-5,-10],[-7,-11],[-7,-5],[-11,-5]];
-    casting(w,m.contrast,'urus-wheel-bull',face(.054),bull.map(p=>p.map(x=>x*.001)),[],.00056,.0001);
+    shield(w,m.piano,face(.0518),.042);
   }else if(style==='subaru22b'){
     turned(w,m.alloy,'22b-nardi-bezel',at,0,0,[[.031,.049],[.030,.052],[.026,.052],[.025,.050]]);
     inscription(w,m.stitch,'22b-horn-embroidery',emblem,'STI',.034,.012,{depth:.00085,bevel:.0002,slant:.22});
   }else{
-    inscription(w,style==='hummer'?m.alloy:m.black,'steering-id',emblem,
-      style==='hummer'?'HUMMER':'ISUZU',.080,.013,{depth:.001,bevel:.0002,slant:.095});
+    inscription(w,m.alloy,'steering-id',emblem,'HUMMER',.080,.013,{depth:.001,bevel:.0002,slant:.095});
   }
 }
 
@@ -109,21 +105,46 @@ function racing(w,m,r){
   relief(w,m.piano,'race-centre',at,oval(0,0,.008),.007,.009);
 }
 
+// NPR two-spoke wheel. The pad has a concave bottom edge, a deep
+// perimeter shadow and a recessed panel near the top for the wordmark.
+function nprHorn(w,m){
+  const pad=new T.MeshStandardMaterial({color:0x414143,roughness:.59});
+  pad.userData={nativeRole:'cabin',automotive:'plastic',automotiveOwner:m.style};
+  const ring=(k,d)=>roundRect(0,0,.217,.150,.022,12).map(([x,y])=>
+    at(k*x*(1-y*.89),.003+k*(y-.014*(x/.110)**2),d));
+  const lip=(width,height,radius,d)=>roundRect(0,.039,width,height,radius,12)
+    .map(([x,y])=>at(x,y,d));
+  loft(w,m.black,'npr-perimeter-seam',[ring(.96,-.03),ring(1.018,.003),ring(1.012,.021),ring(.94,.026)]);
+  loft(w,pad,'handwheel-formed-hub',[ring(1,.017),ring(.996,.024),ring(.978,.029),
+    ring(.920,.037),ring(.82,.045),lip(.128,.047,.014,.051),lip(.105,.042,.014,.053),
+    lip(.100,.038,.012,.053),lip(.096,.034,.011,.051),lip(.092,.032,.009,.050),
+    lip(.079,.020,.004,.050)]);
+  relief(w,m.trim,'npr-recess',at,roundRect(0,.039,.080,.021,.004),.048,.05015,.02);
+  inscription(w,m.black,'steering-id',toward([0,.039,-.05015]),'ISUZU',.070,.012,
+    {depth:.0012,bevel:.00028,gap:.135});
+  // The small moulded horn pictogram sits just below the inset.
+  const horn=[[-.005,.007],[-.001,.007],[.004,.010],[.004,.001],[-.001,.004],[-.005,.004]];
+  casting(w,m.black,'npr-horn-symbol',face(.049),horn,[],.0016,.00014);
+}
+
 function boss(w,m){
   const {style}=m;
+  if(style==='earthcruiser')return nprHorn(w,m);
   const circular=style==='jeep'||style==='g580'||style==='g63';
   const size={bronco:[.154,.123,.039],hummer:[.159,.129,.018],van:[.208,.146,.053],
-    urus:[.139,.125,.036],sedan:[.145,.129,.048],earthcruiser:[.205,.145,.031],
+    urus:[.139,.125,.036],sedan:[.145,.129,.048],
     g63six:[.155,.133,.051],subaru22b:[.118,.097,.041]}[style];
-  const wide=style==='van'||style==='earthcruiser',r=style==='jeep'?.073:.077;
+  const wide=style==='van',r=style==='jeep'?.073:.077;
   const outline=circular?oval(0,0,r,r,64):roundRect(0,0,...size,10).map(([x,y])=>{
     const taper=wide?-.06:style==='sedan'||style==='urus'?.21:.08;
     return [x*(1+taper*y*12),y-(wide?.003:.008)*(x/.064)**2+(wide?-.006:0)];
   });
   const cross=(scale,d)=>outline.map(([x,y])=>at(x*scale,y*scale,d));
   loft(w,m.hide,'handwheel-formed-hub',[cross(.75,-.040),cross(.98,-.003),cross(1,.018),
-    cross(.98,.033),cross(.93,.040),cross(.81,.045),cross(.55,.049),cross(.30,.051),cross(.01,.051)]);
-  relief(w,m.hide,'handwheel-airbag',at,oval(0,0,.031),.044,.0513,.15);
+    cross(.98,.033),cross(.93,.040),cross(.81,.045),cross(.66,.049),cross(.55,.051),cross(.46,.052)]);
+  // Close the same formed section under the emblem, avoiding a round
+  // button superimposed on a rectangular airbag.
+  relief(w,m.hide,'handwheel-airbag',at,outline.map(([x,y])=>[x*.47,y*.47]),.047,.052,.02);
   mark(w,m);
 }
 
@@ -139,13 +160,18 @@ function spokes(w,m,r){
     casting(w,material,part,face(z),path,[],depth,.002);
   }
   for(const s of [-1,1]){
-    const across=style==='earthcruiser'?-.39:four?.21:classic?.084:.045;
-    const half=isuzu?.19:four?.14:.202;
+    const across=four?.21:classic?.084:.045;
+    const half=four?.14:.202;
     const profile=[[.21,.175],[.82,across+half],[1,across+half*.65],
       [.995,across-half*.66],[.81,across-half],[.31,-.21]];
     const map=([x,y])=>[x*s,y];
+    if(isuzu){
+      beam('handwheel-side-spoke',m.hide,[[.33,.072],[.56,.038],[.77,-.127],
+        [.88,-.161],[.979,-.132],[.961,-.32],[.871,-.48],[.801,-.567],
+        [.772,-.462],[.707,-.401],[.552,-.374],[.339,-.27]].map(map),.038,-.022);
+      continue;
+    }
     beam('handwheel-side-spoke',m.hide,profile.map(map),.037,-.021);
-    if(isuzu)continue;
     if(!four&&!classic){
       beam('handwheel-lower-spoke',m.hide,[[.18,-.24],[.36,-.25],[.28,-.65],
         [.196,-.93],[.071,-.95],[.14,-.63]].map(map),.035,-.021);

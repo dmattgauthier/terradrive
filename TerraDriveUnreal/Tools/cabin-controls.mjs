@@ -1,3 +1,4 @@
+import {aimMirrors} from './driving-mirrors.mjs';
 import {box} from './cabin-fitting.mjs';
 import {T,surface,line,curve,lerp} from './body-surface.mjs';
 import {oval,roundRect,relief} from './formed-trim.mjs';
@@ -408,6 +409,7 @@ export function finishCabin(view,spec){
   const [lift,reach,pitchDegrees,fovDegrees]=cfg.eye;
   const eye=view.body.localToWorld(wheel.position.clone().add(new T.Vector3(0,lift,-reach)));
   const cm=v=>[v.z*100,-v.x*100,v.y*100];
-  view.cockpit={wheel,slot:m.instruments,config:{wheelCM:cm(origin),eyeCM:cm(eye),pitchDegrees,fovDegrees,
+  const mirrors=aimMirrors(view.body,eye,style);
+  view.cockpit={wheel,slot:m.instruments,mirrors,config:{wheelCM:cm(origin),eyeCM:cm(eye),pitchDegrees,fovDegrees,
     tiltDegrees:cfg.tilt,turns:cfg.turns,gauges:gauges[style]}};
 }

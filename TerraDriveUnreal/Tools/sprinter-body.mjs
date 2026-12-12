@@ -1,4 +1,5 @@
 // Native-only coachwork fork; browser source remains immutable.
+import {silver} from './driving-mirrors.mjs';
 import {floorPressing} from './formed-floor.mjs';
 import {sprinterBlades,sprinterFlank,sprinterRear,sprinterBumper,cargoBox} from './sprinter-trim.mjs';
 import {moldedOptic,opticFace} from './vehicle-optics.mjs';
@@ -270,7 +271,7 @@ export function buildSprinter(view, geometry) {
     outer.push([2.180,1.394]);
     for(let i=0;i<=72;i++){const z=THREE.MathUtils.lerp(2.180,tail,i/72);outer.push([z,interpolate(bodyStations,z,2)-.055]);}
     const windowOutlines = [
-      [[2.052,1.425],[.603,1.449],[.578,2.229],[1.480,2.249]],
+      [[2.052,1.326],[.603,1.539],[.578,2.229],[1.480,2.249]],
       [[0.352, 1.384], [-0.961, 1.384], [-0.961, 2.213], [0.352, 2.213]],
     ];
     const windowRadii=[.142,.092];
@@ -368,30 +369,58 @@ export function buildSprinter(view, geometry) {
       // Short-arm standard mirrors, split main/convex glass, mounted to the cab.
       // Period W906 manufacturer dimensions: 2426mm including standard mirrors.
       const mirrorX=2.426/2-.207/2;
-      line(g,m.black,[sideX(side,1.37,0,1.994),1.37,1.994],[side*(mirrorX-.024),1.469,1.884],0.032);
+      // The short W906 arm sits on the front black triangle. The fixed
+      // corner light ahead of the drop glass is separated by a slim post.
+      const base=[[1.851,1.364],[2.098,1.326],[2.069,1.412],[1.907,1.636],[1.839,1.544]];
+      for(const d of [.028,-.035]){
+        polygon(g,m.black,base.map(([z,y])=>[sideX(side,y,d,z),y,z]));
+      }
+      surface(g,m.black,5,3,(u,v)=>{
+        const [z,y]=base[Math.round(5*u)%5];
+        return [sideX(side,y,.028-.063*v,z),y,z];
+      },side<0);
+      const lower=[sideX(side,1.429,.005,1.929),1.429,1.929];
+      const elbow=[side*(mirrorX-.066),1.483,1.797];
+      line(g,m.black,lower,elbow,.042);
+      line(g,m.black,[sideX(side,1.496,.012,1.907),1.496,1.907],elbow,.029);
+      cylinder(g,m.dark,elbow[0],1.494,elbow[2],.048,.091,'y',20);
+      const post=(t,d)=>[sideX(side,1.427+.812*t,d,1.319-.041*t),1.427+.812*t,1.319-.041*t];
+      for(const d of [-.031,.011])surface(g,m.black,18,1,(u,v)=>{
+        const p=post(u,d);p[2]+=(v-.5)*.029;return p;
+      },side*d<0);
+      for(const s of [-1,1])surface(g,m.black,18,1,(u,v)=>{
+        const p=post(u,-.031+.042*v);p[2]+=s*.0145;return p;
+      },s*side>0);
+      for(const t of [0,1])line(g,m.black,post(t,-.032),post(t,.011),.016);
       // Rounded moulded mirror backs close into a broad convex cover. Their
       // standard short-arm outer envelope remains exactly 2.426 m.
-      const mirrorOutline=roundedOutline([[-.1035,-.1985,0],[.1035,-.1985,0],[.1035,.1985,0],[-.1035,.1985,0]],.047,10);
+      const mirrorOutline=roundedOutline([[-.1035,-.183,0],[.1035,-.183,0],[.1035,.183,0],[-.1035,.183,0]],.047,10);
       const mirrorLoop=[...mirrorOutline,mirrorOutline[0]];
       surface(g,m.black,mirrorLoop.length-1,18,(u,v)=>{
         const p=mirrorLoop[Math.round(u*(mirrorLoop.length-1))],a=v*Math.PI/2,scale=Math.cos(a);
-        return [side*(mirrorX+p[0]*scale),1.529+p[1]*scale,1.706+.214*Math.sin(a)];
+        return [side*(mirrorX+p[0]*scale),1.576+p[1]*scale,1.644+.214*Math.sin(a)];
       },side<0);
-      polygon(g,m.black,mirrorOutline.map(([x,y])=>[side*(mirrorX+x),1.529+y,1.705]).reverse());
-      for(const [centerY,height,bow] of [[1.596,.236,.002],[1.398,.108,.005]]){
+      polygon(g,m.black,mirrorOutline.map(([x,y])=>[side*(mirrorX+x),1.576+y,1.643]).reverse());
+      for(const [centerY,height,bow] of [[1.628,.218,.002],[1.455,.094,.005]]){
         const outline=roundedOutline([[-.082,-height/2,0],[.082,-height/2,0],[.082,height/2,0],[-.082,height/2,0]],.020,9),loop=[...outline,outline[0]];
-        surface(g,m.chrome,loop.length-1,12,(u,v)=>{
+        surface(g,silver(side,height<.15),loop.length-1,12,(u,v)=>{
           const q=loop[Math.round(u*(loop.length-1))];
-          return [side*(mirrorX+.001+q[0]*v),centerY+q[1]*v,1.700-bow*(1-v*v)];
+          return [side*(mirrorX+.001+q[0]*v),centerY+q[1]*v,1.638-bow*(1-v*v)];
         },side<0);
       }
+      // The fluted indicator wraps the lower outside corner. Follow
+      // the straight side of the very same rounded cover as it tapers.
       const repeaterPoint=(u,v,offset=0)=>{
-        const x=THREE.MathUtils.lerp(-.064,.067,u),y=.013+(v-.5)*.021,r=Math.max(Math.abs(x)/.1035,Math.abs(y)/.1985);
-        return [side*(mirrorX+x),1.529+y,1.7072+.214*Math.sqrt(Math.max(0,1-r*r))+offset];
+        const a=.235+.982*u,r=Math.cos(a);
+        const y=THREE.MathUtils.lerp(-.135+.009*u,-.047-.012*u,v);
+        return [side*(mirrorX+.1035*r+offset*r),1.576+y*r,1.644+(.214+offset)*Math.sin(a)];
       };
-      surface(g,m.grille,28,3,(u,v)=>repeaterPoint(u,v),side<0);
-      surface(g,m.amber,8,4,(u,v)=>repeaterPoint(.68+(u-.5)*.080,.5+(v-.5)*.56,.001),side<0);
-      surface(g,m.lens,28,5,(u,v)=>repeaterPoint(u,v,.0023+.0003*Math.cos(u*Math.PI*26)),side<0);
+      surface(g,m.grille,28,4,(u,v)=>repeaterPoint(u,v,.0008),side>0);
+      surface(g,m.satinMetal,28,5,(u,v)=>repeaterPoint(.026+.948*u,.057+.882*v,.00125),side>0);
+      for(let k=0;k<7;++k)surface(g,m.amber,3,3,(u,v)=>
+        repeaterPoint(.223+k*.09+u*.061,.34+.37*v,.00165),side>0);
+      surface(g,m.lens,56,6,(u,v)=>repeaterPoint(.02+.96*u,.04+.92*v,
+        .0022+.00036*Math.cos(u*Math.PI*28)),side>0);
     }
     // Rib height belongs to the roof sheet, and fades out well before the
     // curved end caps. The side and roof share an actual circular section.
@@ -823,7 +852,7 @@ export function buildSprinter(view, geometry) {
     roundedBox(g,m.black,0,2.219,1.642,.043,.039,.018,.006);
     line(g,m.black,[0,2.212,1.636],[0,2.133,1.601],.007);
     roundedBox(g,m.black,0,2.121,1.596,.226,.079,.033,.015);
-    roundedBox(g,m.chrome,0,2.121,1.577,.201,.055,.006,.002);
+    roundedBox(g,silver(),0,2.121,1.577,.201,.055,.006,.002);
     cargoBox(g,m,r);
     floorPressing(g,m.interior,'w906-load-floor',[
       [-2.895,.895,.58],[r-.471,.895,.58],[r-.406,.692,.58],

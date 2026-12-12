@@ -72,7 +72,7 @@ export function removableSUVWheel(g,m,side,w,r,ford){
   const n=ford?6:5;
   const cap=wheelHub(g,m,side,w,r,n,ford?.1397:.127,.5,ford?.176:.157,ford?.401:.380,ford?'bronco-badlands':'wrangler-rubicon');
   if(ford)broncoHorse(g,{chrome:m.silver,satinMetal:m.silver},cap,.046);
-  else inscription(g,m.silver,'jl-hub-script',cap,'JEEP',.051,.012,{depth:.00055,bevel:.00012,gap:.105});
+  else inscription(g,m.silver,'jl-hub-script',cap,'Jeep',.051,.015,{depth:.00055,bevel:.00012,gap:.105});
   for(let i=0;i<n;i++){
     const rotation=i*2*Math.PI/n;
     const map=wheelPolar(side,w,r,rotation);

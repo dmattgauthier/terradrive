@@ -145,6 +145,15 @@ void Spray(ATerraVehicle* V,bool Loaded,int Surface,int Steps){
   for(int I=0;I<44;++I)V->AdvanceSprayForValidation(.05f);
 }
 
+// Clean paint must have zero overlays. Looking for every nominated
+// finish in that state would report a missing film on each clean car.
+int OverlayCount(ATerraVehicle* V){
+  int Count=0;
+  for(int I=0;I<V->Body->GetNumMaterials();++I)
+    if(V->Body->GetOverlayMaterial(true,I))++Count;
+  return Count;
+}
+
 bool Attached(ATerraVehicle* V,int& Count){
   Count=0;bool Paint=false;
   TSet<FString> Bound;
@@ -223,8 +232,7 @@ bool Tick(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bool,float)
     }
     V->TestDriverInput=false;
     V->TestThrottle=V->TestSteer=0;V->TestBrake=1;
-    int Count=0;
-    Attached(V,Count);
+    const int Count=OverlayCount(V);
     Check(Label+TEXT("fresh selection has clear paint and no retained overlays"),
           Count==0&&V->PanelFilm(false)==FLinearColor::Transparent&&V->PanelFilm(true)==FLinearColor::Transparent,Count);
     State.Pose=0;State.Next(1);return false;
@@ -307,7 +315,7 @@ bool Tick(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bool,float)
         const auto Snow=V->PanelFilm(false);
         Check(TEXT("Snow contact leaves ice without mud"),Snow.B>.12f&&Snow.R==0&&Snow.G==0,Snow.B);
         V->ClearCoachworkWeather();
-        int Count=0;Attached(V,Count);
+        const int Count=OverlayCount(V);
         Check(TEXT("Terrain reset cleanup removes the complete weather layer"),Count==0&&V->PanelFilm(false)==FLinearColor::Transparent,Count);
       }
       // Lift the frozen assembly only for the inspection frame. The chassis

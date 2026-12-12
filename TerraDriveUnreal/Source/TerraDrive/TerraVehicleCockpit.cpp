@@ -11,6 +11,7 @@
 void ATerraVehicle::ReadCockpit() {
   // A tire or body swap can replace every material slot. Resolve by the
   // exported slot name on the new body before the damaged copy is built.
+  ResetMirrors();
   Instruments=nullptr;
   CockpitReady=MetricSpeed=false;
   Handwheel->EmptyOverrideMaterials();
@@ -58,6 +59,7 @@ void ATerraVehicle::ReadCockpit() {
     auto* Material=Handwheel->GetMaterial(I);
     if(Material&&Material->GetName()==Face)Handwheel->SetMaterial(I,Instruments);
   }
+  ReadMirrors(Data);
   CockpitReady=true;
 }
 
@@ -98,4 +100,5 @@ void ATerraVehicle::UpdateCockpit(){
                               USpringArmComponent::SocketName);
     Camera->SetFieldOfView(64.f);
   }
+  UpdateMirrors();
 }

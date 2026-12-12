@@ -1,4 +1,5 @@
 // Native cabin fork: continuous upholstery normals and rounded fittings.
+import {silver} from './driving-mirrors.mjs';
 import {nativeGeometry as geo} from './vehicle-geometry.mjs';
 import {floorPressing} from './formed-floor.mjs';
 import {roundedBox} from './cabin-fitting.mjs';
@@ -189,7 +190,7 @@ export function nativeInterior({ frontZ, rearZ, floor, dashY, dashZ, width, seat
       roundedBox(g,m.headliner,0,roofY,(frontZ+rearZ)/2,width*.76,.022,Math.abs(frontZ-rearZ)+.38,.017);
       line(g,m.black,[0,roofY+.004,rearMirrorZ+.045],[0,roofY-.078,rearMirrorZ],.011);
       roundedBox(g,m.black,0,roofY-.08,rearMirrorZ,.221,.076,.028,.012);
-      roundedBox(g,m.chrome,0,roofY-.08,rearMirrorZ-.014,.207,.062,.006,.002);
+      roundedBox(g,silver(),0,roofY-.08,rearMirrorZ-.014,.207,.062,.006,.002);
     }
   }
 

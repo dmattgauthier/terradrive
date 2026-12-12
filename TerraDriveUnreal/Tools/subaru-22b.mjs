@@ -1,4 +1,5 @@
 // Original 1998 JDM 22B STI. Published anchors: STI heritage spec; photo-fitted panels.
+import {silver} from './driving-mirrors.mjs';
 import {box} from './cabin-fitting.mjs';
 import {T,mesh,surface,mappedPolygon,line,lerp,station,roundedContour,panelReturn,G,newReferenceView,finishMaterial,rod,cylinder,ring,label,pane,refineReferenceWheel} from './reference-vehicle-kit.mjs';
 import {diamondMesh} from './formed-grilles.mjs';
@@ -135,7 +136,7 @@ function roofPoint(u,t) {
   const width=.568+.020*Math.sin(t*Math.PI)+.006*(1-t);
   return [
     edge*width,
-    1.354+.036*crown-.029*(2*t-1)**4,
+    1.354+.036*crown-.035*(2*t-1)**4,
     z+crown*lerp(.015,-.018,t)
   ];
 }
@@ -156,7 +157,7 @@ function screenPoint(front,u,t) {
   const edgeRoof=roofPoint(1,front?1:0);
   const top=roofPoint((u+1)/2,front?1:0);
   const camber=1-u*u;
-  const y=lerp(section.baseY,edgeRoof[1],t)+(front?.009:.005)*Math.sin(t*Math.PI);
+  const y=lerp(section.baseY,edgeRoof[1],t)+(front?.0115:.020)*Math.sin(t*Math.PI);
   const z=lerp(section.baseZ,edgeRoof[2],t);
   const x=sideCabin(1,z,y)[0];
   return [
@@ -308,9 +309,10 @@ function addCoupeCabin(g,m,side) {
     return roofPoint(1,(z-rearTop[2])/(frontTop[2]-rearTop[2]))[1];
   };
   const windows=[
-    [[-1.221,1.008],[-1.170,1.095],[-1.05,1.182],[-.823,1.301],
-      [-.708,1.326],[-.521,1.332]],
-    [[-.474,1.332],[-.192,1.337],[.133,1.306],[.424,1.157],[.639,.996],[.744,.927]]
+    [[-1.204,.976],[-1.196,.997],[-1.139,1.065],[-1.039,1.158],[-.940,1.233],
+      [-.850,1.276],[-.769,1.298],[-.673,1.306],[-.513,1.311]],
+    [[-.480,1.311],[-.305,1.317],[-.128,1.310],[.001,1.282],[.130,1.221],
+      [.342,1.123],[.555,1.003],[.716,.939],[.744,.926]]
   ];
   const pieces=new T.Group();
   const strip=(a,b,rows,bottom,upper)=>{
@@ -320,26 +322,64 @@ function addCoupeCabin(g,m,side) {
       const steps=Math.max(2,Math.ceil(rows*(end-start)/(b-a)));
       surface(pieces,m.paint,steps,5,(u,t)=>{
         const z=lerp(start,end,u);
-        return sideCabin(side,z,lerp(bottom(z),upper(z),t));
+        return fitted(z,lerp(bottom(z),upper(z),t));
       },side>0);
     }
+  };
+  // Both panes meet a slim forward-raked centre pillar. The outer roof
+  // and screen seams stay on their original stations.
+  const fitted=(z,y)=>{
+    const falloff=1-T.MathUtils.smoothstep(Math.abs(z+.497),.053,.229);
+    if(!falloff)return sideCabin(side,z,y);
+    const r=z+.084*(y-1.105)*falloff;
+    // Follow the roof and waist at the shifted station. Moving an edge
+    // only along Z pries the surrounding sheet off the crown.
+    const t=(y-cabinBase(z))/(top(z)-cabinBase(z));
+    return sideCabin(side,r,lerp(cabinBase(r),top(r),t));
   };
   let previous=rearGlass.baseZ;
   for(const stations of windows) {
     const a=stations[0][0],b=stations.at(-1)[0];
     const low=z=>cabinBase(z)+.014;
-    const high=z=>Math.min(top(z)-.016,Math.max(low(z)+.006,station(stations,z,1)));
+    // Round the top rear corner and the run into the windscreen. One
+    // combined curve keeps the glazing, reveal and painted flange coincident.
+    const high=z=>{
+      const windowHeight=(station(stations,z-.045,1)+2*station(stations,z,1)+station(stations,z+.045,1))*.25;
+      return Math.min(top(z)-.020,Math.max(low(z)+.018,windowHeight));
+    };
     strip(previous,a,34,cabinBase,top);
     strip(a,b,90,cabinBase,low);
     strip(a,b,90,high,top);
-    const boundary=[[0,0],[1,0],[1,1],[0,1]];
-    const opening=roundedContour(boundary,.036,7);
-    const map=(u,t)=>{
-      const z=lerp(a,b,u);
-      return sideCabin(side,z,lerp(low(z),high(z),t));
+    // The inner and outer seals use the same longitudinal samples as the
+    // panes. A fan triangulated in unit coordinates would span the curved
+    // quarter with long chords and show a second line under the rubber.
+    const first=a+.010,last=b-.010;
+    const edge=(z,upper)=>{
+      const radius=Math.min(.022,(high(z)-low(z)-.013)*.275);
+      const run=Math.min(z-first,last-z);
+      const h=radius-Math.sqrt(Math.max(0,radius**2-Math.max(0,radius-run)**2));
+      return upper?high(z)-.007-h:low(z)+.006+h;
     };
-    mappedPolygon(g,m.glossBlack,boundary,map,[opening],side>0,6);
-    pane(g,{...m,glass:a<-.8?m.privacyGlass:m.glass},opening,map,side>0);
+    const glass=surface(g,a<-.8?m.privacyGlass:m.glass,96,7,(u,v)=>{
+      const z=lerp(first,last,u);
+      return fitted(z,lerp(edge(z,false),edge(z,true),v));
+    },side>0);
+    glass.name='reference-open-window';
+    for(const upper of [false,true]){
+      surface(g,m.glossBlack,96,4,(u,v)=>{
+        const z=lerp(first,last,u),lip=edge(z,upper);
+        const y=upper?lerp(lip,high(z)+.0018,v):lerp(low(z)-.0015,lip,v);
+        const p=fitted(z,y);
+        p[0]+=side*(.00167*Math.sin(Math.PI*v)+.0008*(upper?v:1-v));
+        return p;
+      },side>0).name='22b-curved-weatherstrip';
+    }
+    for(const [left,right] of [[a,first],[last,b]]){
+      surface(g,m.glossBlack,3,6,(u,v)=>{
+        const z=lerp(left,right,u);
+        return fitted(z,lerp(low(z),high(z),v));
+      },side>0).name='22b-pillar-seal';
+    }
     previous=b;
   }
   strip(previous,frontGlass.baseZ,34,cabinBase,top);
@@ -378,20 +418,31 @@ function addCoupeCabin(g,m,side) {
 
   // A gloss black B pillar fills the gap between the two gasket lips.
   surface(g,m.glossBlack,6,14,(u,v)=>{
-    const z=lerp(-.527,-.467,u)+.012*(v-1);
-    const y=lerp(cabinBase(z)+.004,1.331,v);
-    const p=sideCabin(side,z,y);
+    const z=lerp(-.515,-.478,u);
+    const y=lerp(cabinBase(z)+.006,1.316,v);
+    const p=fitted(z,y);
     p[0]+=side*.0024;
     return p;
   },side>0).name='22b-black-pillar';
+  // The anchor must seat inside the pillar for the entire radius of its
+  // bolt. The upper belt retracts inboard of the glass as the roof narrows.
+  const pad=(u,v,d)=>{
+    const h=1.223+v,p=fitted(-.497+side*u,h);
+    p[0]-=side*d;
+    return p;
+  };
+  relief(g,m.interior,'22b-belt-boss',pad,roundRect(0,0,.035,.094,.012,3),.002,.026,.077);
   const gutter=Array.from({length:36},(_,i)=>{
     const p=roofPoint(.5+side*.464,i/35);p[1]+=.002;return p;
   });
   line(g,m.glossBlack,gutter,.005).name='22b-roof-channel';
   const mirrorX=side*.871;
-  const mirrorY=.987;
-  const mirrorZ=.738;
-  rod(g,m.glossBlack,[side*.718,.926,.758],[side*.835,.955,.741],.024,16);
+  // The previous glass centre fell directly behind the weatherstrip
+  // from the right-hand eye. Bring the pod back onto the lower sail.
+  const mirrorY=.969;
+  const mirrorZ=.675;
+  rod(g,m.glossBlack,[side*.693,.939,.681],[side*.835,.941,.675],.022,16);
+  rod(g,m.glossBlack,[side*.733,.943,.621],[side*.811,.940,.668],.017,16);
   const sail=roundedContour([[.548,.935],[.747,.912],[.567,1.036]],.014);
   mappedPolygon(g,m.glossBlack,sail,(z,y)=>{
     const p=sideCabin(side,z,y);p[0]+=side*.004;return p;
@@ -400,7 +451,7 @@ function addCoupeCabin(g,m,side) {
     [-.085,-.043],[.064,-.051],[.090,-.024],[.086,.021],
     [.052,.061],[-.057,.057],[-.089,.019]
   ],.023,7);
-  const mirrorBack=(u,v,depth=0)=>[mirrorX+side*u,mirrorY+v,mirrorZ-.065+.20*u+depth];
+  const mirrorBack=(u,v,depth=0)=>[mirrorX+side*u,mirrorY+v,mirrorZ-.065-.20*u+depth];
   const surround=inset(mirrorOutline,1.08);
   const lens=inset(mirrorOutline,.87);
   const mirrorNose=inset(mirrorOutline,.57);
@@ -417,7 +468,7 @@ function addCoupeCabin(g,m,side) {
   panelReturn(g,m.paint,sampleRim(surround),rim,crown,mirrorDepth,side<0).name='22b-rounded-mirror-shell-'+side;
   mappedPolygon(g,m.paint,rim,(u,v)=>crown(u,v,mirrorDepth),[],side<0,6).name='22b-crowned-mirror-cap-'+side;
   mappedPolygon(g,m.glossBlack,surround,mirrorBack,[lens],side>0,5);
-  mappedPolygon(g,m.satinMetal,lens,(u,v)=>mirrorBack(u,v,.004),[],side>0,5);
+  mappedPolygon(g,silver(side),lens,(u,v)=>mirrorBack(u,v,.004),[],side>0,5);
 }
 
 function addUpperPanels(g,m) {
@@ -462,7 +513,7 @@ function addUpperPanels(g,m) {
       line(g,m.glossBlack,seam,.0012);
     }
   }
-  for(const [front,a,b] of [[true,-.81,-.12],[true,-.09,.63],[false,-.58,.13]]) {
+  for(const [front,a,b] of [[true,-.81,-.12],[true,-.09,.63],[false,.650,-.045]]) {
     const blade=Array.from({length:16},(_,i)=>{
       const t=i/15;
       const p=screenPoint(front,lerp(a,b,t),.070+.035*t);
@@ -470,7 +521,7 @@ function addUpperPanels(g,m) {
       p[2]+=front?.006:-.006;
       return p;
     });
-    line(g,m.black,blade,.0034);
+    line(g,m.black,blade,.0034).name=front?'22b-front-wiper':'22b-parked-rear-blade';
     const pivot=screenPoint(front,front?a+.09:b,.022);
     const tip=blade[8];
     rod(g,m.glossBlack,pivot,tip,.0057,8);
@@ -639,7 +690,10 @@ function addFront(g,m) {
     }
     for(let j=0;j<41;j++){
       const u=j/40,x=side*(.415+.364*u),height=.062+.025*Math.sin(u*2.55);
-      rod(g,j%4?m.satinMetal:m.badge,nose(x,.576,.005),nose(x,.576+height,.005),.00105,5).name='22b-glass-prism';
+      // Each prism has two exposed slopes. The cavity hides its back.
+      surface(g,j%4?m.satinMetal:m.badge,2,4,(a,b)=>
+        nose(x+.0021*(a-.5),.576+b*height,.005-.00105*Math.sin(Math.PI*a)))
+        .name='22b-glass-prism';
     }
     for(const y of [.582,.615,.649]){
       const start=side*(y<.630?.401:.512);
@@ -653,7 +707,8 @@ function addFront(g,m) {
     mappedPolygon(g,amberGlass,amber,(x,y)=>nose(x,y,.007),[],false,6).name='22b-amber-chamber';
     for(let rib=0;rib<21;rib++){
       const x=side*lerp(.663,.797,rib/20);
-      rod(g,m.amber,nose(x,.401,.006),nose(x,.437,.006),.00144,5);
+      surface(g,m.amber,2,3,(u,v)=>nose(x+.0029*(u-.5),.401+.036*v,
+        .006-.00144*Math.sin(Math.PI*u))).name='22b-amber-prism';
     }
     mappedPolygon(g,m.lens,amber,(x,y)=>nose(x,y,.003),[],false,5).name='22b-indicator-lens';
     const divider=Array.from({length:16},(_,j)=>nose(side*lerp(.654,.8,j/15),.389,.010));
@@ -710,23 +765,23 @@ function addWing(g,m) {
   // Fixed at the standard of the two factory settings. At the mounting
   // face the chord grows forward into the thick foot of each support.
   const support=roundedContour([
-    [-1.601,.990],[-1.614,.949],[-1.951,.938],[-1.962,.993],
-    [-2.042,1.112],[-2.087,1.242],[-2.085,1.263],[-1.921,1.255],
-    [-1.838,1.226],[-1.713,1.119]
+    [-1.591,.973],[-1.617,.939],[-1.931,.930],[-1.968,.974],[-1.984,1.019],
+    [-2.081,1.205],[-2.107,1.267],[-2.101,1.294],[-1.911,1.285],
+    [-1.846,1.264],[-1.739,1.163]
   ],.026,5);
   for(const side of [-1,1]){
     const point=(z,y,d=0)=>{
-      const k=T.MathUtils.clamp((y-.977)/.288,0,1);
-      const x=.666-.040*k-.078*k*k+.007*Math.cos((z+1.86)*15);
+      const k=T.MathUtils.clamp((y-.988)/.310,0,1);
+      const x=.682+.042*k-.132*k*k+.004*Math.cos((z+1.86)*15)+.011*Math.sin(k*Math.PI);
       return [side*(x+d),y,z];
     };
-    const outer=inset(support,.924),inner=inset(support,.905);
-    mappedPolygon(g,m.paint,outer,(z,y)=>point(z,y,.020),[],side>0,6).name='22b-wing-endplate';
-    mappedPolygon(g,m.paint,inner,(z,y)=>point(z,y,-.020),[],side<0,6);
-    loft(g,m.paint,'22b-wing-rolled-edge',[[.905,-.020],[.980,-.016],[1,-.009],
-      [1,.008],[.982,.016],[.924,.020]].map(([s,d])=>inset(support,s).map(([z,y])=>point(z,y,d))),side>0);
-    for(const [z,y] of [[-1.923,1.221],[-1.986,1.229]]){
-      const map=(u,v,d)=>point(z+side*u,y+v,-.018-d);
+    const outer=inset(support,.935),inner=inset(support,.915);
+    mappedPolygon(g,m.paint,outer,(z,y)=>point(z,y,.024),[],side>0,6).name='22b-wing-endplate';
+    mappedPolygon(g,m.paint,inner,(z,y)=>point(z,y,-.024),[],side<0,6).name='22b-wing-inboard';
+    loft(g,m.paint,'22b-wing-rolled-edge',[[.915,-.024],[.980,-.019],[1,-.011],
+      [1,.010],[.982,.019],[.935,.024]].map(([s,d])=>inset(support,s).map(([z,y])=>point(z,y,d))),side>0);
+    for(const [z,y] of [[-1.912,1.247],[-2.022,1.250]]){
+      const map=(u,v,d)=>point(z+side*u,y+v,-.023-d);
       relief(g,m.dark,'22b-foil-pivot',map,oval(0,0,.012,.012,18),-.003,.006,.138);
       relief(g,m.satinMetal,'22b-foil-lock',map,oval(0,0,.007,.007,6),.005,.010,.136);
     }
@@ -734,18 +789,18 @@ function addWing(g,m) {
   const foil=(u,t,under=false)=>{
     const edge=2*u-1;
     const angle=Math.PI*t,chord=(1-Math.cos(angle))*.5;
-    const thickness=.018*Math.sin(angle)*(1-.64*chord)+.0024*chord;
-    const z=lerp(-1.875,-2.055,chord)+.019*(1-edge**2);
-    const camber=1.224+.009*Math.sin(angle)+.012*chord**2-.005*edge**2;
-    return[edge*.574,camber+(under?-thickness:thickness),z];
+    const thickness=.029*Math.sin(angle)*(1-.54*chord)+.0032*chord;
+    const z=lerp(-1.884,-2.065,chord)+.015*(1-edge**2);
+    const camber=1.247+.006*Math.sin(angle)+.006*chord**2-.009*edge**2;
+    return[edge*.626,camber+(under?-thickness:thickness),z];
   };
   surface(g,m.paint,56,20,foil).name='22b-adjustable-rear-wing';
   surface(g,m.paint,56,20,(u,t)=>foil(u,t,true),true);
   surface(g,m.paint,56,2,(u,d)=>blend(foil(u,1),foil(u,1,true),d));
   for(const edge of [0,1])surface(g,m.paint,20,3,(t,d)=>blend(foil(edge,t),foil(edge,t,true),d),edge===1);
   // The high stop lamp is part of the lower moulding above the deck.
-  const rear=(x,y,d=0)=>[-x,.990+y-.020*(x/.660)**2,-1.991-d+.025*(x/.660)**2];
-  const trough=roundRect(0,0,1.329,.064,.022,5);
+  const rear=(x,y,d=0)=>[-x,.990+y-.020*(x/.684)**2,-2.006-d+.031*(x/.684)**2];
+  const trough=roundRect(0,0,1.383,.064,.025,5);
   const perimeter=trough.flatMap(([x,y],i)=>{
     const [a,b]=trough[(i+1)%trough.length];
     const n=Math.ceil(Math.hypot(a-x,b-y)/.037);
@@ -773,8 +828,14 @@ function addRear(g,m) {
     [side*.791,.748],[side*.728,.773],[side*.441,.771],[side*.395,.746]
   ],.024,8);
   const lamps=[-1,1].map(lampShape);
-  const outlet=oval(.390,.277,.064,.049,32);
-  mappedPolygon(g,m.paint,outline.contour,tail,[plate,...lamps,outlet],true,6)
+  // Roll the lower edge inward around the exposed silencer and differential.
+  // This is an open notch all the way down to the underbody.
+  const valance=[[-.653,.215],[-.558,.207],[-.528,.215],[-.515,.253],[-.493,.268],
+    [-.459,.269],[-.260,.267],[.030,.267],[.230,.267],[.286,.268],[.310,.271],
+    [.326,.283],[.342,.304],[.356,.315],[.371,.323],[.389,.325],[.407,.323],
+    [.425,.316],[.440,.304],[.454,.281],[.468,.265],[.481,.254],
+    [.487,.219],[.514,.210],[.655,.215]];
+  mappedPolygon(g,m.paint,[...outline.contour,...valance],tail,[plate,...lamps],true,6)
     .name='22b-formed-rear-closure';
   recessed(g,m,plate,tail,.065,true);
   const plateInset=roundedContour([[-.213,.433],[.213,.433],[.213,.315],[-.213,.315]],.011);
@@ -791,7 +852,7 @@ function addRear(g,m) {
   const tailCover=m.lens.clone();
   tailCover.color.set('#ba071c');
   tailCover.userData.nativeRole='lens';
-  tailCover.opacity=.39;
+  tailCover.opacity=.52;
   const band=finishMaterial('#d0cebf','satinMetal',.289,.56);
   band.userData.automotiveOwner='subaru22b';
   for(const [i,side] of [-1,1].entries()) {
@@ -810,15 +871,29 @@ function addRear(g,m) {
       const [x,y,convex]=reverse(u,v,depth);
       return tail(x,y,.003-convex);
     },{cells:10,rows:6,relief:.0013});
-    const stop=opticFace([side*.588,.714,0],.349,.074,.028,.0024,1);
+    const stop=opticFace([side*.590,.718,0],.377,.080,.013,.0031,1);
     moldedOptic(g,m.red,'22b-period-incandescent-stop-cell',(u,v,depth)=>{
       const [x,y,convex]=stop(u,v,depth);
-      return tail(x,y-.002*(Math.abs(x)-.44)/.32,.007-convex);
+      const uOut=T.MathUtils.smoothstep(Math.abs(x),.693,.78);
+      return tail(x,y-.011*uOut*T.MathUtils.smoothstep(y,.700,.758),.007-convex);
     },{cells:27,rows:7,relief:.0013});
-    for(const h of [.625,.636,.648,.661,.695,.731]){
-      const first=h>.679?.420:.522,last=h>.658?.756:.779;
+    // Two short red prisms over the reversing chamber, plus the taller
+    // vertical cuts of the clear indicator. Leave the filament fields open.
+    for(const h of [.699,.737]){
+      surface(g,unlitRed,18,4,(u,v)=>{
+        const x=side*lerp(.418,.510,u);
+        return tail(x,h+.010*(v-.5),.0011-.0019*Math.sin(v*Math.PI));
+      },side>0).name='22b-inner-ruby-bar';
+    }
+    for(let j=0;j<29;j++){
+      const q=j/29,x=side*lerp(.523,.786,q);
+      surface(g,m.satinMetal,2,4,(u,v)=>tail(x+(u-.5)*.002,
+        .620+(.052-.015*q**4)*v,.003-.0016*Math.sin(u*Math.PI)),true).name='22b-indicator-cut';
+    }
+    for(const h of [.625,.636,.648,.661]){
+      const first=.522,last=h>.658?.756:.779;
       const points=Array.from({length:14},(_,j)=>tail(side*lerp(first,last,j/13),h,.002));
-      line(g,h>.679?unlitRed:m.satinMetal,points,.00081);
+      line(g,m.satinMetal,points,.00081);
     }
     line(g,m.glossBlack,[tail(side*.519,.618,.001),tail(side*.519,.674,.001)],.0017);
     mappedPolygon(g,tailCover,lens,(x,y)=>tail(x,y,-.0023),[clear],true,5);
@@ -853,12 +928,14 @@ function addRear(g,m) {
       .name='22b-ruby-shoulder';
     for(let j=0;j<24;j++){
       const u=.012+.564*j/24;
-      const strip=Array.from({length:3},(_,k)=>wrap(u,lerp(.060,clearTop(u)-.013,k/2),.00435));
-      line(g,m.badge,strip,.00069).name='22b-indicator-flute';
+      surface(g,m.badge,2,4,(a,b)=>{
+        const t=u+.0051*(a-.5);
+        return wrap(t,lerp(.060,clearTop(t)-.013,b),.00361+.00128*Math.sin(a*Math.PI));
+      },side>0).name='22b-indicator-flute';
     }
     for(const level of [.485,.566,.644,.748,.830]){
-      const strip=Array.from({length:29},(_,i)=>wrap(.967*i/28,level,.00336));
-      line(g,redPrism,strip,.00084).name='22b-ruby-flute';
+      surface(g,redPrism,28,2,(a,b)=>wrap(.967*a,level+.011*(b-.5),
+        .00276+.00143*Math.sin(b*Math.PI)),side>0).name='22b-ruby-flute';
     }
     // Carry the optical surfaces over the rounded bumper corner.
     const cornerEdge=[[.609,.791],[.642,.795],[.678,.802],[.720,.784],[.747,.766],[.762,.723]];
@@ -886,9 +963,14 @@ function addRear(g,m) {
     }
   }
   const rear=(x,y,d)=>tail(-x,y,-d);
-  const trim=roundedContour([[-.477,.222],[.489,.222],[.463,.281],[.430,.285],
-    [.411,.307],[.389,.312],[.368,.307],[.345,.285],[-.455,.285]],.013,4);
-  mappedPolygon(g,m.dark,trim,(x,y)=>tail(x,y,-.003),[oval(.390,.263,.044,.036,24)],true,4);
+  const lip=[outline.contour.at(-1),...valance,outline.contour[0]];
+  surface(g,m.paint,(lip.length-1)*4,5,(u,v)=>{
+    const r=u*(lip.length-1),j=Math.min(Math.floor(r),lip.length-2);
+    const [x,y]=blend(lip[j],lip[j+1],r-j);
+    const p=tail(x,y,.061*v);
+    p[1]-=.006*Math.sin(v*Math.PI);
+    return p;
+  }).name='22b-rolled-valance';
   for(const side of [-1,1]){
     const path=Array.from({length:24},(_,j)=>tail(side*lerp(.293,.811,j/23),.45,-.001));
     line(g,m.glossBlack,path,.00138).name='22b-lower-bumper-channel';
@@ -906,7 +988,9 @@ function addRear(g,m) {
   const mount=(u,v,d)=>rear(-.274+u,.644+v,d);
   relief(g,m.badge,'22b-badge-rim',mount,roundRect(0,0,.103,.054,.004,2),-.002,.003,.031);
   relief(g,m.glossBlack,'22b-badge-field',mount,roundRect(0,0,.099,.050,.003,2),.002,.005,.029);
-  inscription(g,m.badge,'22b-boot-lettering',(u,v,d)=>mount(u,v+.008,d+.005),'22B',.083,.019,
+  const gilding=finishMaterial('#ca9358','satinMetal',.268,.66);
+  gilding.userData.automotiveOwner='subaru22b';
+  inscription(g,gilding,'22b-boot-lettering',(u,v,d)=>mount(u,v+.008,d+.005),'22B',.083,.019,
     {gap:.112,slant:.364,depth:.0015,bevel:.00014});
   stiScript(g,m.thread,(u,v,d)=>mount(u-.025,v-.014,d+.005),.032,.010,'22b-badge-ink');
   inscription(g,m.badge,'22b-boot-credit',(u,v,d)=>mount(u+.018,v-.014,d+.005),'SUBARU',.054,.0068,
@@ -957,7 +1041,7 @@ function addInterior(g,m) {
   box(g,m.interior,[0,.492,.035],[.196,.235,.581],.032);
   rod(g,m.dark,[0,1.243,.307],screenPoint(true,0,.862),.012,10).name='22b-mirror-stem';
   box(g,m.dark,[0,1.234,.298],[.172,.047,.026],.015);
-  box(g,m.satinMetal,[0,1.234,.282],[.148,.031,.006],.009);
+  box(g,silver(),[0,1.234,.282],[.148,.031,.006],.009);
 }
 
 export function subaru22bView(spec=SUBARU_22B_SPEC) {

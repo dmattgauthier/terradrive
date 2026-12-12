@@ -1,4 +1,5 @@
 // Authored cabin surfaces using the original Performante brochure interior.
+import {silver} from './driving-mirrors.mjs';
 import {T,mesh,box,surface,mappedPolygon,curve,lerp,station} from './body-surface.mjs';
 import {floorPressing} from './formed-floor.mjs';
 import {urusOpening} from './performante-detail.mjs';
@@ -13,6 +14,12 @@ export function urusCabin(g,m,carbon,{sidePoint,belt}){
  // the hatch glazing revealed exterior-yellow panels behind the rear seats.
  box(g,m.interior,[0,.930,-2.135],[1.65,.630,.035],.012);
  box(g,m.upholstery,[0,1.105,-1.80],[1.63,.033,.63],.012);
+ // The rain sensor shroud and the short rear-view stalk follow the
+ // centre seam of the sloping windscreen below the roof bow.
+ box(g,m.interior,[0,1.524,.316],[.125,.051,.097],.014);
+ curve(g,m.black,[[0,1.525,.311],[0,1.489,.292],[0,1.454,.267]],.012);
+ box(g,m.black,[0,1.449,.260],[.239,.069,.028],.013);
+ box(g,silver(),[0,1.449,.244],[.225,.057,.005],.002);
  // Rounded instrument panel and hexagonal vent surrounds.
  surface(g,m.interior,64,24,(u,v)=>{const x=(u*2-1)*.76;return[x,.925+.15*Math.sin(v*Math.PI/2)-.035*(x/.76)**2,lerp(.24,.62,v)];},true);
  for(const x of [-.66,-.15,.15,.66]){

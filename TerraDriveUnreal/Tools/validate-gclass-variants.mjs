@@ -80,8 +80,22 @@ export function inspectGVariant(view,spec,parts){
    const stepClearance=longitudinalClearance(localBounds(step));
    check('running board clears both adjacent tire profiles through travel '+s,clear(stepClearance),stepClearance);
    const upright=view.body.getObjectByName('g63-six-hoop-upright-'+s),stay=view.body.getObjectByName('g63-six-rear-stay-'+s),u=localBounds(upright),b=localBounds(stay);
-   check('roll-bar upright mounts to the front bed shoulder '+s,u.min.y<1.50&&u.max.y>2.28&&u.max.z<-.95,{bounds:[u.min.toArray(),u.max.toArray()]});
-   check('rear stay slopes from roof height and turns down to its rear foot '+s,b.min.z< -2.48&&b.max.z> -1.13&&b.max.y>2.27&&b.min.y<1.49,{bounds:[b.min.toArray(),b.max.toArray()]});
+   // Compare actual extremities as well as the sign of the rake.
+   // Earlier bars leaned toward the gate and mounted too far aft.
+   const endpoints=o=>{
+    const p=o.geometry.attributes.position,points=[];
+    for(let i=0;i<p.count;i++)points.push(view.body.worldToLocal(o.localToWorld(new T.Vector3().fromBufferAttribute(p,i))));
+    return points.sort((a,b)=>a.y-b.y);
+   };
+   const actual=endpoints(upright),brace=endpoints(stay);
+   const foot=actual[0],peak=actual.at(-1),aft=brace[0];
+   check('roll-bar upright climbs toward the cab from the front bed shoulder '+s,
+     u.min.y<1.50&&u.max.y>2.28&&u.max.z<-.95&&Math.abs(foot.z+1.47)<.044&&
+     peak.z-foot.z>.351&&peak.z-foot.z<.481,{foot:foot.toArray(),peak:peak.toArray()});
+   check('rear stay slopes from cross-tube to the edge of the last arch '+s,
+     b.max.z> -1.13&&b.max.y>2.27&&b.min.y<1.49&&Math.abs(aft.z+2.35)<.041&&
+     Math.abs(aft.y-foot.y)<.024&&aft.z<foot.z-.83&&aft.z>foot.z-.94,
+     {bounds:[b.min.toArray(),b.max.toArray()],aft:aft.toArray()});
    check('stainless bar is explicitly structural for rollover collision '+s,upright.material.userData.nativeRole==='structural'&&stay.material.userData.nativeRole==='structural',{});
    const tandem=view.body.getObjectByName('g63-six-carbon-tandem-arch-outer-'+s),t=localBounds(tandem);
    check('one joined rear fender spans both actual tandem tire centres '+s,t.min.z<spec.axleOffsetsM[2]-.55&&t.max.z>spec.axleOffsetsM[1]+.55,{fenderZM:[t.min.z,t.max.z],axleZM:spec.axleOffsetsM.slice(1)});

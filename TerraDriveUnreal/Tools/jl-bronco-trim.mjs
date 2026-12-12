@@ -203,7 +203,7 @@ export function jlHardware(g,m,side,hoodPoint,skinX){
   const ridge=[[-.021,1.097],[-.014,1.105],[-.010,1.101],[.002,1.114],[.016,1.102],[.021,1.097]];
   casting(g,m.satinMetal,'jl-mountain-mark',onWing,ridge,[],.0006,.0001,.004);
   const badge=(u,v,d)=>onWing(u,v+.791,d);
-  inscription(g,m.dark,'jl-side-badge',badge,'JEEP',.164,.041,
+  inscription(g,m.dark,'jl-side-badge',badge,'Jeep',.164,.051,
     {gap:.14,border:m.redPaint,depth:.003,bevel:.00045,line:.0016});
   inscription(g,m.black,'jl-side-script',(u,v,d)=>onWing(u,.744+v,d),'WRANGLER',.173,.014,
     {gap:.24,depth:.00055,bevel:0});

@@ -1,4 +1,5 @@
 // Native-only coachwork fork; browser source remains immutable.
+import {silver} from './driving-mirrors.mjs';
 import {jlGrille,jlBumper,broncoGrille,removableRoof,gateFurniture,spareRack,broncoSteel,jlHardware} from './jl-bronco-trim.mjs';
 import {inscription} from './casting.mjs';
 import {roundRect,relief,loft,scaleLoop} from './formed-trim.mjs';
@@ -352,7 +353,7 @@ export function buildSUV(view, geometry, bronco) {
         return a.map((x,k)=>THREE.MathUtils.lerp(x,b[k],t));
       },side<0);
       const mirrorGlass=mirrorOutline.map((_,i)=>mirrorPoint(i,.84,.003));
-      windowPanel(g,{black:m.black,glass:m.chrome},mirrorGlass,.005,.003,{bow:.004,outward:[0,0,-1]});
+      windowPanel(g,{black:m.black,glass:silver(side)},mirrorGlass,.005,.003,{bow:.004,outward:[0,0,-1]});
       curvedLine(g,m.dark,[...mirrorOutline.map((_,i)=>mirrorPoint(i,.970,.013)),mirrorPoint(0,.970,.013)],.0025);
       if(bronco){
         const badgeX=side*(skinX(1.132,.810)+.004),shield=[[.763,1.169],[.857,1.169],[.849,1.121],[.810,1.088],[.771,1.121]];
@@ -820,6 +821,6 @@ function buildSUVCabin(view,geometry,{bronco,half,belt,top,roofHalf,tail,roofFro
   }
   line(g,soft,[-half+.094,top-.094,-.46],[half-.094,top-.094,-.46],.026);
   roundedBox(g,m.black,0,top-.206,.350,.244,.079,.027,.016);
-  roundedBox(g,m.chrome,0,top-.205,.333,.218,.057,.006,.009);
+  roundedBox(g,silver(),0,top-.205,.333,.218,.057,.006,.009);
   line(g,m.black,[0,top-.165,.359],[0,top-.077,.384],.011);
 }

@@ -1,5 +1,6 @@
 // 2022–24 US Sport sedan. Lamp coordinates share the fascia's reference
 // plane, before the bumper cheeks, end roll and shoulder draw are applied.
+import {silver} from './driving-mirrors.mjs';
 import {nativeGeometry as geo} from './vehicle-geometry.mjs';
 import {station,rod,box} from './reference-vehicle-kit.mjs';
 import {casting} from './casting.mjs';
@@ -297,5 +298,5 @@ export function civicDoorMirror(g,m,side){
   loft(g,m.glossBlack||m.black,'sport-mirror-shell',[ring(.966,.98,-.014),ring(.99,1,-.011),
     ring(1,1,.013),ring(.994,.992,.026),ring(.965,.945,.031),ring(.940,.882,.032)]);
   loft(g,m.black,'sport-mirror-return',[ring(.940,.882,.032),ring(.916,.826,.031),ring(.900,.805,.018)]);
-  relief(g,m.chrome,'sport-mirror-face',skin,scaleLoop(shell,0,0,.906,.809),.015,.021,.025);
+  relief(g,silver(side),'sport-mirror-face',skin,scaleLoop(shell,0,0,.906,.809),.015,.021,.025);
 }

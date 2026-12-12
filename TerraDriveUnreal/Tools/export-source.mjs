@@ -132,7 +132,10 @@ const vehicles=[];for(const spec of VEHICLES){const {view,parts}=prepareNativeVe
  exportObj(prefix+'_steering',wheel,true);
  parent.add(wheel);wheel.position.copy(center);wheel.quaternion.copy(tilt);
  wheel.updateWorldMatrix(true,true);
- const cockpit={...config,material:matId(slot)};
+ const mirrors=view.cockpit.mirrors.map(({panes,...optics})=>({
+   ...optics,slots:panes.map(p=>matId(p.material))
+ }));
+ const cockpit={...config,material:matId(slot),mirrors};
  exportObj(prefix+'_wheel',view.wheels[0].root,true,1);
  exportObj(prefix+'_tire',parts.tire,true);
  if(parts.rearTire)exportObj(prefix+'_rear_tire',parts.rearTire,true);

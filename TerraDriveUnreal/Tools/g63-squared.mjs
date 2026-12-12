@@ -11,6 +11,46 @@ const arch=[[0,1.114],[.193,1.114],[.247,1.109],[.290,1.098],[.332,1.075],
   [.365,1.031],[.400,.969],[.551,.629],[.573,.597]];
 export const portalOpening=z=>station(arch,Math.abs(Math.abs(z)-1.445),1);
 
+// US clearance lamps run independently of the brakes. Share the front
+// spoiler's swept/tipped tool surface, including both outboard lenses.
+export function portalMarkers(g,m,carbon,front){
+  const lip=box(g,carbon,[0,2.209,-2.197],[1.739,.054,.146],.024);
+  lip.name='g63-squared-rear-roof-lip';
+  box(g,m.gTrim,[0,2.184,-2.254],[1.714,.016,.026],.006).name='g63-squared-header-rubber';
+  for(const forward of [true,false]){
+    const tint=forward?'#ff900e':'#ea1016';
+    const led=new T.MeshPhysicalMaterial({color:tint,emissive:tint,emissiveIntensity:.78,
+      roughness:.23,clearcoat:.81,clearcoatRoughness:.095});
+    led.userData.nativeRole='lens';
+    const role=forward?'amber':'red';
+    const h=forward?2.188:2.209;
+    for(const x of [-.779,-.165,0,.165,.779]){
+      const map=(u,v,d)=>{
+        if(!forward)return [x-u,h+v,-2.270-d];
+        const p=front(x+u,h+v);
+        p[2]+=d;
+        return p;
+      };
+      relief(g,m.gTrim,'g63-clearance-bezel',map,roundRect(0,0,.050,.021,.008,3),-.003,.003,.086);
+      relief(g,m.gSatin,'g63-clearance-reflector',map,roundRect(0,0,.043,.015,.006,3),.002,.004,.05);
+      for(const dx of [-.013,0,.013])
+        relief(g,led,'g63-clearance-'+role,map,oval(dx,0,.0063,.00585,10),.003,.0052,.166);
+      relief(g,m.lens,'g63-clearance-lens',map,roundRect(0,0,.044,.016,.007,3),.0025,.0075,.081);
+    }
+    for(const s of [-1,1]){
+      const z=forward?1.944:-2.015,w=forward?.324:.233;
+      const strip=(u,v,d)=>[s*(.932+d),1.266+v,z-s*u];
+      relief(g,m.gTrim,'g63-side-marker-frame',strip,roundRect(0,0,w,.023,.004,2),-.006,.0017,.017);
+      relief(g,led,'g63-side-marker-'+role,strip,roundRect(0,0,w-.009,.015,.003,2),.001,.0028,.018);
+      for(const t of [-1,1]){
+        const offset=t*(w*.5-.016);
+        relief(g,m.gSatin,'g63-side-marker-screw',strip,oval(offset,0,.00235,.00235,8),.002,.0035,.15);
+      }
+      relief(g,m.lens,'g63-side-marker-lens',strip,roundRect(0,0,w-.006,.019,.003,2),.001,.005,.024);
+    }
+  }
+}
+
 export function panamericana(g,m,opening,frontDepth){
   const face=(u,v,d)=>[u,v,2.199+d-.010*(u/.438)**2];
   const layer=(mat,name,x,y,w,h,r,base,high)=>relief(g,mat,name,face,
