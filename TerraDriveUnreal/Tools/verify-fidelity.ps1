@@ -97,7 +97,7 @@ try{
  if(!(Test-Path -LiteralPath $taskReport) -or (Get-Item -LiteralPath $taskReport).LastWriteTime -lt $taskStart){throw 'No fresh native result'}
  $taskResult=Get-Content -LiteralPath $taskReport -Raw|ConvertFrom-Json;$taskFailed=@($taskResult.tests|Where-Object {!$_.pass})
  $taskReceipt.checks=@($taskResult.tests).Count;$taskReceipt.failed=$taskFailed
- $taskExpected=@{SixWheel=35;Garden=10;Art=132;UrusArt=7;Quarry=16;Interface=166;Mechanical=708;ElectricPressure=288;Rollover=685;Ruts=117;Transitions=53;Detail=15;Movement=145;RutTransitions=64;Perimeter=5;Challenges=27;RockCrawl=22;Carcass=21;Expanded=292;Recovery=48;GraveRecovery=34;RolloverPerformance=59}[$Mode]
+ $taskExpected=@{SixWheel=35;Garden=10;Art=132;UrusArt=7;Quarry=16;Interface=166;Mechanical=708;ElectricPressure=288;Rollover=685;Ruts=119;Transitions=53;Detail=19;Movement=145;RutTransitions=64;Perimeter=5;Challenges=27;RockCrawl=22;Carcass=21;Expanded=292;Recovery=48;GraveRecovery=34;RolloverPerformance=59}[$Mode]
  if($GraniteLedgeLocks){$taskExpected=4}
  elseif($Mode -eq 'GraniteFit'){
   $fitCount=[int]$taskResult.tests[0].value
@@ -175,6 +175,7 @@ try{
  if($Mode -eq 'RolloverPerformance'){foreach($taskZone in @(0,2,6)){foreach($taskRoll in @(0,90,180)){$taskExpectedCaptures+=('roll-perf-v'+$PerformanceVehicle+'-z'+$taskZone+'-r'+$taskRoll+'.png')}}}
  if($Mode -eq 'Recovery'){foreach($taskCase in 0..3){foreach($taskPose in @('before','after')){$taskExpectedCaptures+=('native-recovery-'+$taskCase+'-'+$taskPose+'.png')}}}
  if($Mode -eq 'Ruts'){
+  $taskExpectedCaptures+=@('native-rut-driven-mud-tread.png','native-rut-driven-snow-tread.png')
   foreach($taskSurface in @('firm-dirt','mud','snow','wet-grass','sand','loose-dirt','driven-mud','driven-snow')){foreach($taskView in @('oblique','profile')){$taskExpectedCaptures+=('native-rut-'+$taskSurface+'-'+$taskView+'.png')}}
  }
  if($Mode -eq 'Transitions'){
@@ -183,7 +184,7 @@ try{
  if($Mode -eq 'RutTransitions'){
   foreach($taskPair in @('dirt-asphalt','dirt-mud','dirt-wetland','dirt-rock','dirt-sand','dirt-snow','mud-rock')){foreach($taskView in @('oblique','profile')){$taskExpectedCaptures+=('native-rut-transition-'+$taskPair+'-'+$taskView+'.png')}}
  }
- if($Mode -eq 'Detail'){foreach($taskView in @('snow-drifts-wide','snow-scan-close','snow-slush-edge','snowbanks','meadow-wide','meadow-close')){$taskExpectedCaptures+=('native-detail-'+$taskView+'.png')}}
+ if($Mode -eq 'Detail'){foreach($taskView in @('snow-drifts-wide','snow-scan-close','snow-slush-edge','snowbanks','meadow-wide','meadow-close','tarmac-dry','tarmac-rain')){$taskExpectedCaptures+=('native-detail-'+$taskView+'.png')}}
  if($Mode -eq 'Movement'){
   $taskPlan=Get-Content -LiteralPath (Join-Path $taskOutput 'momentum-fixtures.json') -Raw|ConvertFrom-Json
   $taskVehicles=@($taskPlan.riseVehicles|Sort-Object -Unique)

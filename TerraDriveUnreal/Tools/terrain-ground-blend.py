@@ -69,10 +69,21 @@ float3 color=0,normal=0;float rough=0;
 // Exposed soil in the wheel lanes, with the original scan detail and rut relief.
 float track=b.a*(1-w[1])*(1-w[4])*(1-w[6]*.55);
 color=lerp(color,color*float3(1.09,1.025,.92)+float3(.026,.013,.004),track*.68);
-Roughness=rough;SurfaceNormal=normalize(normal);Specular=.12+.33*w[6];return color;
+// Rain shares the game's traction switch. Water collects on level,
+// compacted ground. Porous sand and snow keep more of their dry texture.
+float slopeDrain=smoothstep(.55,.99,GeoNormal.z);
+float basin=saturate((terrainAtlas.g*255-128)/127);
+float retention=saturate(.33+.36*slopeDrain+.26*basin+.14*(1-Wear)+.20*w[1]);
+float damp=saturate(RainFilm)*retention*(1-.52*w[5]-.76*w[6]);
+float sheen=damp*slopeDrain*lerp(.59,1.0,w[1]+w[4]);
+color*=lerp(float3(1,1,1),float3(.54,.58,.61),damp);
+Roughness=lerp(rough,min(rough,.19+.09*rough),sheen);
+SurfaceNormal=normalize(lerp(normal,GeoNormal,.26*sheen));
+Specular=lerp(.12+.33*w[6],.36,sheen);
+return color;
 '''
     custom=edit.create_material_expression(m,unreal.MaterialExpressionCustom,0,0);custom.set_editor_property('code',code);custom.set_editor_property('output_type',unreal.CustomMaterialOutputType.CMOT_FLOAT3)
-    all_inputs=['World','GeoNormal','Wear','LooseSoil','SoilDisplacement','Churn','TireDirection','BlendA','BlendB','TrailMask','GroundData']+[pin for tex,pin in textures.values()]
+    all_inputs=['World','GeoNormal','Wear','LooseSoil','SoilDisplacement','Churn','TireDirection','BlendA','BlendB','TrailMask','GroundData','RainFilm']+[pin for tex,pin in textures.values()]
     inputs=[]
     for name in all_inputs:item=unreal.CustomInput();item.set_editor_property('input_name',name);inputs.append(item)
     custom.set_editor_property('inputs',inputs)
@@ -89,6 +100,13 @@ Roughness=rough;SurfaceNormal=normalize(normal);Specular=.12+.33*w[6];return col
     ground_data=edit.create_material_expression(m,unreal.MaterialExpressionScalarParameter,-500,-600)
     ground_data.set_editor_property('parameter_name','GroundData');ground_data.set_editor_property('default_value',1.)
     edit.connect_material_expressions(ground_data,'',custom,'GroundData')
+    rain=edit.create_material_expression(m,unreal.MaterialExpressionScalarParameter,-500,-720)
+    rain.set_editor_property('parameter_name','RainFilm')
+    rain.set_editor_property('default_value',0.)
+    rain.set_editor_property('use_custom_primitive_data',True)
+    rain.set_editor_property('primitive_data_index',0)
+    if not edit.connect_material_expressions(rain,'',custom,'RainFilm'):
+        raise RuntimeError('Rain film is not connected to the shared terrain')
     for output,prop in [('',unreal.MaterialProperty.MP_BASE_COLOR),('Roughness',unreal.MaterialProperty.MP_ROUGHNESS),('SurfaceNormal',unreal.MaterialProperty.MP_NORMAL),('Specular',unreal.MaterialProperty.MP_SPECULAR)]:
         if not edit.connect_material_property(custom,output,prop):raise RuntimeError('Ground blend output failed: '+output)
     edit.recompile_material(m);lib.set_metadata_tag(m,'TerraGroundBlendSignature',signature);lib.save_loaded_asset(m)

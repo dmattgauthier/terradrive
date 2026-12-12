@@ -1532,9 +1532,11 @@ void ATerraGameMode::Tick(float Dt) {
     auto *PC=GetWorld()->GetFirstPlayerController();PC->SetViewTarget(SoilCamera);if(PC->GetHUD())PC->GetHUD()->bShowHUD=false;
     ModelView=0;Next(85);
   }else if(Stage==85){
-    const FVector2D Spots[]={{24400,19100},{24400,19100},{24800,15925},{24400,16300},{-4600,-1800},{-4600,-1800}};
+    const FVector2D Spots[]={{24400,19100},{24400,19100},{24800,15925},{24400,16300},{-4600,-1800},{-4600,-1800},
+        {-18600,10800},{-18600,10800}};
     const auto P=Spots[ModelView];const FVector Target(P.X,P.Y,V->Terrain->Height(P.X,P.Y)+8);
-    const bool Close=ModelView==1||ModelView==5;
+    if(ModelView>=6)V->Terrain->SetRain(ModelView==7);
+    const bool Close=ModelView==1||ModelView==5||ModelView>=6;
     FVector Eye=Target+(Close?FVector(-320,-420,135):FVector(-1350,-2100,760));
     Eye.Z=FMath::Max(Eye.Z,V->Terrain->Height(Eye.X,Eye.Y)+(Close?100.f:500.f));
     SoilCamera->SetActorLocationAndRotation(Eye,(Target-Eye).Rotation());Next(86);
@@ -1545,11 +1547,33 @@ void ATerraGameMode::Tick(float Dt) {
           UE_LOG(LogTemp,Display,TEXT("TERRA_CAPTURE_MIPS view=%d %s resident=%d total=%d"),ModelView,Name,Texture->GetNumResidentMips(),Texture->GetNumMips());
       }
     }
-    const TCHAR *Names[]={TEXT("snow-drifts-wide"),TEXT("snow-scan-close"),TEXT("snow-slush-edge"),TEXT("snowbanks"),TEXT("meadow-wide"),TEXT("meadow-close")};
+    const TCHAR *Names[]={TEXT("snow-drifts-wide"),TEXT("snow-scan-close"),TEXT("snow-slush-edge"),TEXT("snowbanks"),
+        TEXT("meadow-wide"),TEXT("meadow-close"),TEXT("tarmac-dry"),TEXT("tarmac-rain")};
     Capture(*FString::Printf(TEXT("native-detail-%s.png"),Names[ModelView]));
     Check(FString(Names[ModelView])+TEXT(" camera above surface"),SoilCamera->GetActorLocation().Z>V->Terrain->Height(SoilCamera->GetActorLocation().X,SoilCamera->GetActorLocation().Y)+75);
-    if(++ModelView==6)Next(87);else Next(85);
-  }else if(Stage==87&&StageTime>.5f){FinishValidation();}
+    if(ModelView==7){
+      TInlineComponentArray<UPrimitiveComponent*> Components;V->Terrain->GetComponents(Components);
+      int GroundCount=0,GraniteCount=0;
+      bool Wet=true;
+      for(auto* C:Components){
+        if(C->ComponentHasTag(TEXT("TerraGround")))++GroundCount;
+        else if(C->ComponentHasTag(TEXT("TerraGraniteSurface")))++GraniteCount;
+        else continue;
+        const auto& Params=C->GetCustomPrimitiveData().Data;
+        Wet&=Params.IsValidIndex(0)&&Params[0]==1.f&&C->GetCustomPrimitiveDataIndexForScalarParameter(TEXT("RainFilm"))==0;
+      }
+      Check(TEXT("rain reaches shared ground and granite materials"),Wet&&GroundCount>0&&GraniteCount>0,GroundCount);
+    }
+    if(++ModelView==8)Next(87);else Next(85);
+  }else if(Stage==87&&StageTime>.5f){
+    const auto P=V->Terrain->Spawns[1];
+    const auto Wet=V->Terrain->Sample(P);
+    V->Terrain->SetRain(false);
+    const auto Dry=V->Terrain->Sample(P);
+    Check(TEXT("rain and dry grip share unchanged tarmac geometry"),
+        Dry.Surface==1&&Wet.Height==Dry.Height&&Dry.Mu>0&&FMath::IsNearlyEqual(Wet.Mu,Dry.Mu*.76f),Wet.Mu);
+    FinishValidation();
+  }
   else if(Stage==67){
     V->SelectVehicle(ModelVehicle);V->ResetUpgrades(false);V->SetGarage(false);V->TeleportRoute(4);
     if(auto *PC=Cast<APlayerController>(V->GetController())){PC->SetViewTarget(V);if(PC->GetHUD())PC->GetHUD()->bShowHUD=true;}

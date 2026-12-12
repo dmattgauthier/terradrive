@@ -748,6 +748,7 @@ void ATerraVehicle::Simulate(float Dt) {
         // A bridge or obstacle uses its own surface, even above snow or pavement.
         W.Ground.PavementCoverage=Support.Surface==1?1.f:0.f;
         W.Ground.SnowCoverage=0;
+        W.Ground.MudCoverage=W.Ground.DustCoverage=0;
         W.Ground.Mu = (Support.Surface==4 ? .90f:.98f)*(Terrain->Rain?.76f:1.f);
         W.Ground.Rolling = .018f;
       }
@@ -776,7 +777,10 @@ void ATerraVehicle::Simulate(float Dt) {
     W.Center=Mount-Up*FMath::Clamp(W.Distance,MinimumWheelTravel[I],Rest+Droop)*100;
     TotalLoad += W.Load;
     if (W.Load>50) ++ContactCount;
-    W.ForceForward = (WF-Normal*FVector::DotProduct(WF,Normal)).GetSafeNormal();
+    if(Support.Hit){
+      const auto Tangent=TerraSim::TireRollingTangent(WF|Normal,Up|Normal);
+      W.ForceForward=WF*Tangent.Forward+Up*Tangent.Up;
+    }else W.ForceForward=(WF-Normal*FVector::DotProduct(WF,Normal)).GetSafeNormal();
     W.ForceSide = FVector::CrossProduct(Normal,W.ForceForward).GetSafeNormal();
     W.LongSpeed = FVector::DotProduct(W.PointVelocity,W.ForceForward);
     W.LateralSpeed = FVector::DotProduct(W.PointVelocity,W.ForceSide);
@@ -1083,7 +1087,9 @@ void ATerraVehicle::Simulate(float Dt) {
         // painting there chased alternating high spots into crater teeth.
         const FVector Bottom=W.Center-Up*Radius*100;
         const FVector SoilPoint(Bottom.X,Bottom.Y,Terrain->Height(Bottom.X,Bottom.Y));
-        FVector SoilForward=FQuat(Up,W.Angle).RotateVector(Forward);SoilForward.Z=0;SoilForward.Normalize();
+        // Deform() paints in XY. Follow the same rolling line as the
+        // contact forces and tire marks, even on a banked climb.
+        FVector SoilForward=W.ForceForward;SoilForward.Z=0;SoilForward.Normalize();
         const auto SoilSurface=Terrain->Sample(SoilPoint);
         const float PressurePatch=TerraSim::FootprintLength(W.SoilLoad,WheelPressure(I),TireWidth,Radius,Tracks);
         const float Patch=TerraSim::SoftSoilFootprint(PressurePatch,W.SoilLoad,TireWidth,Radius,
@@ -1114,6 +1120,11 @@ void ATerraVehicle::Simulate(float Dt) {
     if(!W.ContactValid||W.Load<50||W.Constructed)W.SoilConnected=false;
     Terrain->TireMark(I,W.Contact,W.ForceForward,Tracks?.48f:(I<2?Width:Number(TEXT("rearTireWidth"),Number(TEXT("tireWidth"),.285f))*Tuning.TireWidth),W.Slip,W.LongSpeed,W.LateralSpeed,
         W.ContactValid&&W.Load>50&&!Overturned,W.Constructed,Dt);
+    if(W.ContactValid&&!Overturned&&!Tracks){
+      const auto& G=W.Ground;
+      W.Film.Roll(Dt,W.Omega*Radius,W.Load,Mass*9.81f*AxleLoadFraction(I/2)*.5f,
+          G.MudCoverage,G.SnowCoverage,G.DustCoverage,G.Water*.01f,Terrain->Rain);
+    }
     W.Rotation+=W.Omega*Dt; W.Pressure=WheelPressure(I);
   }
   LastRegenPowerW=0;

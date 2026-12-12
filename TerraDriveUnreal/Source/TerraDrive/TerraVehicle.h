@@ -6,6 +6,7 @@
 #include "TerraElectric.h"
 #include "TerraEnergy.h"
 #include "TerraPressure.h"
+#include "TerraTireFilm.h"
 #include "TerraDamage.h"
 #include "TerraControls.h"
 #include "TerraCourse.h"
@@ -35,6 +36,7 @@ struct FTerraBodyGroundContact {
   float ImpulseNS=0,Speed=0,Alignment=0;
 };
 struct FTerraWheel {
+  TerraSim::TireFilm Film;
   float Omega = 0, Rotation = 0, Load = 0, Slip = 0, Distance = .4f,
         Pressure = 35, TireDeflection = 0;
   FVector Contact, Center, MountLocal;

@@ -47,7 +47,7 @@ if($null -eq $gameExit){throw 'Native process exit code unavailable'}
 if(!(Test-Path -LiteralPath $report) -or (Get-Item -LiteralPath $report).LastWriteTime -lt $started){throw ('No fresh native report: '+$log)}
 $result=Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
 $failed=@($result.tests | Where-Object {!$_.pass})
-$minimum=if($Mode -eq 'Detail'){15}else{46}
+$minimum=if($Mode -eq 'Detail'){19}else{46}
 $expected=$null
 if($Mode -in @('Art','Movement')){
     $roster=Get-Content -LiteralPath (Join-Path $projectRoot 'Content/NativeData/vehicle-ground-probes.json') -Raw | ConvertFrom-Json

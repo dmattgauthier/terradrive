@@ -98,6 +98,16 @@ inline float BrakedAxleOmega(float freeOmega,float c0,float c1,float v0,float v1
 }
 
 struct TireForces { float Longitudinal=0,Lateral=0; };
+// The rolling line is the intersection of the wheel and contact planes.
+// In wheel coordinates, axle x normal = (normalUp, 0, -normalForward).
+// Projecting the forward vector onto the ground instead gives it an axial
+// component whenever a tire is climbing and banked at the same time.
+struct RollingTangent { double Forward, Up; };
+inline RollingTangent TireRollingTangent(double normalForward,double normalUp) {
+    const double length=std::sqrt(normalForward*normalForward+normalUp*normalUp);
+    return length>1.e-8 ? RollingTangent{normalUp/length,-normalForward/length}
+                        : RollingTangent{1.,0.};
+}
 inline float AckermannAngle(float axleAngle,float otherAxleAngle,float lateralOffset,float wheelbase) {
     const float signedSpan=std::copysign(std::max(.5f,std::abs(wheelbase)),wheelbase);
     const float curvature=(std::tan(axleAngle)-std::tan(otherAxleAngle))/signedSpan;

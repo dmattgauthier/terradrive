@@ -76,7 +76,14 @@ void ATerraVehicle::SetTireCarcassVisual(int Wheel,const FVector& Normal,float P
   auto* Tire=Wheels[Wheel].Get();
   using TerraSim::TreadHeightPatch;
   float Data[36]={};
-  static_assert(TreadHeightPatch::DataEnd<=UE_ARRAY_COUNT(Data));
+  static_assert(TreadHeightPatch::DataEnd==34 && TreadHeightPatch::DataEnd+2==UE_ARRAY_COUNT(Data));
+  if(!Tracks){
+    // Keep the same material coordinates even at full droop.
+    Data[8]=TireBeadM*100;Data[9]=Radius*100;
+    const auto& Film=WheelState[Wheel].Film;
+    Data[34]=TerraSim::TireFilm::Pack(Film.Mud,Film.Snow);
+    Data[35]=TerraSim::TireFilm::Pack(Film.Dust,Film.Wet);
+  }
   if(!Tracks&&DeflectionM>.0001f){
     const auto& Transform=Tire->GetComponentTransform();
     const FVector Scale=Transform.GetScale3D();
@@ -90,14 +97,11 @@ void ATerraVehicle::SetTireCarcassVisual(int Wheel,const FVector& Normal,float P
       const FVector Plane=N*Scale,Push=(Radial/Projection)/Scale;
       Data[0]=Plane.X;Data[1]=Plane.Y;Data[2]=Plane.Z;Data[3]=PlaneDistanceCM;
       Data[4]=Push.X;Data[5]=0;Data[6]=Push.Z;Data[7]=TerraSim::TireCarcassBulge(DeflectionM)*100/Scale.Y;
-      Data[8]=TireBeadM*100;Data[9]=Radius*100;
       Data[10]=FMath::Min((Radius-TireBeadM)*30.f,3+DeflectionM*150);
       Data[11]=DeflectionM*100;
     }
   }
   if(ConformToTerrain){
-    Data[8]=TireBeadM*100;
-    Data[9]=Radius*100;
     Data[14]=(Radius-TireBeadM)*52.f;
     Terrain->BuildTreadHeightPatch(Tire->GetComponentLocation(),Data);
   }

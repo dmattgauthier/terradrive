@@ -300,15 +300,47 @@ export function buildSUV(view, geometry, bronco) {
         // The rear door closes ahead of the wheel opening. Its previous
         // straight lower corner drew a visible seam through empty wheel air.
         sideSeam(side,[[front,shutTop],[front+.009,.92],[front-.015,.69],[front-.053,.601],[front-.098,.578],...back]);
-        // Recessed finger cup, separate handle bridge and end caps follow the door skin.
-        const handleZ=rear+.163,handleY=belt-.096,hx=side*skinX(handleY,handleZ);
-        const cup=new THREE.Mesh(new THREE.SphereGeometry(1,20,10),m.dark);cup.scale.set(.006,.024,.101);finish(cup,g,hx+side*.004,handleY-.008,handleZ);
-        roundedBox(g,m.black,hx+side*.023,handleY,handleZ,.044,.031,.157,.011);
-        for(const end of [-1,1]) roundedBox(g,m.black,hx+side*.012,handleY,handleZ+end*.080,.026,.037,.026,.009);
-        if(front>.5)cylinder(g,m.chrome,hx+side*.047,handleY,handleZ+.057,.005,.003,'x',12);
+        // The stamped cup is already in doorSculpt. Bend a narrow grip into
+        // two mounting pads, leaving daylight all the way through its center.
+        const handleZ=rear+.163,handleY=belt-(bronco?.104:.096);
+        const grip=roundedBox(g,m.black,0,handleY,handleZ,.021,.029,.160,.006);
+        const gp=grip.geometry.attributes.position;
+        for(let i=0;i<gp.count;i++){
+          const z=gp.getZ(i),t=Math.abs(z)/.080;
+          const reach=.043-.021*t**4;
+          gp.setX(i,gp.getX(i)+side*(skinX(handleY,handleZ+z)+reach));
+        }
+        grip.geometry.computeVertexNormals();
+        for(const end of [-1,1]){
+          const z=handleZ+end*.076,hx=skinX(handleY,z);
+          roundedBox(g,m.dark,side*(hx+.002),handleY,z,.009,.041,.038,.005);
+          roundedBox(g,m.black,side*(hx+.017),handleY,z,.032,.035,.030,.007);
+        }
+        if(front>.5){
+          const z=handleZ+.076,x=skinX(handleY,z);
+          cylinder(g,m.chrome,side*(x+.034),handleY,z,.006,.003,'x',20);
+          box(g,m.dark,side*(x+.0356),handleY,z,.0006,.007,.0016);
+        }
         if (!bronco) for (const y of [0.81, 1.08]) {
-          roundedBox(g, m.paint, side * (half + 0.022), y, front - 0.008, 0.034, 0.058, 0.084, 0.006);
-          cylinder(g, m.dark, side * (half + 0.045), y, front + 0.013, 0.010, 0.074, 'y', 10);
+          // The rear doors sit further inboard. Fit each leaf to its own
+          // sheet and bring only the pivot end out to meet the knuckle.
+          const pinZ=front+.010,pinX=skinX(y,pinZ)+.026;
+          const leaf=roundedBox(g,m.paint,0,y,pinZ-.040,.012,.058,.085,.005);
+          const lp=leaf.geometry.attributes.position;
+          for(let i=0;i<lp.count;i++){
+            const z=lp.getZ(i),t=THREE.MathUtils.smoothstep(z,.009,.0425);
+            const seat=skinX(y+lp.getY(i),leaf.position.z+z)+.004;
+            lp.setX(i,lp.getX(i)+side*THREE.MathUtils.lerp(seat,pinX-.003,t));
+            lp.setY(i,lp.getY(i)*(1-.34*t));
+          }
+          leaf.geometry.computeVertexNormals();
+          cylinder(g,m.dark,side*pinX,y,pinZ,.007,.081,'y',20);
+          for(const sign of [-1,1]){
+            const py=y+sign*.016,pz=pinZ-.064,px=skinX(py,pz);
+            cylinder(g,m.paint,side*(px+.011),py,pz,.0075,.004,'x',20);
+            cylinder(g,m.dark,side*(px+.013),py,pz,.003,.0009,'x',6);
+            cylinder(g,m.paint,side*pinX,y+sign*.020,pinZ,.010,.038,'y',24);
+          }
         }
       }
       for (const az of [f, r]) view._fender(side, az, half, bronco);
@@ -350,19 +382,20 @@ export function buildSUV(view, geometry, bronco) {
       profile(mirrorFoot,m.black,[[.485,1.318],[.615,1.319],[.603,1.357],[.515,1.373]],.064,.007);
       const arm=new THREE.Mesh(new THREE.SphereGeometry(1,24,12),m.black);arm.scale.set(.100,.031,.055);finish(arm,g,side*(mirrorX-.064),1.351,.532);
       cylinder(g,m.dark,side*(mirrorX-.013),1.358,.530,.032,.044,'y',20);
-      surface(g,m.black,mirrorOutline.length,14,(u,v)=>{
-        const i=Math.min(mirrorOutline.length-1,Math.floor(u*mirrorOutline.length)),next=(i+1)%mirrorOutline.length,t=u*mirrorOutline.length-i;
-        const r=THREE.MathUtils.lerp(1,.69,v),depth=.011+.159*Math.sin(v*Math.PI/2),a=mirrorPoint(i,r,depth),b=mirrorPoint(next,r,depth);
-        return a.map((x,k)=>THREE.MathUtils.lerp(x,b[k],t));
+      // Continuous curved shoulder and a rolled rear flange. The old glass
+      // ended short of the shell, leaving a gap around the reflective pane.
+      const mirrorSurface=(material,steps,section)=>surface(g,material,mirrorOutline.length,steps,(u,v)=>{
+        const f=u*mirrorOutline.length,i=Math.floor(f),[r,depth]=section(v);
+        const a=mirrorPoint(i,r,depth),b=mirrorPoint(i+1,r,depth);
+        return a.map((x,k)=>THREE.MathUtils.lerp(x,b[k],f-i));
       },side<0);
-      surface(g,m.black,mirrorOutline.length,10,(u,v)=>{
-        const i=Math.min(mirrorOutline.length-1,Math.floor(u*mirrorOutline.length)),next=(i+1)%mirrorOutline.length,t=u*mirrorOutline.length-i;
-        const a=mirrorPoint(i,.69*(1-v),.170+.011*Math.sin(v*Math.PI/2)),b=mirrorPoint(next,.69*(1-v),.170+.011*Math.sin(v*Math.PI/2));
-        return a.map((x,k)=>THREE.MathUtils.lerp(x,b[k],t));
-      },side<0);
+      mirrorSurface(m.black,24,v=>[Math.cos(v*Math.PI/2),.011+.170*Math.sin(v*Math.PI/2)]);
+      mirrorSurface(m.dark,8,v=>[.80+.20*v,.011-.016*Math.sin(v*Math.PI)-.008*(1-v)]);
       const mirrorGlass=mirrorOutline.map((_,i)=>mirrorPoint(i,.84,.003));
       windowPanel(g,{black:m.black,glass:m.chrome},mirrorGlass,.005,.003,{bow:.004});
-      curvedLine(g,m.dark,[...mirrorOutline.map((_,i)=>mirrorPoint(i,.970,.013)),mirrorPoint(0,.970,.013)],.0025);
+      const seamAngle=.38;
+      const seam=i=>mirrorPoint(i,Math.cos(seamAngle),.011+.170*Math.sin(seamAngle));
+      curvedLine(g,m.dark,[...mirrorOutline.map((_,i)=>seam(i)),seam(0)],.0019);
       if(bronco){
         const badgeX=side*(skinX(1.132,.810)+.004),shield=[[.763,1.169],[.857,1.169],[.849,1.121],[.810,1.088],[.771,1.121]];
         polygon(g,m.black,shield.map(([z,y])=>[badgeX,y,z]));
