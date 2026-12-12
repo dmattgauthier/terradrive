@@ -1,5 +1,6 @@
 // Original V8 Urus Performante. Hand-authored reference reconstruction, not OEM CAD.
 // Datum: tyre contact Y=0; axle midpoint Z=0; nose +Z. Units are metres.
+import {combustionParts} from './combustion-parts.mjs';
 import {silver} from './driving-mirrors.mjs';
 import {VehicleView} from '../../TerraDrive-v1.13/dist/src/vehicle-view.js';
 import {T,mesh,box,surface,mappedPolygon,line,curve,station,lerp,clamp,smooth} from './body-surface.mjs';
@@ -586,6 +587,7 @@ export function urusView(spec){
   const opening=exhaustHoles[s<0?0:1],throat=inset(opening,.92);
   rearReturn(carbon,opening,throat,diffuser,.074,'urus-diffuser-outlet-return');
   mappedPolygon(g,dark,throat,(x,y)=>diffuser(x,y,.079),[],true,8).name='urus-outlet-backing';
+  const assemblyStart=g.children.length;
   for(const x of [.706,.816]){
    const [cx,cy,cz]=diffuser(s*x,.344,-.003);
    const section=(u,r,d)=>{const a=2*Math.PI*u,dx=.048*r*Math.cos(a);return[cx+s*dx,cy+.044*r*Math.sin(a),cz+d+.396*dx];};
@@ -593,6 +595,7 @@ export function urusView(spec){
    surface(g,m.satinMetal,48,7,(u,v)=>section(u,lerp(.97,1,v),lerp(0,.048,v)),s<0).name='urus-oval-titanium-tip-shell';
    surface(g,grille,48,9,(u,v)=>section(u,lerp(.84,.70,v),lerp(.002,.075,v)),s>0).name='urus-oval-titanium-tip-inner-wall';
   }
+  combustionParts(g,assemblyStart);
  }
  // The flat guard has shallow drawn ribs and small V-shaped brackets.
  for(const x of [-.47,-.288,0,.288,.47]){

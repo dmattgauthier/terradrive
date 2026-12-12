@@ -1,9 +1,10 @@
 // 2022–24 US Sport sedan. Lamp coordinates share the fascia's reference
 // plane, before the bumper cheeks, end roll and shoulder draw are applied.
+import {combustionParts} from './combustion-parts.mjs';
 import {silver} from './driving-mirrors.mjs';
 import {nativeGeometry as geo} from './vehicle-geometry.mjs';
 import {station,rod,box} from './reference-vehicle-kit.mjs';
-import {casting} from './casting.mjs';
+import {casting,inscription} from './casting.mjs';
 import {roundRect,relief,loft,scaleLoop,turned,oval} from './formed-trim.mjs';
 import {moldedOptic,opticFace} from './vehicle-optics.mjs';
 const {surface,roundedOutline,perforatedFace,THREE:T}=geo;
@@ -259,11 +260,13 @@ export function civicFinishers(g,m,tail,rearFacePoint){
     const x=lerp(-.82,.82,u);
     return [x,rim(x)+.052*v*v,tail-.012+.108*v];
   });
+  const assemblyStart=g.children.length;
   const face=(u,v,d)=>[-.612-u,.294+v,tail-d];
   turned(g,m.chrome,'sport-rolled-tip',face,0,0,
     [[.041,-.135],[.041,-.067],[.050,-.040],[.050,.048],[.049,.055],[.047,.057],[.044,.056],[.043,.052],[.043,.027]],{n:64});
   turned(g,m.dark,'sport-inner-tip',face,0,0,[[.043,.027],[.041,.009],[.038,.003],[.036,.001]]);
   relief(g,m.black,'sport-exhaust-throat',face,oval(0,0,.038),-.012,.003,.04);
+  combustionParts(g,assemblyStart);
   const mount=(u,y,d)=>{
     const [x,,z]=rearFacePoint(-u,y);
     return [x,y,z-d];
@@ -284,6 +287,8 @@ export function civicFinishers(g,m,tail,rearFacePoint){
     relief(g,m.black,'sport-number-light',lamp,roundRect(0,0,.060,.013,.005),-.010,.004,.16);
     relief(g,m.badge,'sport-number-lens',lamp,roundRect(0,0,.046,.007,.002),.0035,.005,.14);
   }
+  inscription(g,m.dark,'model-plate',(u,v,d)=>[-u,.650+v,tail+.0387-d],
+    'CIVIC',.219,.033,{depth:.0012,bevel:.00018,slant:.22,gap:.36});
   for(const x of [-.088,.088])relief(g,m.chrome,'sport-plate-screw',
     (a,b,d)=>[x-a,.686+b,tail+.039-d],oval(0,0,.0048,.0048,12),-.001,.003,.21);
   const seat=(u,v,d)=>[-u,.830+v,tail-.003-d];

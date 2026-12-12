@@ -12,6 +12,7 @@
 #include "Components/RectLightComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
 #include "Engine/GameViewportClient.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerController.h"
@@ -24,6 +25,33 @@
 #include "Serialization/JsonSerializer.h"
 
 namespace {
+// Imported slot positions can change when tire kits replace a body. The
+// automotive instances keep the source material ID at the end of the name.
+bool FitPowertrainSections(UStaticMeshComponent& Body,const FJsonObject& Spec,bool Electric){
+  const UStaticMesh* Mesh=Body.GetStaticMesh();
+  const TArray<TSharedPtr<FJsonValue>>* IDs=nullptr;
+  if(!Mesh||!Spec.TryGetArrayField(TEXT("combustionSlots"),IDs)||IDs->IsEmpty())return false;
+  auto* Absent=Electric?LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Materials/Native_Unfitted")):nullptr;
+  if(Electric&&!Absent)return false;
+  bool Changed=false;
+  const auto& Materials=Mesh->GetStaticMaterials();
+  for(int32 Slot=0;Slot<Materials.Num();++Slot){
+    const auto& Stock=Materials[Slot];
+    if(!Stock.MaterialInterface)continue;
+    const FString Name=Stock.MaterialInterface->GetName();
+    const int32 Tag=Name.Find(TEXT("_M_"),ESearchCase::CaseSensitive,ESearchDir::FromEnd);
+    const FString ID=Tag<0?Name:Name.Mid(Tag+1);
+    if(!IDs->ContainsByPredicate([&](const TSharedPtr<FJsonValue>& Part){
+      return ID==Part->AsString()||Stock.MaterialSlotName==FName(*Part->AsString());
+    }))continue;
+    if(Body.GetMaterial(Slot)==(Electric?Absent:Stock.MaterialInterface.Get()))continue;
+    // Releasing the override restores the exact installed metal or trim.
+    Body.SetMaterial(Slot,Absent);
+    Changed=true;
+  }
+  return Changed;
+}
+
 struct FTireFit {
   int Diameter=0,MinimumSuspension=0;
   float TrackExtra=0,BumpFront=1.f,BumpRear=1.f,Steering=ATerraVehicle::SteeringLockDegrees;
@@ -289,6 +317,7 @@ void ATerraVehicle::ApplyUpgrades(){
   const FString BaseAsset=Spec->GetStringField(TEXT("asset"));
   const auto LoadMesh=[](const FString& Name){return LoadObject<UStaticMesh>(nullptr,*(TEXT("/Game/Meshes/")+Name));};
   FTireFit Fit;
+  bool BodyChanged=false;
   if(!Tracks){
     UStaticMesh *TireMesh=nullptr,*RearMesh=nullptr;
     auto LoadTires=[&](const FString& Suffix){
@@ -311,12 +340,14 @@ void ATerraVehicle::ApplyUpgrades(){
         Body->SetStaticMesh(NewBody);
         ConfigureLamps();
         ReadCockpit();
-        RebuildDamageVisuals();
+        BodyChanged=true;
         ConfigureCoachworkCollision();
       }
     }
     for(int I=0;I<Wheels.Num();++I)Wheels[I]->SetStaticMesh(I<2?TireMesh:RearMesh);
   }
+  const bool SectionsChanged=FitPowertrainSections(*Body,*Spec,IsElectric());
+  if(BodyChanged||(SectionsChanged&&!PanelImpacts.IsEmpty()))RebuildDamageVisuals();
   TireKitSteeringDegrees=Fit.Diameter>0?Fit.Steering:Number(TEXT("stockSteeringDegrees"),SteeringLockDegrees);
   if(Fit.Diameter>0){
     const float KitRadius=Fit.Diameter*.0127f;

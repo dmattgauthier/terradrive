@@ -8,6 +8,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
 #include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
 #include "StaticMeshResources.h"
 #include "GameFramework/HUD.h"
 #include "GameFramework/PlayerController.h"
@@ -19,15 +20,16 @@ constexpr int PavementZone=1, Wrangler=0, TireStage=5, FrontRight=1;
 constexpr const TCHAR* PressureLabels[]={TEXT("low"),TEXT("road"),TEXT("high")};
 constexpr const TCHAR* PressurePictures[]={
     TEXT("native-carcass-low.png"),TEXT("native-carcass-road.png"),TEXT("native-carcass-high.png")};
-constexpr int Urus=5, UrusStockView=5, UrusConvertedView=6;
-constexpr int UnderbodyVehicles[]={7,9,Wrangler,Wrangler,Wrangler,Urus,Urus};
+constexpr int Urus=5, UrusStockView=5, UrusConvertedView=6, TruckView=7, TruckEV=8;
+constexpr int UnderbodyVehicles[]={7,9,Wrangler,Wrangler,Wrangler,Urus,Urus,10,10};
 constexpr const TCHAR* UnderbodyPictures[]={
     TEXT("native-underbody-g580.png"),TEXT("native-underbody-g63-sixwheel.png"),
     TEXT("native-underbody-wrangler-stock.png"),TEXT("native-underbody-wrangler-quad-portal.png"),
-    TEXT("native-underbody-wrangler-single.png"),TEXT("native-underbody-urus.png"),TEXT("native-underbody-urus-quad.png")};
+    TEXT("native-underbody-wrangler-single.png"),TEXT("native-underbody-urus.png"),TEXT("native-underbody-urus-quad.png"),
+    TEXT("native-underbody-grave-v8.png"),TEXT("native-underbody-grave-quad.png")};
 constexpr int UpgradedView=3, SingleMotorView=4, SingleSwap=1, QuadSwap=3, FrameStage=3, BodyStage=3, PortalStage=2;
 
-enum class Phase { Resume, Settle, HoldCapture, Airborne, Underbody, Finish };
+enum class Phase { Resume, Settle, HoldCapture, Airborne, Underbody, Finish, Conversion };
 
 struct FPressureSample {
     float Deflection=0, HubGap=0, Load=0, Pressure=0, ShaderDeflection=0;
@@ -53,7 +55,7 @@ struct FRun {
     FUnderbodyReadback StockWrangler;
     float Targets[3]={};
     float Time=0, Radius=0;
-    int Trial=0, UnderbodyView=0;
+    int Trial=0, UnderbodyView=0, ConversionIndex=0;
     Phase Step=Phase::Resume;
 
     void Advance(Phase Next) { Step=Next; Time=0; }
@@ -312,6 +314,50 @@ FUnderbodyReadback ReadUnderbody(const ATerraVehicle& Vehicle) {
     return Parts;
 }
 
+constexpr int CombustionVehicles[]={0,1,2,3,5,8,9,10,11};
+
+void CheckConversion(ATerraVehicle& V,int Index,TFunctionRef<void(const FString&,bool,float)> Check){
+    V.SelectVehicle(Index);
+    V.ResetUpgrades(false);
+    const auto Model=V.Terrain->Data->GetArrayField(TEXT("vehicles"))[Index]->AsObject();
+    const auto& Parts=Model->GetArrayField(TEXT("combustionSlots"));
+    const auto* Mesh=V.Body->GetStaticMesh().Get();
+    const auto& Materials=Mesh->GetStaticMaterials();
+    const auto& LOD=Mesh->GetRenderData()->LODResources[0];
+    TSet<int32> Fitted;
+    TArray<UMaterialInterface*> Initial;
+    for(int I=0;I<Materials.Num();++I)Initial.Add(V.Body->GetMaterial(I));
+    bool Correct=V.VehicleIndex==Index&&!V.IsElectric()&&Parts.Num()>=2;
+    int Triangles=0;
+    TSet<FString> Found;
+    for(const auto& Section:LOD.Sections){
+        if(!Section.NumTriangles||!Materials.IsValidIndex(Section.MaterialIndex))continue;
+        const auto& Slot=Materials[Section.MaterialIndex];
+        if(!Slot.MaterialInterface)continue;
+        const FString Name=Slot.MaterialInterface->GetName();
+        for(const auto& Part:Parts){
+            const FString ID=Part->AsString();
+            if(Name!=ID&&!Name.EndsWith(TEXT("_")+ID)&&Slot.MaterialSlotName!=FName(*ID))continue;
+            Found.Add(ID);
+            Fitted.Add(Section.MaterialIndex);
+            Triangles+=Section.NumTriangles;
+            Correct&=Initial[Section.MaterialIndex]==Slot.MaterialInterface.Get();
+        }
+    }
+    V.SetUpgrade(TerraSim::EVSwap,QuadSwap,false);
+    Correct&=V.IsElectric()&&V.Body->GetStaticMesh()==Mesh&&Found.Num()==Parts.Num();
+    for(int I=0;I<Initial.Num();++I){
+        const auto* Current=V.Body->GetMaterial(I);
+        if(Fitted.Contains(I)){
+            Correct&=Current&&Current->GetName()==TEXT("Native_Unfitted")&&Current->GetBlendMode()==BLEND_Masked;
+        }else Correct&=Current==Initial[I];
+    }
+    V.SetUpgrade(TerraSim::EVSwap,0,false);
+    for(int I=0;I<Initial.Num();++I)Correct&=V.Body->GetMaterial(I)==Initial[I];
+    Check(FString::Printf(TEXT("vehicle %d removes only combustion sections and restores each fitted finish"),Index),
+        Correct&&!V.IsElectric()&&Triangles>128,Triangles);
+}
+
 void StartUnderbody(ATerraVehicle& Vehicle) {
     Vehicle.SetGarage(true);
     Vehicle.SelectVehicle(UnderbodyVehicles[Run.UnderbodyView]);
@@ -321,7 +367,7 @@ void StartUnderbody(ATerraVehicle& Vehicle) {
         Vehicle.SetUpgrade(TerraSim::Frame,FrameStage,false);
         Vehicle.SetUpgrade(TerraSim::Body,BodyStage,false);
         Vehicle.SetUpgrade(TerraSim::Portals,PortalStage,false);
-    }else if(Run.UnderbodyView==UrusConvertedView){
+    }else if(Run.UnderbodyView==UrusConvertedView||Run.UnderbodyView==TruckEV){
         Vehicle.SetUpgrade(TerraSim::EVSwap,QuadSwap,false);
     }else if(Run.UnderbodyView==SingleMotorView){
         Vehicle.SetUpgrade(TerraSim::EVSwap,SingleSwap,false);
@@ -331,8 +377,9 @@ void StartUnderbody(ATerraVehicle& Vehicle) {
     const FRotator Roll(0,0,-132.f);
     const FTransform Pose(Roll,Run.Pavement+FVector(0,0,280.f));
     Place(Vehicle,Pose.GetLocation(),Roll);
-    const FVector Focus=Pose.TransformPosition(FVector(-30,0,-25));
-    const FVector Eye=Focus+Pose.TransformVectorNoScale(FVector(180,140,-790));
+    const bool Truck=Run.UnderbodyView>=TruckView;
+    const FVector Focus=Pose.TransformPosition(Truck?FVector(-85,0,5):FVector(-30,0,-25));
+    const FVector Eye=Focus+Pose.TransformVectorNoScale(Truck?FVector(-314,190,-204):FVector(180,140,-790));
     Frame(Vehicle,Eye,FRotationMatrix::MakeFromXZ(Focus-Eye,Pose.TransformVectorNoScale(FVector::RightVector)).Rotator(),48.f);
     Run.Advance(Phase::Underbody);
 }
@@ -451,7 +498,7 @@ bool Tick(ATerraVehicle* Vehicle,float Delta,
             }else if(Run.UnderbodyView==UrusConvertedView){
                 Check(TEXT("quad-converted Urus replaces the exhaust feeds with four motor cases"),
                     V.IsElectric()&&Parts.Rendered&&Parts.Motors==4&&Parts.Exhaust==0&&Parts.RearPipeEnds==0,Parts.Motors);
-            }else Run.StockWrangler=Parts;
+            }else if(Run.UnderbodyView==2)Run.StockWrangler=Parts;
             Capture(UnderbodyPictures[Run.UnderbodyView]);
             Run.Advance(Phase::Finish);
             return false;
@@ -462,7 +509,11 @@ bool Tick(ATerraVehicle* Vehicle,float Delta,
                 StartUnderbody(V);
                 return false;
             }
-            return true;
+            Run.Advance(Phase::Conversion);
+            return false;
+        case Phase::Conversion:
+            CheckConversion(V,CombustionVehicles[Run.ConversionIndex++],Check);
+            return Run.ConversionIndex>=UE_ARRAY_COUNT(CombustionVehicles);
     }
     return false;
 }

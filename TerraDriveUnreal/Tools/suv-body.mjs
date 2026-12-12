@@ -511,6 +511,8 @@ export function buildSUV(view, geometry, bronco, mirrorFinish) {
     const plateX=bronco?.625:.599,plateY=.517,plateZ=tail-.251;
     roundedBox(g,m.black,plateX,plateY,plateZ,.338,.170,.035,.009);
     roundedBox(g,m.dark,plateX,plateY+.007,plateZ-.021,.302,.132,.008,.004);
+    inscription(g,m.badge,'model-plate',(u,v,d)=>[plateX-u,plateY+.005+v,plateZ-.0254-d],
+      bronco?'BRONCO':'WRANGLER',.246,bronco?.036:.028,{depth:.0012,bevel:.00018,gap:.21});
     for(const x of [plateX-.109,plateX+.109])
       cylinder(g,m.satinMetal||m.chrome,x,plateY+.055,plateZ-.027,.005,.008,'z',8);
     roundedBox(g,m.black,plateX,plateY+.099,plateZ-.014,.137,.028,.039,.006);

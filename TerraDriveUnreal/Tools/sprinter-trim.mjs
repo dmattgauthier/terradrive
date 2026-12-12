@@ -163,6 +163,8 @@ export function sprinterRear(g,m,tail,rearDoorPlane,rearX){
   relief(g,m.black,'w906-number-plinth',plinth,roundRect(0,0,.695,.070,.013),-.012,.042,.07);
   relief(g,m.grille,'w906-plate-back',plinth,roundRect(0,-.119,.334,.164,.009),-.010,.006,.08);
   relief(g,m.badge,'w906-plate',plinth,roundRect(0,-.119,.305,.152,.006),.005,.009,.04);
+  inscription(g,m.grille,'model-plate',(u,v,d)=>plinth(u,v-.119,.0096+d),
+    'SPRINTER',.252,.027,{depth:.0012,bevel:.00018,slant:.20,gap:.14});
   for(const s of [-1,1]){
     const lamp=(a,b,d)=>plinth(s*.123+a,b-.029,.042+d);
     relief(g,m.satinMetal,'w906-plate-lens',lamp,roundRect(0,0,.079,.009,.003),-.006,.001,.05);

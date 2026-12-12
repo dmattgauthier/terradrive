@@ -1,5 +1,6 @@
 // Original contemporary Grave Digger interpretation from Monster Jam photographs.
 // Official class dimensions and tires anchor scale; chassis/body stations are estimates.
+import {combustionParts} from './combustion-parts.mjs';
 import {T,mesh,box,surface,mappedPolygon,line,curve,lerp,station,roundedContour,panelReturn,newReferenceView,finishMaterial,rod,cylinder,ring,pane,refineReferenceWheel} from './reference-vehicle-kit.mjs';
 import {monsterWheel,monsterTire} from './monster-wheels.mjs';
 import {printedSkin,fourIntoOne,coolingPack,pennant,bellyPlates} from './monster-hardware.mjs';
@@ -435,6 +436,7 @@ function addChassis(g,m,green) {
 }
 
 function addPowertrain(g,m) {
+  const assemblyStart=g.children.length;
   box(g,m.dark,[0,1.193,-.652],[.596,.591,.864],.066).name='grave-rear-mounted-v8';
   box(g,m.satinMetal,[0,.950,-.586],[.466,.158,.656],.044);
   const header=m.chrome.clone(),outlet=m.glossBlack.clone();
@@ -457,6 +459,7 @@ function addPowertrain(g,m) {
     ring(g,m.satinMetal,[0,y,-1.125],radius*.85,.004,'z');
   }
   for(const x of [-.069,.069])rod(g,m.rubber,[x,1.263,-1.126],[x,1.633,-1.126],.013,9);
+  combustionParts(g,assemblyStart);
   const cooler=box(g,m.satinMetal,[0,1.342,-1.808],[.705,.403,.114],.040);
   cooler.rotation.x=.102;
   for(let fin=0;fin<14;fin++) {
@@ -464,8 +467,10 @@ function addPowertrain(g,m) {
     rod(g,m.dark,[x,1.181,-1.875],[x,1.498,-1.842],.008,8);
   }
   for(const side of [-1,1]) {
+    const hoseStart=g.children.length;
     curve(g,m.dark,[[side*.284,1.456,-1.826],[side*.370,1.442,-1.600],
       [side*.337,1.362,-1.298],[side*.261,1.405,-1.028]],.027);
+    combustionParts(g,hoseStart);
     cylinder(g,m.satinMetal,[side*.513,1.581,-2.154],.054,.048,'z',24);
     cylinder(g,m.red,[side*.513,1.581,-2.184],.043,.014,'z',28);
     cylinder(g,m.reverse,[side*.358,1.587,-2.173],.027,.016,'z',22);

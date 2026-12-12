@@ -1,6 +1,7 @@
 // Native floor pressings. Stations measure from the center of the wheelbase.
 // Chassis rails, shafts, fuel delivery, motors and the suspension are attached
 // by the game so they can follow the selected driveline and live axles.
+import {combustionParts} from './combustion-parts.mjs';
 import {T,surface,station,lerp,box,mappedPolygon,cylinder,rod,finishMaterial,mesh} from './reference-vehicle-kit.mjs';
 import {roundRect,loft,oval,turned,relief} from './formed-trim.mjs';
 
@@ -94,7 +95,9 @@ export function trailFloor(view,bronco){
   floorPressing(g,m.dark,'trail-center-guard',[
     [-.476,.352,.339],[-.369,.378,.324],[.195,.369,.324],[.311,.307,.357]
   ],.022,6);
+  const assemblyStart=g.children.length;
   trailSilencer(g,m,bronco);
+  combustionParts(g,assemblyStart);
   view.root.userData.visualModel.drivenAxles={front:true,rear:true};
   view.root.userData.visualModel.underbody='four-wheel-drive ladder frame';
 }
@@ -123,6 +126,7 @@ export function sportFloor(view){
   ],.010,8);
   // The right-hand oval silencer and rolled outlet share a centerline.
   // The last bend meets the finisher after the rear corner forming pass.
+  const assemblyStart=g.children.length;
   const steel=finishMaterial('#928977','satinMetal',.52,.66);
   const face=(u,v,d)=>[-.533-u,.265+v,-1.932-d];
   turned(g,steel,'sport-silencer',face,0,0,[
@@ -135,6 +139,7 @@ export function sportFloor(view){
     [-.253,.278,-1.826],[-.499,.268,-1.744],[-.533,.265,-1.798]],.029);
   bentPipe(g,steel,'sport-tip-inlet',[[-.533,.265,-2.077],[-.566,.276,-2.106],
     [-.592,.281,-2.146],[-.595,.288,-2.199]],.033);
+  combustionParts(g,assemblyStart);
   floorPressing(g,m.satinMetal,'sport-insulator',[
     [-2.141,.638,.360],[-2.004,.679,.360],[-1.818,.679,.358],[-1.74,.581,.349]
   ],.005,19);
@@ -208,6 +213,7 @@ export function vanFloor(view){
     for(const s of [-1,1])cylinder(g,m.satinMetal,[s*(width-.046),h<-1.51?.496:.446,h],.012,.012,'y',6);
   }
   // K60 tailpipe under the passenger rail just ahead of the rear step.
+  const assemblyStart=g.children.length;
   const tip=(u,v,d)=>[-.557-u,.357+v,-2.949-d];
   const steel=finishMaterial('#898176','satinMetal',.55,.70);
   turned(g,steel,'w906-rear-tailpipe',tip,0,0,[[.036,-.680],[.036,-.163],[.035,-.022],
@@ -217,6 +223,7 @@ export function vanFloor(view){
     rod(g,m.satinMetal,[-.557,.376,z],[-.618,.531,z],.009,12);
     box(g,m.black,[-.614,.5,z],[.054,.036,.037],.009);
   }
+  combustionParts(g,assemblyStart);
   spareCarrier(g,m,spec);
   view.root.userData.visualModel.drivenAxles={front:false,rear:true};
   view.root.userData.visualModel.underbody='W906 pressed floor with underframe carrier';

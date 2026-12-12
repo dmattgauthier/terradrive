@@ -1,5 +1,6 @@
 // Rebuild native coachwork with curved-surface normals and rounded solid parts.
 // Mechanical hardpoints and the preserved browser implementation are untouched.
+import {finishCombustionParts} from './combustion-parts.mjs';
 import {VehicleView} from '../../TerraDrive-v1.13/dist/src/vehicle-view.js';
 import {trailFloor,sportFloor,vanFloor} from './formed-floor.mjs';
 import {buildNativeHummer,buildHummerUnderbody} from './hummer-body.mjs';
@@ -57,7 +58,7 @@ export function nativeVehicle(spec){
       'civic-corner-glass','civic-pillar-foot','civic-straight-a-pillar-left','civic-straight-a-pillar-right']){
     inspected.add(name);
   }
-  mergeStaticMeshes(view.body,o=>!inspected.has(o.name));
+  mergeStaticMeshes(view.body,o=>!inspected.has(o.name)&&!o.name.startsWith('model-plate-face-'));
   geo.roundBodyEnds(view.body,spec.bodyStyle);geo.roundRoofShoulders(view.body,spec.bodyStyle);
   view.root.userData.nativeConstruction={version:3,bodySurfaceRevision:12,ceramicGlazingBorders:true,analyticSurfaceNormals:true,roundedSolidParts:true,thinnerWindowSeals:true,glazingReturns:true,continuousUpholsteryNormals:true,nativeFenders:['jeep','bronco'].includes(spec.bodyStyle),formedCowls:['jeep','bronco'].includes(spec.bodyStyle),formedCabSheets:['sedan','van'].includes(spec.bodyStyle),recessedMeshGrilles:spec.bodyStyle==='sedan',recessedBonnetVents:spec.bodyStyle==='hummer'};
   if(spec.bodyStyle==='sedan')Object.assign(view.root.userData.nativeConstruction,{bodySurfaceRevision:12,straightAPillarEdges:true,formedBonnetAndTrunk:true});
@@ -89,6 +90,7 @@ export function prepareNativeVehicle(spec){
  else if(['g580','g63'].includes(spec.bodyStyle))parts=refineGClass(view,spec);
  else {bodyRefinement(view,spec);vehicleFinishes(view,spec);parts=refineVehicle(view,spec);}
  if(['earthcruiser','g580','g63','g63six','monster','subaru22b'].includes(spec.bodyStyle))vehicleFinishes(view,spec);
+ finishCombustionParts(view.materials);
  // Bind the coating to the main shell only. Secondary parts may use
  // the same paint parent for emblems, reflectors and satin trim.
  const finish={jeep:'solid',bronco:'metallic',sedan:'solid',van:'utility',

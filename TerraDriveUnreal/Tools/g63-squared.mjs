@@ -1,6 +1,7 @@
 // 2023 4x4² with the factory machined 22-inch wheels and no roof rack.
 // Coordinates here are in metres. Raised chassis parts use the actual
 // portal frame, fascia parts use the common pre-lift reference space.
+import {combustionParts} from './combustion-parts.mjs';
 import {T,mesh,box,surface,lerp,line,station,mappedPolygon} from './body-surface.mjs';
 import {roundRect,relief,turned,oval,loft} from './formed-trim.mjs';
 import {inscription} from './casting.mjs';
@@ -238,6 +239,7 @@ export function portalGuard(g,m){
 // Paired oval tips. The bends, inner rolled edge and dark bore remain
 // visible below the steps as each suspension moves.
 export function sideExhaust(g,m,s,y,z,x){
+  const assemblyStart=g.children.length;
   const dark=m.gGrille;
   for(const sign of [-1,1]){
     const axial=z+sign*.065;
@@ -255,6 +257,7 @@ export function sideExhaust(g,m,s,y,z,x){
       [s*.611,y+.003,axial+.049],[s*.467,y+.024,axial+.197],
       [s*.379,y+.035,axial+.329]],.030,.067);
   }
+  combustionParts(g,assemblyStart);
 }
 
 export function portalSteps(g,m,s){

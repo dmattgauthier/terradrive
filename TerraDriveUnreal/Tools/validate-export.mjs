@@ -314,6 +314,20 @@ for(const t of data.trees)for(const p of t.parts){assert.ok(data.placements[p.gr
 assert.equal(data.displayUnits,'imperial');
 for(const v of data.vehicles)for(const part of ['armor','equipment'])assert.ok(data.assets.some(a=>a.name===v.asset+'_'+part));
 for(const v of data.vehicles){
+ const slots=v.combustionSlots;
+ const removable=['jeep','bronco','sedan','van','urus','g63','g63six','monster','subaru22b'].includes(v.bodyStyle);
+ assert.equal(new Set(slots).size,slots.length,v.id+' hardware IDs');
+ assert.ok(removable?slots.length>=2:slots.length===0,v.id+' removable powertrain');
+ for(const name of new Set([v.asset+'_body',...(v.tireFits||[]).map(f=>f.bodyAsset).filter(Boolean)])){
+   const body=data.assets.find(a=>a.name===name);
+   assert.deepEqual(body.slots.filter(id=>['combustion','exhaust'].includes(data.materials.find(m=>m.id===id).role)).sort(),
+     [...slots].sort(),name+' resolves the same ICE slots');
+ }
+ for(const id of slots)assert.ok(!v.weatherSlots.includes(id)&&!v.lamps.some(l=>l.material===id)&&
+   v.cockpit.material!==id,v.id+' powertrain slots do not share cockpit, lamp or weather overrides');
+ if(v.bodyStyle==='monster'){
+   assert.ok(v.exhaustSlots.length===2&&v.exhaustSlots.every(id=>slots.includes(id))&&slots.length>=7);
+ }
  const refined=['g63six','monster','subaru22b'].includes(v.bodyStyle)||v.gClassVariant==='squared';
  assert.equal(v.nativeModel.version,refined?4:3);
  assert.equal(v.nativeModel.splitTireAndRim,true);

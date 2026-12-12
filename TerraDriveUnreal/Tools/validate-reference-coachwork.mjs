@@ -29,6 +29,10 @@ function inspect(spec,view,parts){
       return {material,point,name:label(h.object),distance:h.distance,object:h.object,normal};
     });
   };
+  const removableChrome=hit=>hit?.name==='amg-functional-side-exhaust-tip'&&
+    hit.material.userData.nativeRole==='combustion'&&hit.material!==m.chrome&&
+    hit.material.color.equals(m.chrome.color)&&hit.material.metalness===m.chrome.metalness&&
+    hit.material.roughness===m.chrome.roughness&&hit.material.userData.automotive==='metal';
   const front=(x,y)=>probe([x,y,6],[0,0,-1]);
   const rear=(x,y)=>probe([x,y,-6],[0,0,1]);
   const side=(s,z,y)=>probe([s*3,y,z],[-s,0,0]);
@@ -45,6 +49,31 @@ function inspect(spec,view,parts){
     group.traverse(o=>{if(o.name===name)count++;});
     return count;
   };
+  const title={jeep:'WRANGLER',bronco:'BRONCO',sedan:'CIVIC',van:'SPRINTER'}[spec.bodyStyle];
+  if(title){
+    // The corner forming pass reparents each glyph to the body.
+    const letters=[...title].map((_,i)=>body.getObjectByName('model-plate-face-'+i));
+    const visible=[];
+    let last=Infinity;
+    for(const glyph of letters){
+      if(!glyph)continue;
+      const {attributes,index}=glyph.geometry;
+      const triangle=new T.Triangle(),matrix=inverse.clone().multiply(glyph.matrixWorld);
+      let center,max=0;
+      for(let i=0;i<(index?.count??attributes.position.count);i+=3){
+        const p=n=>new T.Vector3().fromBufferAttribute(attributes.position,index?index.getX(n):n).applyMatrix4(matrix);
+        triangle.set(p(i),p(i+1),p(i+2));
+        const area=triangle.getArea();
+        if(area<=max||triangle.getNormal(new T.Vector3()).z>-.9)continue;
+        max=area;center=triangle.getMidpoint(new T.Vector3());
+      }
+      if(!center)continue;
+      const first=solid(rear(center.x,center.y));
+      if(first?.object===glyph&&center.x<last)visible.push(glyph.name);
+      last=center.x;
+    }
+    check('raised model plate faces the rear and all characters are visible',visible.length===title.length,{visible});
+  }
   if(spec.bodyStyle==='jeep'||spec.bodyStyle==='bronco'){
     const ford=spec.bodyStyle==='bronco';
     const registers=ford?[-.462,-.385,-.308,-.231,-.154,-.077,0,.077,.154,.231,.308,.385,.462]:
@@ -78,7 +107,7 @@ function inspect(spec,view,parts){
       check('exposed rear attachment '+x,hit?.name===recovery,{first:hit?.name});
     }
     const outlet=solid(rear(ford?-.579:-.532,.381));
-    check('open exhaust across from driver rail',outlet?.name==='trail-dark-bore',{first:outlet?.name});
+    check('open exhaust across from driver rail',outlet?.name==='trail-dark-bore'&&outlet.material.userData.nativeRole==='combustion',{first:outlet?.name});
     if(ford)check('raised gate mark',solid(rear(-.544,.983))?.material===m.satinMetal);
     check('appropriate wheel pockets on both faces',
       countNamed(ford?'badlands-machined-rail':'jl-machined-arc',parts.rim)===(ford?24:10));
@@ -202,7 +231,7 @@ function inspect(spec,view,parts){
     check('R65 spare beneath load floor',spare?.name==='w906-spare-casing'&&dish?.name==='w906-spare-dish'&&
       countNamed('w906-spare-holder')===2&&countNamed('w906-spare-lug-hole')===6,
       {tire:spare?.name,dish:dish?.name});
-    check('straight K60 outlet behind rear wheel',pipe?.name==='w906-diesel-bore',{first:pipe?.name});
+    check('straight K60 outlet behind rear wheel',pipe?.name==='w906-diesel-bore'&&pipe.material.userData.nativeRole==='combustion',{first:pipe?.name});
     check('rosette on the center glass divide',solid(rear(0,1.52))?.material===m.chrome);
     check('plate remains on the left door',solid(rear(.441,.715))?.material===m.badge&&solid(rear(-.441,.715))?.material===m.paint);
     for(const s of [-1,1]){
@@ -603,7 +632,7 @@ function inspect(spec,view,parts){
       }
       for(const z of [-.717,-.587]){
         const pipe=solid(side(s,z,.598)),edge=solid(side(s,z,.627));
-        check('open exhaust under step '+s+' / '+z,edge?.material===m.chrome&&
+        check('open exhaust under step '+s+' / '+z,removableChrome(edge)&&
           pipe?.name==='g63-recessed-pipe'&&pipe.distance-edge.distance>.064,
           {outer:edge?.name,pipe:pipe?.name,depthMm:1000*(pipe?.distance-edge?.distance)});
       }
@@ -641,7 +670,7 @@ function inspect(spec,view,parts){
         optic('numbered DRL '+s+' / '+i,front(s*.635+i*.046,1.079),[.001,.006],m.drl);
       for(const z of [-.248,-.118]){
         const edge=solid(side(s,z,.669)),bore=solid(side(s,z,.640));
-        check('recessed side pipe '+s+' / '+z,edge?.material===m.chrome&&
+        check('recessed side pipe '+s+' / '+z,removableChrome(edge)&&
           bore?.name==='g63-recessed-pipe'&&bore.distance-edge.distance>.064);
       }
       const windowGlass=side(s,-.689,1.822)[0],post=side(s,-.817,1.822)[0];

@@ -262,7 +262,14 @@ return 1 + .14*prism.x + .23*prism.y + .15*prism.x*prism.y;
     if sky:
         m.set_editor_property('shading_model', unreal.MaterialShadingModel.MSM_UNLIT)
         m.set_editor_property('is_sky', True)
-    if alpha:
+    if role == 'unfitted':
+        # Removed hardware contributes neither opaque depth nor a shadow.
+        m.set_editor_property('blend_mode', unreal.BlendMode.BLEND_MASKED)
+        m.set_editor_property('opacity_mask_clip_value', .5)
+        mask = edit.create_material_expression(m, unreal.MaterialExpressionConstant, -450, 720)
+        mask.set_editor_property('r', 0.)
+        connect(mask, unreal.MaterialProperty.MP_OPACITY_MASK, 'OpacityMask')
+    elif alpha:
         m.set_editor_property('blend_mode', unreal.BlendMode.BLEND_MASKED)
         m.set_editor_property('opacity_mask_clip_value', clip)
         mask = edit.create_material_expression(m, unreal.MaterialExpressionTextureSample, -500, 450)
@@ -346,6 +353,7 @@ exec(compile(open(body_ground_script, encoding='utf8').read(), body_ground_scrip
      {'__name__': '__terra_body_ground__', '__file__': body_ground_script})
 if not callable(material):
     raise RuntimeError('A material helper replaced the importer material factory')
+material('Native_Unfitted', [0,0,0], role='unfitted')
 material('Native_SuspensionSteel',[.035,.05,.055],.48,.72)
 material('Native_RunningGearRubber',[.012,.016,.018],.86,.02)
 material('Native_Chrome',[.45,.53,.57],.25,.88)

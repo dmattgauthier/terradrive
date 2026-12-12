@@ -1,4 +1,5 @@
 // Original 1998 JDM 22B STI. Published anchors: STI heritage spec; photo-fitted panels.
+import {combustionParts} from './combustion-parts.mjs';
 import {silver} from './driving-mirrors.mjs';
 import {box} from './cabin-fitting.mjs';
 import {T,mesh,surface,mappedPolygon,line,lerp,station,roundedContour,panelReturn,G,newReferenceView,finishMaterial,rod,cylinder,ring,label,pane,refineReferenceWheel} from './reference-vehicle-kit.mjs';
@@ -997,6 +998,7 @@ function addRear(g,m) {
     {depth:.0009,bevel:0});
   relief(g,m.badge,'22b-boot-lock',rear,oval(.276,.646,.014,.014,22),-.001,.006,.09);
   relief(g,m.dark,'22b-boot-lock-slot',rear,roundRect(.276,.646,.003,.015,.001,2),.005,.0069);
+  const assemblyStart=g.children.length;
   const pipe=(u,v,d)=>[.390-u,.262+v,-2.162-d];
   turned(g,m.satinMetal,'22b-left-side-tailpipe',pipe,0,0,[
     [.046,-.240],[.046,-.019],[.047,-.002],[.046,0],[.043,.001],[.041,-.002],[.041,-.013]
@@ -1004,6 +1006,7 @@ function addRear(g,m) {
   turned(g,m.glossBlack,'22b-exhaust-socket',pipe,0,0,[[.041,-.011],[.040,-.038],[.037,-.059]]);
   relief(g,m.glossBlack,'22b-exhaust-bore',pipe,oval(0,0,.040),-.068,-.056);
   rod(g,m.satinMetal,[.348,.254,-1.806],[.348,.254,-2.040],.079,24).name='22b-muffler';
+  combustionParts(g,assemblyStart);
   addWing(g,m);
   return {front:false,side:outline.side.map(([x,y])=>tail(x,y)),upper:outline.upper.map(([x,y])=>tail(x,y))};
 }

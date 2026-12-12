@@ -157,9 +157,10 @@ const vehicles=[];for(const spec of VEHICLES){const {view,parts}=prepareNativeVe
    (['paint','plastic','black','satinMetal','metal','carbon','rubber','canvas'].includes(m.automotive)||
     m.diffuse?.startsWith('vehicle/TD_'))).map(m=>m.id);
  if(!weatherSlots.length)throw Error('Missing exterior finishes on '+prefix);
+ const combustionSlots=bodyMaterials.filter(m=>m.role==='exhaust'||m.role==='combustion').map(m=>m.id);
  const exhaustSlots=bodyMaterials.filter(m=>m.role==='exhaust').map(m=>m.id);
  const rearReservoirSlots=bodyMaterials.filter(m=>m.role==='rearReservoir').map(m=>m.id);
- vehicles.push({...spec,asset:prefix,cockpit,lamps,weatherSlots,caliperPorts,wheelSeatCM:100*hub,rearSeatCM:100*brakeSpec(spec.id,false).hub,
+ vehicles.push({...spec,asset:prefix,cockpit,lamps,weatherSlots,combustionSlots,caliperPorts,wheelSeatCM:100*hub,rearSeatCM:100*brakeSpec(spec.id,false).hub,
    staggeredRims:!!rearRim,journalRadiusCM:100*bore,...(exhaustSlots.length?{exhaustSlots}:{}),
   ...(rearReservoirSlots.length?{rearReservoirSlots}:{}),nativeModel:{...view.root.userData.nativeFidelity,construction:view.root.userData.nativeConstruction,handedRims:true,upgradeTireBeads:true,bodyShape:spec.bodyStyle==='urus'?{...view.root.userData.visualModel,refinement:view.root.userData.bodyRefinement}:view.root.userData.bodyRefinement}});
  view.dispose();console.log('Vehicle exported',spec.name);}
