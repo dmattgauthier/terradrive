@@ -8,6 +8,7 @@
 #include "../Source/TerraDrive/TerraTandem.h"
 #include "../Source/TerraDrive/TerraSoilVariation.h"
 #include "../Source/TerraDrive/TerraBodyFilm.h"
+#include "../Source/TerraDrive/TerraWindscreen.h"
 #include <memory>
 #include <array>
 #include <utility>
@@ -19,6 +20,28 @@
 static int count=0;
 void check(bool value,const char* name){++count;if(!value){std::cerr<<"FAIL "<<name<<'\n';std::exit(1);}}
 int main(){
+    {
+        FTerraWindscreen reference;
+        reference.Step(.9,true,10);
+        check(reference.Moving&&reference.Stroke()>.5f&&reference.Stroke()<.8f,"motor starts partway through wetting");
+        for(const int hz: {20,30,60,120}){
+            FTerraWindscreen screen;
+            const double dt=1./hz;
+            for(int i=0;i<hz*4/10;i++)screen.Step(dt,true,10);
+            check(screen.Water>.30&&screen.Water<.41&&screen.Phase()<0&&screen.Stroke()==0,"water precedes first pass");
+            for(int i=0;i<hz/2;i++)screen.Step(dt,true,10);
+            check(std::abs(screen.Stroke()-reference.Stroke())<.00001,"rate-independent position on the first outward stroke");
+            const auto prior=screen.Stroke();
+            screen.Step(dt,false,10);
+            check(screen.Stroke()>prior&&screen.Moving,"rising blade does not teleport to the park position");
+            for(int i=0;i<hz;i++)screen.Step(dt,false,10);
+            check(screen.Stroke()==0&&!screen.Moving&&screen.Phase()==1&&screen.Water>.6,"last pass finishes on retained film");
+            for(int i=0;i<hz;i++)screen.Step(dt,true,10);
+            check(screen.Moving&&screen.Phase()>2.5f&&screen.Water==1,"restart while still wet counts the previous return stroke");
+            for(int i=0;i<hz*17;i++)screen.Step(dt,false,10);
+            check(!screen.Moving&&screen.Phase()<0&&screen.Water==0&&screen.Runoff==0,"dry pane returns to rest");
+        }
+    }
     {
         using namespace TerraBodyFilm;
         const Body b{24,-1,235,102,-70,190};

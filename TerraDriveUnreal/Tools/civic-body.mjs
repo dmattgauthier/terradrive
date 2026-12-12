@@ -1,7 +1,7 @@
 // Native-only coachwork fork; browser source remains immutable.
 import {silver} from './driving-mirrors.mjs';
 import {panelJoint} from './coachwork-craft.mjs';
-import {civicNose,civicWipers,sportHeadlamps,civicCornerLights,civicTailLights,civicFinishers,civicDoorMirror} from './civic-sport.mjs';
+import {civicNose,civicScreenDrain,sportHeadlamps,civicCornerLights,civicTailLights,civicFinishers,civicDoorMirror} from './civic-sport.mjs';
 export function buildCivic(view, geometry) {
   const { THREE, UP, X_AXIS, clamp, v3, finish, box, roundedBox, roofCap, cylinder, panel, polygon, surface, interpolate, lowerShell, perforatedFace, recessedOpening, sweptBumper, subdivideBendRegions, roundBodyEnds, roundRoofShoulders, frontSkinProjector, curvedLine, roundedOutline, windowPanel, ellipseRing, profile, line, archPoints, sideText, frontText } = geometry;
 
@@ -254,7 +254,7 @@ export function buildCivic(view, geometry) {
       }
       return skin;
     };
-    const windscreen=windowPanel(g,{...m,glass:m.windscreen||m.glass},[[-.754,.961,1.080],[0,.975,1.107],[.754,.961,1.080],[.647,1.337,.405],[0,1.366,.409],[-.647,1.337,.405]],.017,.058);
+    windowPanel(g,{...m,glass:m.windscreen||m.glass},[[-.754,.961,1.080],[0,.975,1.107],[.754,.961,1.080],[.647,1.337,.405],[0,1.366,.409],[-.647,1.337,.405]],.017,.058);
     const backlight=windowPanel(g,m,[[.742,.992,-1.573],[0,1.007,-1.603],[-.742,.992,-1.573],[-.640,1.342,-.806],[0,1.373,-.812],[.640,1.342,-.806]],.023,.073,{bow:.007});
     backlight.position.set(0,-.004,.002);
     for (const side of [-1, 1]) {
@@ -482,7 +482,7 @@ export function buildCivic(view, geometry) {
     rearLamp.patch(m.black,[[-.033,.754,tail],[.033,.754,tail],[.029,.731,tail],[-.029,.731,tail]],.007);
     cylinder(g,m.dark,0,.741,tail-.009,.010,.006,'z',32);
     cylinder(g,m.chrome,0,.741,tail-.012,.005,.003,'z',20);
-    civicWipers(g,m,windscreen);
+    civicScreenDrain(g,m);
     // A molded fin has curved flanks and a narrow trailing edge, rather than
     // the conspicuous extruded triangular prism in the previous model.
     surface(g,m.paint,24,32,(u,v)=>{

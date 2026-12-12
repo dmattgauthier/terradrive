@@ -111,6 +111,16 @@ function inspect(spec,view,parts){
     if(ford)check('raised gate mark',solid(rear(-.544,.983))?.material===m.satinMetal);
     check('appropriate wheel pockets on both faces',
       countNamed(ford?'badlands-machined-rail':'jl-machined-arc',parts.rim)===(ford?24:10));
+    check('three nuts on spare, empty seats and single camera bezel',countNamed('flanged-lug')===3&&
+      countNamed('wheel-lug-seat')===(ford?6:5)&&countNamed(ford?'bronco-camera-tube':'jl-camera-shroud')===1);
+    const opticY=1.092+(ford?0:.008),bezel=rear(.003,opticY);
+    check('unobstructed backup optic',bezel[0]?.name==='gate-camera-glass'&&
+      solid(bezel)?.name==='gate-camera-iris',{face:bezel[0]?.name,iris:solid(bezel)?.name});
+    let blade;
+    body.traverse(o=>{if(o.name==='gate-blade-edge')blade=o;});
+    const bladeSpan=blade?.geometry&&new T.Box3().setFromObject(blade).getSize(new T.Vector3()).x;
+    check('lift glass parks to passenger side behind spare',Math.abs(bladeSpan-(ford?.203:.305))<.0005&&
+      new T.Box3().setFromObject(blade).max.x<-.08,{span:bladeSpan});
     check('lug circles at both ends of the shared rim',countNamed('flanged-lug',parts.rim)===(ford?12:10));
   }
   if(spec.bodyStyle==='sedan'){
@@ -867,7 +877,7 @@ function inspect(spec,view,parts){
     bronco:[[-1.68,1.458,'privacyGlass'],[-1.29,1.31,'hardtop'],[.12,1.488,'glass'],[2.12,.63,'black']],
     sedan:[[.27,1.071,'glass'],[1.351,.521,'black']],
     van:[[-1.83,.755,'black'],[1.87,.701,'black'],[1.831,.91,'paint'],[.88,1.583,'glass']],
-    hummer:[[-1.72,1.869,'glossBlack'],[-2.2,1.598,'privacyGlass'],[-1.72,1.54,'paint'],[.214,1.556,'windscreen']]
+    hummer:[[-1.72,1.869,'glossBlack'],[-2.2,1.598,'privacyGlass'],[-1.72,1.54,'paint'],[.214,1.556,'glass']]
   };
   for(const s of [-1,1]){
     for(const [z,y,material] of mirrored[spec.bodyStyle]??[]){

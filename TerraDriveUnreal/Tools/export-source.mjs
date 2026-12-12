@@ -10,6 +10,7 @@ import {exportPrint} from './paint-raster.mjs';
 import {Terrain} from './native-terrain.mjs';
 import {buildGardenGeology} from './garden-geology.mjs';
 import {VEHICLES} from './native-vehicles.mjs';
+import {exportWipers} from './windscreen.mjs';
 import {prepareNativeVehicle} from './vehicle-realism.mjs';
 import {refineExpRoof} from './refine-exp-roof.mjs';
 import {bodyRefinement} from './body-refinement.mjs';
@@ -44,7 +45,7 @@ globalThis.document={createElement(){return {width:0,height:0,getContext:()=>({f
 const mats=[],matIds=new Map(),assets=[],tints=new Map();
 // Retain existing material IDs when geometry changes. Otherwise adding one
 // seat fabric renumbers every scenery OBJ and forces unrelated bulk imports.
-const materialKeys=['color','roughness','metallic','opacity','vertexColors','diffuse','alpha','alphaTest','clearcoat','coatRoughness','emissive','role','automotive','automotiveOwner','bodyCoat','normal','roughMap'];
+const materialKeys=['color','roughness','metallic','opacity','vertexColors','diffuse','alpha','alphaTest','clearcoat','coatRoughness','emissive','role','automotive','automotiveOwner','bodyCoat','rain','normal','roughMap'];
 const materialKey=d=>JSON.stringify(materialKeys.map(k=>d[k]??null)),previousMaterials=new Map();
 let nextMaterial=0;
 const cachedMaterials=readCachedJson(manifestPath)?.materials;
@@ -61,6 +62,7 @@ function matId(m){
  if(matIds.has(m.uuid))return matIds.get(m.uuid);
  if(m.map?.userData?.print&&!m.map.userData.source)m.map.userData.source=exportPrint(out,m.map);
  const record={color:m.color?.toArray()||[1,1,1],roughness:m.roughness??.85,metallic:m.metalness??0,opacity:m.transparent?m.opacity:1,vertexColors:!!m.vertexColors,diffuse:m.map?.userData?.source||null,alpha:m.alphaMap?.userData?.source||null,alphaTest:m.alphaTest||0,clearcoat:m.clearcoat||0,coatRoughness:m.clearcoatRoughness??.15,emissive:m.emissive?.toArray().map(v=>v*(m.emissiveIntensity??1))||[0,0,0],role:m.userData.nativeRole||'',automotive:m.userData.automotive||'',automotiveOwner:m.userData.automotiveOwner||'',normal:m.normalMap?.userData?.source||null,roughMap:m.roughnessMap?.userData?.source||null};
+ if(m.userData.rain)record.rain=m.userData.rain;
  if(m.userData.bodyCoat)record.bodyCoat=m.userData.bodyCoat;
  const available=previousMaterials.get(materialKey(record));
  const id=available?.length?available.shift():'M_'+String(nextMaterial++).padStart(3,'0');
@@ -128,6 +130,7 @@ const vehicles=[];for(const spec of VEHICLES){const {view,parts}=prepareNativeVe
  const {parent}=wheel,center=wheel.position.clone(),tilt=wheel.quaternion.clone();
  wheel.removeFromParent();
  wheel.position.set(0,0,0);wheel.quaternion.identity();
+ exportWipers(view,prefix,out);
  exportObj(prefix+'_body',view.root,true);
  exportObj(prefix+'_steering',wheel,true);
  parent.add(wheel);wheel.position.copy(center);wheel.quaternion.copy(tilt);
@@ -160,7 +163,9 @@ const vehicles=[];for(const spec of VEHICLES){const {view,parts}=prepareNativeVe
  const combustionSlots=bodyMaterials.filter(m=>m.role==='exhaust'||m.role==='combustion').map(m=>m.id);
  const exhaustSlots=bodyMaterials.filter(m=>m.role==='exhaust').map(m=>m.id);
  const rearReservoirSlots=bodyMaterials.filter(m=>m.role==='rearReservoir').map(m=>m.id);
- vehicles.push({...spec,asset:prefix,cockpit,lamps,weatherSlots,combustionSlots,caliperPorts,wheelSeatCM:100*hub,rearSeatCM:100*brakeSpec(spec.id,false).hub,
+ const glassSlots=bodyMaterials.filter(m=>m.role==='glass').map(m=>m.id);
+ const wiperSlot=bodyMaterials.find(m=>m.role==='wiper')?.id;
+ vehicles.push({...spec,asset:prefix,cockpit,lamps,weatherSlots,glassSlots,wiperSlot,combustionSlots,caliperPorts,wheelSeatCM:100*hub,rearSeatCM:100*brakeSpec(spec.id,false).hub,
    staggeredRims:!!rearRim,journalRadiusCM:100*bore,...(exhaustSlots.length?{exhaustSlots}:{}),
   ...(rearReservoirSlots.length?{rearReservoirSlots}:{}),nativeModel:{...view.root.userData.nativeFidelity,construction:view.root.userData.nativeConstruction,handedRims:true,upgradeTireBeads:true,bodyShape:spec.bodyStyle==='urus'?{...view.root.userData.visualModel,refinement:view.root.userData.bodyRefinement}:view.root.userData.bodyRefinement}});
  view.dispose();console.log('Vehicle exported',spec.name);}

@@ -42,8 +42,8 @@ export function wheelHub(g,m,side,w,r,count,pitch,phase,cap,outer,id,activeLugs=
   machinePad(g,m.base,id,side,r*outer,w*.265,front);
   relief(g,m.base,'cast-hub-back',face,oval(0,0,r*outer,r*outer,60),-w*.125,.002,.075);
   circle('cap-seat',m.black,[[r*cap+.004,.004],[r*cap+.002,.011],[r*cap,.012],[r*cap-.002,.009]]);
-  relief(g,m.black,'cast-centre-cap',face,oval(0,0,r*cap,r*cap,48),.006,.012,.075);
-  circle('cap-pinstripe',m.silver,[[r*cap-.0005,.011],[r*cap-.0015,.0125],[r*cap-.002,.012]],48);
+  if(!activeLugs)relief(g,m.black,'cast-centre-cap',face,oval(0,0,r*cap,r*cap,48),.006,.012,.075);
+  if(!activeLugs)circle('cap-pinstripe',m.silver,[[r*cap-.0005,.011],[r*cap-.0015,.0125],[r*cap-.002,.012]],48);
   for(let i=0;i<count;i++){
     const a=(i+phase)*Math.PI*2/count,y=pitch*.5*Math.cos(a),x=-pitch*.5*Math.sin(a);
     const lug=(material,name,rings,n)=>turned(g,material,name,face,x,y,rings,{n});
@@ -68,13 +68,19 @@ export function wheelHub(g,m,side,w,r,count,pitch,phase,cap,outer,id,activeLugs=
   return (x,y,d)=>face(x,y,d+.0125);
 }
 
-export function removableSUVWheel(g,m,side,w,r,ford){
+export function removableSUVWheel(g,m,side,w,r,ford,spare=false){
+  // Both carriers use a pair of upper studs and one at six o'clock.
+  // The spare has a camera sleeve in place of the road cap and script.
+  const phase=ford&&spare?0:.5,studs=spare?(ford?[1,3,5]:[0,2,4]):null;
   const n=ford?6:5;
-  const cap=wheelHub(g,m,side,w,r,n,ford?.1397:.127,.5,ford?.176:.157,ford?.401:.380,ford?'bronco-badlands':'wrangler-rubicon');
-  if(ford)broncoHorse(g,{chrome:m.silver,satinMetal:m.silver},cap,.046);
-  else inscription(g,m.silver,'jl-hub-script',cap,'Jeep',.051,.015,{depth:.00055,bevel:.00012,gap:.105});
+  const cap=wheelHub(g,m,side,w,r,n,ford?.1397:.127,phase,ford?.176:.157,
+    ford?.401:.380,ford?'bronco-badlands':'wrangler-rubicon',studs);
+  if(!spare){
+    if(ford)broncoHorse(g,{chrome:m.silver,satinMetal:m.silver},cap,.046);
+    else inscription(g,m.silver,'jl-hub-script',cap,'Jeep',.051,.015,{depth:.00055,bevel:.00012,gap:.105});
+  }
   for(let i=0;i<n;i++){
-    const rotation=i*2*Math.PI/n;
+    const rotation=(i+phase-.5)*2*Math.PI/n;
     const map=wheelPolar(side,w,r,rotation);
     const arm=(name,material,stations,web,cut)=>wheelArm(g,material,name,map,stations,web,cut);
     for(const s of [-1,1]){

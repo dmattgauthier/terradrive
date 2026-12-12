@@ -365,6 +365,50 @@ function roundedOutline(points, radius = 0.065, steps = 5) {
   }
   return output;
 }
+// Symmetric front glazing with a compound bow. A radial fan puts an
+// abrupt ridge from the centre of a rectangular screen to every corner.
+// Span the actual rounded returns with horizontal rows and draw the
+// ceramic band on the very same surface.
+function pressedScreen(parent,material,inner,normal,bow){
+  const side=inner.filter(p=>p[0]>0).sort((a,b)=>a[1]-b[1]);
+  if(side.length!==12||normal.z<.1)throw Error('Expected a rounded four-corner windscreen');
+  const [x0,y0,z0]=side[0],[x1,y1,z1]=side.at(-1);
+  const height=Math.hypot(y1-y0,z1-z0),interp=THREE.MathUtils.lerp;
+  const halfAt=t=>{
+    const y=interp(y0,y1,t);
+    for(let i=1;i<side.length;i++){
+      const a=side[i-1],b=side[i];
+      if(y<=b[1])return interp(a[0],b[0],(y-a[1])/(b[1]-a[1]));
+    }
+    return x1;
+  };
+  const map=(u,t,d=0)=>{
+    const w=u*2-1,x=w*halfAt(t);
+    const z=bow*(1-w*w)*4*t*(1-t)+d;
+    return [x,interp(y0,y1,t)+normal.y*z,interp(z0,z1,t)+normal.z*z];
+  };
+  const rows=[0];
+  for(let i=1;i<side.length;i++){
+    const start=rows.at(-1),end=(side[i][1]-y0)/(y1-y0);
+    const steps=Math.ceil((end-start)*height/.024);
+    for(let j=1;j<=steps;j++)rows.push(interp(start,end,j/steps));
+  }
+  const nv=rows.length-1;
+  const hAt=v=>{
+    const j=Math.min(nv-1,Math.floor(v*nv));
+    return interp(rows[j],rows[j+1],v*nv-j);
+  };
+  const du=.016/(x0+x1),dv=.016/height;
+  for(const end of [0,1]){
+    const sign=end?-1:1;
+    surface(parent,glazingFrit,2,nv,(u,v)=>map(end+u*du*sign,hAt(v),.001),!!end)
+      .name='ceramic-glazing-perimeter';
+    surface(parent,glazingFrit,64,6,(u,v)=>map(du+u*(1-2*du),end+v*dv*sign,.001),!!end)
+      .name='ceramic-glazing-perimeter';
+  }
+  return surface(parent,material,64,nv,(u,v)=>map(u,hAt(v)));
+}
+
 function windowPanel(parent, materials, points, inset = 0.035, radius = 0.065, options = {}) {
   inset*=.72;
   const outline = roundedOutline(points, radius), center = outline.reduce((a, p) => a.add(v3(...p)), new THREE.Vector3()).multiplyScalar(1 / outline.length);
@@ -391,6 +435,7 @@ function windowPanel(parent, materials, points, inset = 0.035, radius = 0.065, o
     finish(new THREE.Mesh(liner,trim),parent).name='inner-window-trim';
   }
   const bulge = options.bow ?? (Math.abs(normal.x) < .45 ? (materials.glass.userData.endGlassBow ?? .020) : .006), rings = 12, count = inner.length;
+  if(options.compound)return pressedScreen(parent,materials.glass,inner,normal,bulge);
   const positions = center.clone().addScaledVector(normal, bulge).toArray(), normals = normal.toArray(), indices = [], uvs = [.5, .5];
   for (let ring = 1; ring <= rings; ring++) for (let i = 0; i < count; i++) {
     const r = ring / rings, edge = v3(...inner[i]), radial = edge.clone().sub(center);

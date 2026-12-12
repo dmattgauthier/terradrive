@@ -10,6 +10,7 @@
 #include "TerraControls.h"
 #include "TerraCourse.h"
 #include "TerraDriveFeedback.h"
+#include "TerraWindscreen.h"
 #include "TerraVehicle.generated.h"
 class UBoxComponent;
 class UAudioComponent;
@@ -109,6 +110,7 @@ public:
   UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> BodyLayer;
   UPROPERTY(Transient) TObjectPtr<UTexture2D> BodyDepositMap;
   void ClearCoachworkWeather();
+  FTerraWindscreen Windscreen;
   // Peak channel coverage on the indicated side, for the native contact test.
   FLinearColor PanelFilm(bool Right,bool Total=false) const;
   void RepairDamage();
@@ -320,6 +322,7 @@ private:
   void CoatAtImpact(const FTerraParcel& P,const FVector& Point,const FVector& Normal);
   void RefreshWeatherPanels();
   void BindWeatherPanels();
+  void UpdateWindscreen(float Dt);
   void UpdateCoachworkWeather(float Dt);
   bool PrepareDamageMesh();
   bool TireCarcassEnabled=true;

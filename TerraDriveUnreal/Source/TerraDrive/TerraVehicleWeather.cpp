@@ -119,6 +119,17 @@ FLinearColor ATerraVehicle::PanelFilm(bool Right,bool Total) const {
   return Coverage;
 }
 
+void ATerraVehicle::UpdateWindscreen(float Dt){
+  if(!FApp::CanEverRender()||!Body)return;
+  if(Dt>0&&!Terrain->Rain&&Windscreen.Water<=0&&!Windscreen.Moving)return;
+  Windscreen.Step(Dt,Terrain->Rain,Speed);
+  // Primitive-local parameters survive rim and body mesh changes. A dented
+  // shell replaces the drawn mesh so both primitives need the same phase.
+  const FVector4 Film(Windscreen.Stroke(),Windscreen.Phase(),Windscreen.Water,Windscreen.Runoff);
+  Body->SetCustomPrimitiveDataVector4(0,Film);
+  if(DamageBody)DamageBody->SetCustomPrimitiveDataVector4(0,Film);
+}
+
 void ATerraVehicle::ClearCoachworkWeather(){
   if(BodyWeather&&Body){
     for(int Slot:BodyWeather->Slots)

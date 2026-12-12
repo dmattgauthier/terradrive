@@ -11,6 +11,7 @@ import {silver} from './driving-mirrors.mjs';
 import {frontGuard} from './nose-guards.mjs';
 import {nativeGeometry as geo,mergeStaticMeshes} from './vehicle-geometry.mjs';
 import {nativeInterior} from './vehicle-cabin.mjs';
+import {fitWipers} from './windscreen.mjs';
 import {finishCabin} from './cabin-controls.mjs';
 import {nativeFender} from './vehicle-fenders.mjs';
 import {urusView} from './urus-body.mjs';
@@ -49,10 +50,12 @@ export function nativeVehicle(spec){
   const inspected=new Set(['sprinter-rear-door-aperture-return','wrangler-forged-rear-recovery-hook',
     'badlands-rear-recovery-loop','trail-dark-bore','trail-stainless-tailpipe','sport-silencer','sport-tip-inlet',
     'w906-diesel-bore','w906-spare-holder','w906-spare-casing','w906-spare-dish','w906-spare-lug-hole']);
+  if(['jeep','bronco'].includes(spec.bodyStyle))for(const name of ['gate-blade-edge','gate-camera-glass',
+    'gate-camera-iris','jl-camera-shroud','bronco-camera-tube','flanged-lug','wheel-lug-seat'])inspected.add(name);
   if(spec.bodyStyle==='van')for(const name of ['inner-cargo-frame','cargo-card','lower-card','roof-rail']){
     inspected.add('w906-'+name+'-edge');
   }
-  if(spec.bodyStyle==='sedan')for(const name of ['civic-corner-prisms','civic-wiper-edge','civic-corner-brow',
+  if(spec.bodyStyle==='sedan')for(const name of ['civic-corner-prisms','civic-corner-brow',
       'civic-middle-shield','civic-low-emitter','civic-sport-headlamp-cover','civic-split-reflector-facet',
       'civic-centre-surround','civic-bright-lip','civic-guide-vane','civic-lower-blind',
       'civic-corner-glass','civic-pillar-foot','civic-straight-a-pillar-left','civic-straight-a-pillar-right']){
@@ -100,5 +103,6 @@ export function prepareNativeVehicle(spec){
  view.materials.paint.userData.bodyCoat=finish;
  view.root.userData.nativeFidelity={...view.root.userData.nativeFidelity,surfaceCraftRevision:1,referenceCraftRevision:Math.max(24,view.root.userData.nativeFidelity?.referenceCraftRevision??0)};
  finishCabin(view,spec);
+ fitWipers(view,spec);
  return {view,parts};
 }

@@ -455,7 +455,7 @@ export function buildSprinter(view, geometry) {
       const y=a*a*a*startY+3*a*a*t*startY+3*a*t*t*(endY+.046)+t*t*t*endY;
       return [v*sideX(1,edgeY,0,z),y,z];
     },true);
-    windowPanel(g,{...m,glass:m.windscreen||m.glass},[[-0.893,1.450,2.175],[0.893,1.450,2.175],[0.861,2.298,1.629],[-0.861,2.298,1.629]],0.028,.065,{bow:.032});
+    windowPanel(g,{...m,glass:m.windscreen||m.glass},[[-0.893,1.450,2.175],[0.893,1.450,2.175],[0.861,2.298,1.629],[-0.861,2.298,1.629]],0.028,.065,{bow:.032,compound:true});
     for(const side of [-1,1]) {
       // The A-pillar bridges the windscreen and door aperture with a broad
       // rolled face; a painted round tube cannot form the factory sheet metal.
@@ -489,19 +489,6 @@ export function buildSprinter(view, geometry) {
       const x=(u*2-1)*.886,z=THREE.MathUtils.lerp(2.170,2.211,v);
       return bonnetPoint(x,z,.004+.004*Math.sin(v*Math.PI));
     },true);
-    const glassY=z=>1.450+(2.175-z)*(2.298-1.450)/(2.175-1.629);
-    for(const [pivotX,endX] of [[-.710,-.220],[.095,.695]]){
-      const pivotZ=2.155,pivotY=glassY(pivotZ)+.006;
-      cylinder(g,m.black,pivotX,pivotY,pivotZ,.019,.017,'z',16);
-      const bendX=THREE.MathUtils.lerp(pivotX,endX,.42),bendZ=2.132,endZ=2.121;
-      line(g,m.black,[pivotX,pivotY,pivotZ],[bendX,glassY(bendZ)+.007,bendZ],.0065);
-      line(g,m.black,[bendX,glassY(bendZ)+.007,bendZ],[endX,glassY(endZ)+.006,endZ],.0055);
-      const bladeCenter=(pivotX+endX)/2+.035,bladeZ=2.116;
-      surface(g,m.black,28,2,(u,v)=>{
-        const x=bladeCenter+(u-.5)*.584,z=bladeZ+(v-.5)*.010;
-        return [x,glassY(z)+.004+.003*Math.sin(u*Math.PI),z];
-      });
-    }
     line(g,m.black,[0.048,2.439,1.258],[0.051,2.671,1.118],0.009);
     // Standard W906 facelift fascia: a shallow U-shaped grille sits inside
     // a rolled painted surround. Actual perforations and set-back radiator

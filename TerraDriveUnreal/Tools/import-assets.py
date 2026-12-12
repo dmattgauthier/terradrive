@@ -18,6 +18,8 @@ material_usage_readback = {}
 def verify_scan_usage(m, role):
     if role not in ['scan','snowrock']:
         return
+    if role == 'wiper':
+        screen['bind'](m, rain, load_texture, None)
     edit.set_base_material_usage(m, unreal.MaterialUsage.MATUSAGE_NANITE, True)
     flags = {'nanite': edit.has_material_usage(m, unreal.MaterialUsage.MATUSAGE_NANITE),
              'instancedStaticMeshes': edit.has_material_usage(m, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)}
@@ -63,15 +65,16 @@ def load_texture(filename, mask=False):
 
 def material(name, color, roughness=.8, metallic=0, opacity=1,
              sky=False, texture=None, alpha=None, clip=.38, instance_tint=False, normal=None, rough_map=None,
-             clearcoat=0, coat_roughness=.15, emissive=None, role=''):
+             clearcoat=0, coat_roughness=.15, emissive=None, role='', rain=None):
     emissive = emissive or [0,0,0]
     dest = '/Game/Materials/' + name
+    glass_key = [rain, screen['SIGNATURE']] if rain else None
     signature = hashlib.sha256(json.dumps([
         5 if instance_tint else 4, color, roughness, metallic, opacity, sky,
         texture.get_path_name() if texture else None,
         alpha.get_path_name() if alpha else None, clip,
         clearcoat, coat_roughness, emissive, role, instrument_signature if role=='instruments' else 15 if role=='mirror' else 14 if role in ('brake','lens') else 12 if role in ['scan','snowrock'] else 10, normal.get_path_name() if normal else None, rough_map.get_path_name() if rough_map else None
-    ]).encode()).hexdigest()
+    ] + ([glass_key] if rain else [])).encode()).hexdigest()
     if lib.does_asset_exist(dest):
         m = lib.load_asset(dest)
         if lib.get_metadata_tag(m, 'TerraMaterialSignature') == signature:
@@ -304,7 +307,10 @@ return 1 + .14*prism.x + .23*prism.y + .15*prism.x*prism.y;
             result=edit.create_material_expression(m,unreal.MaterialExpressionAdd,-60,500)
             edit.connect_material_expressions(node,'',result,'A')
             edit.connect_material_expressions(rim,'',result,'B')
-            edit.connect_material_property(result,'',unreal.MaterialProperty.MP_OPACITY)
+            if rain:
+                screen['bind'](m, rain, load_texture, result)
+            else:
+                edit.connect_material_property(result,'',unreal.MaterialProperty.MP_OPACITY)
         elif role == 'mudwater':
             uv=edit.create_material_expression(m,unreal.MaterialExpressionTextureCoordinate,-700,500)
             fade=edit.create_material_expression(m,unreal.MaterialExpressionCustom,-460,500)
@@ -326,6 +332,7 @@ return 1 + .14*prism.x + .23*prism.y + .15*prism.x*prism.y;
 
 with open(os.path.join(root, 'Tools', 'instruments.ush'), encoding='utf8') as cluster:
     instrument_code = cluster.read()
+screen = runpy.run_path(os.path.join(root, 'Tools', 'windscreen-materials.py'))
 instrument_signature = hashlib.sha256(instrument_code.encode()).hexdigest()
 materials = {}
 for d in data['materials']:
@@ -334,7 +341,7 @@ for d in data['materials']:
         texture=load_texture(d.get('diffuse')), alpha=load_texture(d.get('alpha'), True),normal=load_texture(d.get('normal')),rough_map=load_texture(d.get('roughMap'),True),
         clip=d.get('alphaTest') or .38, instance_tint=d.get('instanceTint',False),
         clearcoat=d.get('clearcoat',0),coat_roughness=d.get('coatRoughness',.15),
-        emissive=d.get('emissive'),role=d.get('role',''))
+        emissive=d.get('emissive'),role=d.get('role',''),rain=d.get('rain'))
 texture_names = {'dirt':'forest_ground_04_diff_2k.jpg', 'asphalt':'asphalt_02_diff_1k.jpg',
     'mud':'brown_mud_02_diff_2k.jpg', 'wetland':'brown_mud_02_diff_2k.jpg',
     'rock':'mossy_rock_diff_1k.jpg', 'sand':'sand_03_diff_1k.jpg'}
@@ -357,6 +364,7 @@ material('Native_Unfitted', [0,0,0], role='unfitted')
 material('Native_SuspensionSteel',[.035,.05,.055],.48,.72)
 material('Native_RunningGearRubber',[.012,.016,.018],.86,.02)
 material('Native_Chrome',[.45,.53,.57],.25,.88)
+material('Native_GlassFracture',[.38,.45,.49],.19,.12,.74,role='glass')
 exec(compile(open(os.path.join(root,'Tools','automotive-materials.py'),encoding='utf8').read(),'automotive-materials.py','exec'),globals())
 
 exec(compile(open(os.path.join(root,'Tools','close-rocks.py'),encoding='utf8').read(),'close-rocks.py','exec'))

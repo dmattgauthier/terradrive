@@ -255,7 +255,7 @@ export function buildNativeHummer(view, geometry) {
     const frontWindow = [[.953,belt+.009],[-.174,belt+.009],[-.188,roofTop-.071],[.530,roofTop-.071]];
     const rearWindow = [[-.227,belt+.014],[-.945,belt+.017],[-1.058,belt+.043],[-1.134,belt+.088],[-1.174,belt+.152],[-1.158,roofTop-.071],[-.235,roofTop-.071]];
     const quarterWindow = [[-1.526,belt+.170],[-2.257,belt+.150],[-2.219,roofTop-.087],[-1.355,roofTop-.083],[-1.415,belt+.251]];
-    windowPanel(g, { ...m, glass: m.windscreen }, frontWindow.map(([z,y])=>[upperSideX(y)+side*.003,y,z]), .044, .026, {bow:.004});
+    windowPanel(g, { ...m, glass: m.glass }, frontWindow.map(([z,y])=>[upperSideX(y)+side*.003,y,z]), .044, .026, {bow:.004});
     windowPanel(g, { ...m, glass: m.privacyGlass }, rearWindow.map(([z,y])=>[upperSideX(y)+side*.003,y,z]), .045, .046, {bow:.004});
     const quarterOuter=[[-.991,belt+.004],[tail+.076,belt+.004],[-2.328,roofTop-.046],[-1.201,roofTop-.046],[-1.214,belt+.285],[-1.200,belt+.176],[-1.113,belt+.086]];
     const quarterPanel=perforatedFace(g,m.paint,quarterOuter,[roundedOutline(quarterWindow.map(([z,y])=>[z,y,0]),.071).map(([z,y])=>[z,y])],(z,y)=>[upperSideX(y),y,z],.07,side>0);
@@ -377,16 +377,7 @@ export function buildNativeHummer(view, geometry) {
     surface(g,m.lens,10,9,(u,v)=>returnPoint(u,v,.008),side>0);
   }
   // Steep windshield, three independently modeled wipers and central marker trio.
-  windowPanel(g,{...m,glass:m.windscreen},[[-.956,1.444,.949],[.956,1.444,.949],[roofHalf-.014,roofTop-.060,.583],[-roofHalf+.014,roofTop-.060,.583]],.034,.046,{bow:.012});
-  for(const x of [-.58,0,.58]){
-    const pivot=[x-.205,1.448,.982],joint=[x+.066,1.476,.951];
-    const tip=[x+.102,1.512,.927];
-    line(g,m.black,[x-.205,1.410,.989],pivot,.014);
-    line(g,m.black,pivot,joint,.006);
-    line(g,m.black,joint,tip,.005);
-    line(g,m.black,[x-.135,1.493,.939],[x+.316,1.529,.915],.008);
-    roundedBox(g,m.black,...tip,.047,.023,.022,.006);
-  }
+  windowPanel(g,{...m,glass:m.windscreen},[[-.956,1.444,.949],[.956,1.444,.949],[roofHalf-.014,roofTop-.060,.583],[-roofHalf+.014,roofTop-.060,.583]],.034,.046,{bow:.012,compound:true});
   for(const x of [-.222,0,.222]){
     roundedBox(g,m.black,x,roofTop+.009,.383,.051,.027,.059,.010);
     roundedBox(g,m.amber,x,roofTop+.017,.405,.033,.018,.025,.007);

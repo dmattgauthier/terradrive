@@ -514,16 +514,17 @@ function addUpperPanels(g,m) {
       line(g,m.glossBlack,seam,.0012);
     }
   }
-  for(const [front,a,b] of [[true,-.81,-.12],[true,-.09,.63],[false,.650,-.045]]) {
+  // Keep the rear-window arm. The front pair belongs to the cowl.
+  {
     const blade=Array.from({length:16},(_,i)=>{
       const t=i/15;
-      const p=screenPoint(front,lerp(a,b,t),.070+.035*t);
+      const p=screenPoint(false,lerp(.650,-.045,t),.070+.035*t);
       p[1]+=.006;
-      p[2]+=front?.006:-.006;
+      p[2]-=.006;
       return p;
     });
-    line(g,m.black,blade,.0034).name=front?'22b-front-wiper':'22b-parked-rear-blade';
-    const pivot=screenPoint(front,front?a+.09:b,.022);
+    line(g,m.black,blade,.0034).name='22b-parked-rear-blade';
+    const pivot=screenPoint(false,-.045,.022);
     const tip=blade[8];
     rod(g,m.glossBlack,pivot,tip,.0057,8);
     cylinder(g,m.black,pivot,.016,.027,'z',16).name='22b-wiper-spindle';

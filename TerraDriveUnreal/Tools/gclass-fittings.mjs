@@ -227,24 +227,7 @@ export function indicatorPod(g,m,s,y){
   }
 }
 
-export function wipers(g,m,windMap){
-  for(const pivot of [-.081,.634]){
-    const map=(x,y,d)=>{
-      const p=windMap(x,y);
-      p[1]+=.34*d;p[2]+=d;return p;
-    };
-    const blade=(u,d)=>map(pivot-.114-.584*u,1.450+.013*Math.sin(Math.PI*u)-.023*u,d);
-    turned(g,m.gTrim,'gclass-spindle',map,pivot,1.331,[[.023,-.016],[.020,.011],[.012,.025]],{n:20});
-    relief(g,m.gBlackPanel,'gclass-spindle-nut',map,oval(pivot,1.331,.012,.012,8),.013,.027,.14);
-    for(const [d,r] of [[.005,.0042],[.011,.0038]])
-      line(g,m.rubber,Array.from({length:20},(_,i)=>blade(i/19,d)),r);
-    for(const u of [.205,.502,.806]){
-      line(g,m.gTrim,[blade(u-.132,.012),blade(u,.020),blade(u+.132,.011)],.0028);
-    }
-    line(g,m.gTrim,[blade(.205,.020),blade(.463,.025),blade(.806,.020)],.0042);
-    line(g,m.gTrim,[map(pivot,1.331,.022),map(pivot-.040,1.363,.022),
-      blade(.121,.026),blade(.474,.029)],.0078);
-  }
+export function windCorners(g,m,windMap){
   // Seal the outboard corner between the rounded front screen surround
   // and the inclined ends of the door pressings.
   for(const s of [-1,1]){

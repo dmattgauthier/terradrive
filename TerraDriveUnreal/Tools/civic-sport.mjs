@@ -297,57 +297,9 @@ export function civicFinishers(g,m,tail,rearFacePoint){
 }
 
 
-// 76620-T20-A01 / 76630-T20-A01. Project the blade onto the actual
-// windscreen triangles, then sweep each rubber and spring-steel profile
-// in its own tangent frame. The wipe lengths include the glass crown.
-export function civicWipers(g,m,windscreen){
-  const glass=new T.Mesh(windscreen.geometry,windscreen.material);
-  const up=new T.Vector3(0,.87,.49).normalize(),down=new T.Vector3(0,-1,0);
-  const sample=(x,z)=>{
-    const hit=new T.Raycaster(new T.Vector3(x,1.5,z),down,0,1).intersectObject(glass,false)[0];
-    if(!hit)throw Error('Civic wiper misses windscreen at '+x+', '+z);
-    return hit.point;
-  };
+// The moulded drain remains fixed below the separately fitted blades.
+export function civicScreenDrain(g,m){
   const base=(x,z)=>[x,.972-.014*(x/.75)**2,z];
-  for(const [length,cx,cz,slope,pivot] of [
-    [.600,.354,1.015,-.175,.564],[.475,-.316,1.034,.089,-.094]
-  ]){
-    const points=half=>Array.from({length:41},(_,j)=>{
-      const dx=(j/20-1)*half;
-      return sample(cx+dx,cz+slope*dx-.027*dx*dx);
-    });
-    let half=length*.5,path;
-    for(let k=0;k<3;k++){
-      path=points(half);
-      let total=0;
-      for(let i=1;i<path.length;i++)total+=path[i].distanceTo(path[i-1]);
-      half*=length/total;
-    }
-    const at=(i,v,d)=>{
-      const tangent=path[Math.min(i+1,40)].clone().sub(path[Math.max(i-1,0)]).normalize();
-      const cross=new T.Vector3().crossVectors(up,tangent).normalize();
-      const normal=new T.Vector3().crossVectors(tangent,cross);
-      return path[i].clone().addScaledVector(cross,v).addScaledVector(normal,d).toArray();
-    };
-    const rubber=[[-.001,-.0004],[.001,-.0004],[.002,.004],[.005,.0055],[.005,.007],
-      [-.005,.007],[-.005,.0055],[-.002,.004]];
-    loft(g,m.rubber,'civic-wiper-edge',path.map((_,i)=>rubber.map(([v,d])=>at(i,v,d))));
-    const strip=roundRect(0,.010,.016,.007,.002,2);
-    loft(g,m.black,'civic-wiper-spine',path.map((_,i)=>strip.map(([v,d])=>
-      at(i,v,d+.003*Math.sin(Math.PI*i/40)**2))));
-    for(const i of [0,40]){
-      const cap=box(g,m.black,at(i,0,.009),[.009,.012,.017],.003);
-      cap.rotation.x=.514;
-    }
-    const joint=at(20,0,.018),boss=box(g,m.black,joint,[.052,.019,.022],.004);
-    boss.rotation.x=.514;
-    const root=base(pivot,1.098),pin=sample(pivot,1.067).addScaledVector(up,.018);
-    const neck=pin.clone().lerp(new T.Vector3(...joint),.287).addScaledVector(up,.012);
-    rod(g,m.black,root,pin.toArray(),.013,16);
-    rod(g,m.dark,pin.toArray(),neck.toArray(),.008,12);
-    rod(g,m.black,neck.toArray(),joint,.005,10);
-    rod(g,m.satinMetal,pin.toArray(),pin.clone().addScaledVector(up,.003).toArray(),.006,6);
-  }
   surface(g,m.black,56,8,(u,v)=>{
     const x=(2*u-1)*.749;
     const z=lerp(1.063,1.114-.028*(x/.749)**2,v);

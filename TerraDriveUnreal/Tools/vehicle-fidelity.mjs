@@ -60,7 +60,7 @@ function factoryRim(spec,spare,front=true){
   for(const side of spare?[1]:[-1,1]){
     const face=wheelFace(g,side);
     if(style==='sedan')sportAlloy(face,finish,side,w,r);
-    else if(style==='jeep'||style==='bronco')removableSUVWheel(face,finish,side,w,r,style==='bronco');
+    else if(style==='jeep'||style==='bronco')removableSUVWheel(face,finish,side,w,r,style==='bronco',spare);
     else if(style==='van')sprinterWheel(face,finish,side,w,r);
     else if(style==='hummer')hummerWheel(face,finish,side,w,r,spare);
     else if(style==='urus')helianthus(face,finish,side,w,r,front);

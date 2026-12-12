@@ -258,7 +258,51 @@ export function broncoHorse(g,m,map,span){
   curvedLine(g,m.chrome,linework.map(([x,y])=>map((x-.5)*span,(y-.5)*span*1.16,span*.025)),span*.011);
 }
 
-export function gateFurniture(g,m,tail,belt,bronco){
+// The arm sits behind the tire on the lower lift glass. The two bodies
+// use different blade lengths. Both park toward the passenger quarter.
+function parkedLiftArm(g,m,pane,belt,ford){
+  const y=belt+(ford?.118:.097);
+  const length=ford?.203:.305,center=ford?.248:.279;
+  const screen=new T.Mesh(pane.geometry,pane.material);
+  const at=(x,y,d)=>{
+    const hit=new T.Raycaster(new T.Vector3(-x,y,-3),new T.Vector3(0,0,1),0,2).intersectObject(screen)[0];
+    if(!hit)throw Error('Lift glass misses rear arm at '+x);
+    return [-x,y,hit.point.z-d];
+  };
+  const blade=(u,d,t=0)=>at(center+length*(u-.5),y+.021+.032*u+t,d);
+  const foot=at(.046,y,.012);
+  cylinder(g,m.dark,...foot,.021,.044,'z',24);
+  const boss=[.046,.059,.092,.150,center-.021,center];
+  const shell=boss.map((x,i)=>roundRect(0,0,i<3?.032:.024,i<3?.026:.018,.005,3)
+    .map(([h,d])=>at(x,y+lerp(.004,.033,i/5)+h,.031+d)));
+  loft(g,m.black,'rear-arm-cover',shell);
+  loft(g,m.rubber,'gate-blade-edge',Array.from({length:25},(_,i)=>
+    [[-.001,-.0001],[.001,-.0001],[.004,.007],[-.004,.007]].map(([t,d])=>blade(i/24,d,t))));
+  loft(g,m.black,'rear-blade-spine',Array.from({length:25},(_,i)=>
+    roundRect(0,0,.012,.010,.003,2).map(([t,d])=>blade(i/24,d+.010+.005*Math.sin(i*Math.PI/24),t))));
+  line(g,m.dark,blade(.5,.014),blade(.5,.027),.008);
+}
+
+export function carrierCamera(g,m,tail,ford,rise,width){
+  const face=(x,y,d)=>[-x,1.092+rise+y,tail-.20-.39*width-d];
+  turned(g,m.rubber,'carrier-collar',face,0,0,[[.034,.003],[.035,.012],[.031,.017],[.027,.018]],{n:40});
+  if(ford){
+    turned(g,m.dark,'bronco-camera-tube',face,0,0,
+      [[.030,.011],[.029,.041],[.026,.054],[.021,.061],[.010,.061],[.009,.059]],{n:44});
+  }else{
+    const profile=[[.010,.029,.029,0],[.031,.027,.030,-.001],[.054,.021,.032,-.004],[.060,.018,.030,-.006]];
+    loft(g,m.black,'jl-camera-shroud',profile.map(([z,a,b,y])=>at(face,roundRect(0,y,2*a,2*b,.009,5),z)));
+    relief(g,m.dark,'jl-camera-seat',face,roundRect(0,.009,.035,.023,.008),.059,.061,.046);
+    turned(g,m.dark,'jl-lock-ring',face,0,-.017,[[.007,.060],[.006,.062],[.004,.062],[.002,.061]],{n:24});
+    relief(g,m.grille,'jl-lock-torx',face,oval(0,-.017,.0026,.0026,6),.061,.062,.07);
+  }
+  const cy=ford?0:.008;
+  turned(g,m.black,'gate-camera-socket',face,0,cy,[[.010,.059],[.009,.063],[.005,.064]],{n:32});
+  relief(g,m.grille,'gate-camera-iris',face,oval(0,cy,.006,.006,24),.062,.064,.08);
+  turned(g,m.lens,'gate-camera-glass',face,0,cy,[[.007,.063],[.006,.065],[.003,.066],[.0005,.066]],{n:32});
+}
+
+export function gateFurniture(g,m,tail,belt,bronco,pane){
   const rear=(x,y,d)=>[-x,y,tail-d];
   // The two doors share a spare mount. JL has a vertical actuator, while
   // the Bronco pull goes horizontally into the recess below the glass.
@@ -280,13 +324,7 @@ export function gateFurniture(g,m,tail,belt,bronco){
     for(const x of [.485,.646])turned(g,m.dark,'swing-gate-fastener',rear,x,cy-.004,
       [[.005,.045],[.004,.047],[.002,.047],[.001,.0451]],{n:8});
   }
-  const yy=belt+.091;
-  cylinder(g,m.black,.033,yy,tail-.019,.021,.041,'z',22);
-  curvedLine(g,m.dark,[[.033,yy,tail-.041],[.145,yy+.026,tail-.047],[.322,yy+.031,tail-.048]],.007);
-  const blade=Array.from({length:22},(_,i)=>[.068+i*.024,yy+.036+.006*Math.sin(i*Math.PI/21),tail-.020]);
-  curvedLine(g,m.black,blade,.0046);
-  curvedLine(g,m.black,blade.map(([x,y,z])=>[x,y+.004,z-.010]),.003);
-  line(g,m.black,[.322,yy+.031,tail-.048],[.322,yy+.042,tail-.022],.006);
+  parkedLiftArm(g,m,pane,belt,bronco);
 }
 
 export function spareRack(g,m,tail,bronco,rise,width){
@@ -307,7 +345,7 @@ export function spareRack(g,m,tail,bronco,rise,width){
   // Mounting boss protrudes into the back hub. The camera looks through
   // the centre bore. Its emitter and stalk remain above the largest spare.
   cylinder(g,m.dark,0,cy,back-.012,.087,.055,'z',36);
-  cylinder(g,m.black,0,cy,tail-.25,.029,.203,'z',28);
+  cylinder(g,m.black,0,cy,tail-.25,.022,.179,'z',28);
   const lampY=1.545+rise*2,span=bronco?.176:.228;
   const stalk=[[0,cy+.103,back],[0,cy+.175,back-.009],
     [0,lampY-.060,back-.009],[0,lampY,tail-.193]];

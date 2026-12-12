@@ -358,7 +358,6 @@ export function urusView(spec){
  mappedPolygon(g,m.headliner,frontFrame,(u,z)=>canopy(u,z,-.014),[frontAperture],false,14);
  surface(g,m.windscreen,72,48,(u,v)=>canopy(lerp(.031-.007*v,.969+.007*v,u),lerp(glassTop,glassBottom,v),.0025),true);
  mappedPolygon(g,frit,frontAperture,(u,z)=>canopy(u,z,.0035),[[[.044,glassTop+.014],[.956,glassTop+.014],[.963,glassBottom-.016],[.037,glassBottom-.016]]],true,14);
- for(const s of [-1,1])curve(g,rubber,[[s*.10,1.176,.813],[s*.31,1.185,.799],[s*.61,1.177,.790]],.005);
  // Rear hatch glass is bounded by a substantial painted D-pillar and spoiler.
  // A short swept roof aerial sits just before the trailing wing. Keep
  // the foot against the actual roof, including its fore-aft crown.

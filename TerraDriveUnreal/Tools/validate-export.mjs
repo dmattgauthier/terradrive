@@ -315,11 +315,32 @@ assert.equal(data.displayUnits,'imperial');
 for(const v of data.vehicles)for(const part of ['armor','equipment'])assert.ok(data.assets.some(a=>a.name===v.asset+'_'+part));
 for(const v of data.vehicles){
  const slots=v.combustionSlots;
+ const fitted=v.bodyStyle!=='monster';
+ const screens=data.materials.filter(m=>v.glassSlots.includes(m.id)&&m.rain);
+ assert.equal(screens.length,1,v.id+' single front pane');
+ const {width,height,sweep}=screens[0].rain;
+ assert.ok(width>1.25&&width<2&&height>.50&&height<1.1);
+ const rig=data.materials.find(m=>m.id===v.wiperSlot);
+ assert.equal(Boolean(sweep&&rig),fitted);
+ if(fitted){
+   assert.equal(rig.role,'wiper');
+   assert.equal(rig.rain.frames,64);
+   for(const [file,rows] of [[sweep,512],[rig.rain.poses,rig.rain.height]]){
+     const png=fs.readFileSync(path.join(root,'SourceAssets',file));
+     const stamp=crypto.createHash('sha256').update(png).digest('hex').slice(0,16);
+     assert.ok(file.endsWith('_'+v.asset+'_'+stamp+'.png'));
+     assert.equal(png.readUInt32BE(16),1024);
+     assert.equal(png.readUInt32BE(20),rows);
+   }
+ }else assert.ok(!rig&&!sweep);
  const removable=['jeep','bronco','sedan','van','urus','g63','g63six','monster','subaru22b'].includes(v.bodyStyle);
  assert.equal(new Set(slots).size,slots.length,v.id+' hardware IDs');
  assert.ok(removable?slots.length>=2:slots.length===0,v.id+' removable powertrain');
  for(const name of new Set([v.asset+'_body',...(v.tireFits||[]).map(f=>f.bodyAsset).filter(Boolean)])){
    const body=data.assets.find(a=>a.name===name);
+   assert.deepEqual(body.slots.filter(id=>data.materials.find(m=>m.id===id).role==='glass').sort(),
+     [...v.glassSlots].sort(),name+' has intact glazing for panel impacts');
+   if(fitted)assert.ok(body.slots.includes(v.wiperSlot)&&!v.weatherSlots.includes(v.wiperSlot));
    assert.deepEqual(body.slots.filter(id=>['combustion','exhaust'].includes(data.materials.find(m=>m.id===id).role)).sort(),
      [...slots].sort(),name+' resolves the same ICE slots');
  }

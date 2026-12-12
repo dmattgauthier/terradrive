@@ -13,7 +13,7 @@ import {refineFactoryTire} from './vehicle-fidelity.mjs';
 import {gTail,upperBrake,multibeam,lampReturn,frontMedallion,blackPanel} from './gclass-lights.mjs';
 import {cellularGrille} from './coachwork-craft.mjs';
 import {radiatorGrid,diamondMesh} from './formed-grilles.mjs';
-import {boxedFrame,electricUndertray,electricEnds,rearStep,swingGate,gateScript,designBox,frontTrim,electricOpening,electricArch,installed,sideFittings,gMirror,indicatorPod,wipers} from './gclass-fittings.mjs';
+import {boxedFrame,electricUndertray,electricEnds,rearStep,swingGate,gateScript,designBox,frontTrim,electricOpening,electricArch,installed,sideFittings,gMirror,indicatorPod,windCorners} from './gclass-fittings.mjs';
 
 export const GCLASS_LANDMARKS=Object.freeze({
   wheelbase:2.890,frontAxleZ:1.445,rearAxleZ:-1.445,
@@ -408,7 +408,7 @@ export function buildGClass(view,spec=view.spec,classicCabin=false){
   const windshield=glazingContour([[-.824,1.345],[.824,1.345],[.797,1.897],[-.797,1.897]],.055),windMap=(x,y)=>[x,y,lerp(.727,.458,(y-1.345)/.552)+.006*(1-(x/.824)**2)];
   const windOuter=rounded([[-.890,1.286],[.890,1.286],[.858,1.947],[-.858,1.947]],.022);
   mappedPolygon(g,paint,windOuter,windMap,[windshield],false,5);endWindow(g,m.windscreen,trim,windshield,windMap);
-  wipers(g,m,windMap);
+  windCorners(g,m,windMap);
   for(const side of [-1,1]){
     const a=[side*.80,1.354,.737],b=[side*.778,1.891,.467];line(g,trim,[a,b],.006);
     if(ev){

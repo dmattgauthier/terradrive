@@ -38,6 +38,7 @@
 #include "TerraSprayValidation.h"
 #include "TerraCoachworkValidation.h"
 #include "TerraCockpitValidation.h"
+#include "TerraWindscreenValidation.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
 #include "TerraWorld.h"
@@ -153,7 +154,8 @@ void ATerraGameMode::Tick(float Dt) {
   // Regression routes deliberately crash/roll vehicles to test terrain and controls.
   // Damage behavior has its own enabled-impact acceptance mode.
   const bool DamageValidation=FParse::Param(FCommandLine::Get(),TEXT("TerraDamageOnly"));
-  if(!DamageValidation&&V->DamageEnabled)V->SetDamageEnabled(false,false);
+  const bool GlassValidation=FParse::Param(FCommandLine::Get(),TEXT("TerraRainGlassOnly"));
+  if(!DamageValidation&&!GlassValidation&&V->DamageEnabled)V->SetDamageEnabled(false,false);
   StageTime += Dt;
   if(Stage==0&&FParse::Param(FCommandLine::Get(),TEXT("TerraSoilOnly"))){Stage=51;StageTime=0;}
   auto Check = [&](const FString &Name, bool Pass, float Value=0.f) {
@@ -182,6 +184,10 @@ void ATerraGameMode::Tick(float Dt) {
   }
   if(FParse::Param(FCommandLine::Get(),TEXT("TerraInterfaceOnly"))){
     if(TerraInterfaceValidation::Tick(V,FMath::Clamp(float(FApp::GetDeltaTime()),.001f,.1f),Check,Capture))FinishValidation();
+    return;
+  }
+  if(GlassValidation){
+    if(TerraWindscreenValidation::Tick(V,Dt,Check,Capture))FinishValidation();
     return;
   }
   if(FParse::Param(FCommandLine::Get(),TEXT("TerraCarcassOnly"))){

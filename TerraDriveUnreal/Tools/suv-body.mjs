@@ -1,5 +1,5 @@
 // Native-only coachwork fork; browser source remains immutable.
-import {jlGrille,jlBumper,broncoGrille,removableRoof,gateFurniture,spareRack,broncoSteel,jlHardware} from './jl-bronco-trim.mjs';
+import {jlGrille,jlBumper,broncoGrille,removableRoof,gateFurniture,carrierCamera,spareRack,broncoSteel,jlHardware} from './jl-bronco-trim.mjs';
 import {inscription} from './casting.mjs';
 import {roundRect,relief,loft,scaleLoop} from './formed-trim.mjs';
 import {panelJoint,roundSUVLamp} from './coachwork-craft.mjs';
@@ -390,7 +390,7 @@ export function buildSUV(view, geometry, bronco, mirrorFinish) {
       }
     }
     const windshield = [[-half + 0.033, belt + 0.049, 0.605], [half - 0.033, belt + 0.049, 0.605], [roofHalf - 0.042, top - 0.075, frontRoof + 0.035], [-roofHalf + 0.042, top - 0.075, frontRoof + 0.035]];
-    windowPanel(g, {...m,black:m.paint,glass:m.windscreen||m.glass}, windshield, bronco?.035:.068,.065);
+    windowPanel(g, {...m,black:m.paint,glass:m.windscreen||m.glass}, windshield, bronco?.035:.068,.065,{compound:true});
     // Wide painted windshield header, separate from the removable hardtop.
     surface(g,m.paint,48,8,(u,v)=>{
       const x=(u*2-1)*(roofHalf-.009),y=THREE.MathUtils.lerp(top-.082,top-.006,v);
@@ -401,21 +401,7 @@ export function buildSUV(view, geometry, bronco, mirrorFinish) {
       const x=(u*2-1)*(half-.025),y=belt+.018+v*.038;
       return [x,y,.615+.012*Math.sin(v*Math.PI)];
     });
-    windowPanel(g, {...m,glass:m.privacyGlass||m.glass}, [[half - 0.043, belt + 0.025, tail - 0.003], [-half + 0.043, belt + 0.025, tail - 0.003], [-roofHalf + 0.034, top - 0.065, tail + 0.012], [roofHalf - 0.034, top - 0.065, tail + 0.012]], 0.044);
-    // Two articulated arms and bowed rubber blades follow the windscreen.
-    // The old thick single rods read as horizontal bars across the glazing.
-    const windshieldPoint=(x,y,offset=.008)=>{
-      const t=clamp((y-belt-.049)/(top-.075-belt-.049),0,1);
-      return [x,y,THREE.MathUtils.lerp(.605,frontRoof+.035,t)+.010*(1-(x/(half-.033))**2)+offset];
-    };
-    for(const [pivotX,centerX]of [[-.579,-.302],[.071,.350]]){
-      const pivot=windshieldPoint(pivotX,belt+.065,.016),joint=windshieldPoint(centerX-.061,belt+.116,.017),center=windshieldPoint(centerX,belt+.140,.018);
-      cylinder(g,m.black,pivot[0],pivot[1],pivot[2],.014,.013,'z',20);
-      line(g,m.dark,pivot,joint,.0041);line(g,m.black,joint,center,.0032);
-      const blade=Array.from({length:27},(_,i)=>{const t=i/26-.5;return windshieldPoint(centerX+t*.474,belt+.140+t*.035,.021+.003*(1-(t*2)**2));});
-      curvedLine(g,m.black,blade,.0040);
-      curvedLine(g,m.grille,blade.map(([x,y,z])=>[x,y+.003,z+.0015]),.0012);
-    }
+    const rearPane=windowPanel(g, {...m,glass:m.privacyGlass||m.glass}, [[half - 0.043, belt + 0.025, tail - 0.003], [-half + 0.043, belt + 0.025, tail - 0.003], [-roofHalf + 0.034, top - 0.065, tail + 0.012], [roofHalf - 0.034, top - 0.065, tail + 0.012]], 0.044);
     for (const z of (bronco?[-.42,-1.13]:[-.46])) {
       const pts=Array.from({length:49},(_,i)=>{const x=(i/24-1)*(roofHalf-.007);return [x,roofProfile(x,roofWidth(z))+.001,z];});
       curvedLine(g,m.black,pts,.0022);
@@ -683,12 +669,9 @@ export function buildSUV(view, geometry, bronco, mirrorFinish) {
     }
     const spareRise=Math.max(0,spec.tireRadius-(spec.visualBase?.tireRadius??spec.tireRadius));
     const spare = view._wheel(true); spare.root.position.set(0, 1.092+spareRise, tail - 0.20); spare.root.rotation.y = Math.PI / 2; g.add(spare.root);
-    const cameraZ=tail-.20-spec.tireWidth*.52-.011;
-    cylinder(g,m.black,0,1.092+spareRise,cameraZ+.011,.031,.035,'z',28);
-    cylinder(g,m.grille,0,1.092+spareRise,cameraZ-.009,.023,.007,'z',28);
-    cylinder(g,m.lens,0,1.092+spareRise,cameraZ-.014,.015,.006,'z',24);
+    carrierCamera(g,m,tail,bronco,spareRise,spec.tireWidth);
     spareRack(g,m,tail,bronco,spareRise,spec.tireWidth);
-    gateFurniture(g,m,tail,belt,bronco);
+    gateFurniture(g,m,tail,belt,bronco,rearPane);
     // A continuous black seal between the lift glass and the lower gate
     // covers the body-width transition behind the hinges.
     surface(g,m.black,48,6,(u,v)=>{

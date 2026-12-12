@@ -131,15 +131,6 @@ export function nprFace(g,m,face,grille,lamps,windshield){
       relief(g,m.satinMetal,'exp98-guard-bolt',(x,y,d)=>[x,y,2.475-.2*(y-1.54)+d],oval(s*x,y,.008,.008,6),-.005,.006,.11);
     }
     const dx=s>0?.698:-.053;
-    turned(g,m.dark,'exp98-spindle',face,dx,1.574,[[.019,-.009],[.017,.019],[.010,.029]]);
-    const blade=(t,d)=>face(dx-.169-.602*t,1.611+.019*(1-t)+.012*Math.sin(Math.PI*t),d);
-    line(g,m.black,[face(dx,1.574,.025),face(dx-.059,1.587,.031),blade(.214,.030),blade(.458,.023)],.008);
-    for(const [d,r] of [[.005,.004],[.011,.0045]])
-      line(g,m.rubber,Array.from({length:13},(_,i)=>blade(i/12,d)),r);
-    for(const section of [.27,.71]){
-      line(g,m.black,[blade(section-.141,.011),blade(section,.022),blade(section+.141,.011)],.0033);
-    }
-    line(g,m.black,[blade(.27,.022),blade(.46,.026),blade(.71,.022)],.004);
     relief(g,m.grille,'exp98-washer',face,oval(dx-.077,1.555,.012,.007,16),-.004,.010,.1);
   }
 }

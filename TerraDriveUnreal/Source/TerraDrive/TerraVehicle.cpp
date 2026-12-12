@@ -209,6 +209,8 @@ void ATerraVehicle::SelectVehicle(int Index, bool StoreCurrentProfile) {
     FuelProfiles[VehicleIndex]=FuelFraction;
   }
   ClearCoachworkWeather();
+  Windscreen={};
+  UpdateWindscreen(0);
   VehicleIndex = (Index + List.Num()) % List.Num();
   Spec = List[VehicleIndex]->AsObject();
   ResizeWheelComponents();
@@ -1259,6 +1261,7 @@ void ATerraVehicle::Tick(float Dt) {
   Input(Dt);
   if(PauseMenuOpen)return;
   UpdateLamps();
+  UpdateWindscreen(Dt);
   if(!Garage){
     Terrain->ActivateSoil(GetActorLocation());
     ProcessBodyGroundContacts(BodyContactDt);
