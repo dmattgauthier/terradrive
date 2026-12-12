@@ -5,6 +5,9 @@ import * as T from '../../TerraDrive-v1.13/dist/vendor/three.module.js';
 const panes={
   jeep:[[-.681,.681,1.315,1.733,12]],
   bronco:[[-.701,.701,1.350,1.735,11]],
+  g580:[[-.498,.498,1.284,1.738,11]],
+  g63:[[-.498,.498,1.555,2.009,11]],
+  subaru22b:[[-.509,.509,1.021,1.261,13]],
   hummer:[[-.806,.806,1.508,1.856,11]],
   van:[[-.748,-.089,1.557,2.161,16],[.089,.748,1.557,2.161,16]]
 };
@@ -78,7 +81,7 @@ export function rearHeating(view,spec){
     const vertex=i=>new T.Vector3().fromBufferAttribute(position,index?index.getX(i):i).applyMatrix4(matrix);
     for(let i=0;i<(index?.count??position.count);i+=3){
       const a=vertex(i),b=vertex(i+1),c=vertex(i+2);
-      if(Math.min(a.z,b.z,c.z)>-spec.wheelbase*.46)continue;
+      if(o.userData.screenSide!=='rear'&&Math.min(a.z,b.z,c.z)>-spec.wheelbase*.46)continue;
       const xl=Math.min(a.x,b.x,c.x),xh=Math.max(a.x,b.x,c.x);
       if(xh<grids[0][0]-.008||xl>grids.at(-1)[1]+.008)continue;
       glass.push({xl,xh,yl:Math.min(a.y,b.y,c.y),yh:Math.max(a.y,b.y,c.y),points:[a,b,c]});

@@ -164,8 +164,9 @@ const vehicles=[];for(const spec of VEHICLES){const {view,parts}=prepareNativeVe
  const exhaustSlots=bodyMaterials.filter(m=>m.role==='exhaust').map(m=>m.id);
  const rearReservoirSlots=bodyMaterials.filter(m=>m.role==='rearReservoir').map(m=>m.id);
  const glassSlots=bodyMaterials.filter(m=>m.role==='glass').map(m=>m.id);
- const wiperSlot=bodyMaterials.find(m=>m.role==='wiper')?.id;
- vehicles.push({...spec,asset:prefix,cockpit,lamps,weatherSlots,glassSlots,wiperSlot,combustionSlots,caliperPorts,wheelSeatCM:100*hub,rearSeatCM:100*brakeSpec(spec.id,false).hub,
+ const wiperSlot=bodyMaterials.find(m=>m.role==='wiper'&&!m.rain?.rear)?.id;
+ const rearWiperSlot=bodyMaterials.find(m=>m.role==='wiper'&&m.rain?.rear)?.id;
+ vehicles.push({...spec,asset:prefix,cockpit,lamps,weatherSlots,glassSlots,wiperSlot,rearWiperSlot,combustionSlots,caliperPorts,wheelSeatCM:100*hub,rearSeatCM:100*brakeSpec(spec.id,false).hub,
    staggeredRims:!!rearRim,journalRadiusCM:100*bore,...(exhaustSlots.length?{exhaustSlots}:{}),
   ...(rearReservoirSlots.length?{rearReservoirSlots}:{}),nativeModel:{...view.root.userData.nativeFidelity,construction:view.root.userData.nativeConstruction,handedRims:true,upgradeTireBeads:true,bodyShape:spec.bodyStyle==='urus'?{...view.root.userData.visualModel,refinement:view.root.userData.bodyRefinement}:view.root.userData.bodyRefinement}});
  view.dispose();console.log('Vehicle exported',spec.name);}

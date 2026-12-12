@@ -65,6 +65,15 @@ int main(){
             check(screen.Water>.30&&screen.Water<.41&&screen.Phase()<0&&screen.Stroke()==0,"water precedes first pass");
             for(int i=0;i<hz/2;i++)screen.Step(dt,true,10);
             check(std::abs(screen.Stroke()-reference.Stroke())<.00001,"rate-independent position on the first outward stroke");
+            FTerraWindscreen rear;
+            for(int i=0;i<hz*3/5;i++)rear.Step(dt,true,10,true);
+            check(rear.Water>.36&&rear.Water<.40&&!rear.Moving&&rear.Phase()<0,"rear wets later than front");
+            for(int i=0;i<hz;i++)rear.Step(dt,true,10,true);
+            check(rear.Moving&&rear.Stroke()>.999&&rear.Phase()<.5,"rear approaches outer edge at its own rate");
+            for(int i=0;i<hz*4/5;i++)rear.Step(dt,false,10,true);
+            check(rear.Moving&&rear.Stroke()>0&&rear.Stroke()<.05,"rear follows crank on final return");
+            for(int i=0;i<hz/5;i++)rear.Step(dt,false,10,true);
+            check(!rear.Moving&&rear.Phase()==1&&rear.Stroke()==0&&rear.Water>.89,"rear parks after complete cycle");
             const auto prior=screen.Stroke();
             screen.Step(dt,false,10);
             check(screen.Stroke()>prior&&screen.Moving,"rising blade does not teleport to the park position");

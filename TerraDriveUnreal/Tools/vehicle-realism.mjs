@@ -11,6 +11,7 @@ import {silver} from './driving-mirrors.mjs';
 import {frontGuard} from './nose-guards.mjs';
 import {nativeGeometry as geo,mergeStaticMeshes} from './vehicle-geometry.mjs';
 import {nativeInterior} from './vehicle-cabin.mjs';
+import {rearHeating} from './glass-grid.mjs';
 import {fitWipers} from './windscreen.mjs';
 import {finishCabin} from './cabin-controls.mjs';
 import {nativeFender} from './vehicle-fenders.mjs';
@@ -50,8 +51,10 @@ export function nativeVehicle(spec){
   const inspected=new Set(['sprinter-rear-door-aperture-return','wrangler-forged-rear-recovery-hook',
     'badlands-rear-recovery-loop','trail-dark-bore','trail-stainless-tailpipe','sport-silencer','sport-tip-inlet',
     'w906-diesel-bore','w906-spare-holder','w906-spare-casing','w906-spare-dish','w906-spare-lug-hole']);
-  if(['jeep','bronco'].includes(spec.bodyStyle))for(const name of ['gate-blade-edge','gate-camera-glass',
+  if(['jeep','bronco'].includes(spec.bodyStyle))for(const name of ['gate-camera-glass',
     'gate-camera-iris','jl-camera-shroud','bronco-camera-tube','flanged-lug','wheel-lug-seat'])inspected.add(name);
+  if(spec.bodyStyle==='hummer')for(const name of ['3x-folded-facet','3x-projector-cup','3x-forged-eye',
+    'hummer-sculpted-bumper-openings','3x-pin-saddle','3x-pin-rib'])inspected.add(name);
   if(spec.bodyStyle==='van')for(const name of ['inner-cargo-frame','cargo-card','lower-card','roof-rail']){
     inspected.add('w906-'+name+'-edge');
   }
@@ -61,7 +64,7 @@ export function nativeVehicle(spec){
       'civic-corner-glass','civic-pillar-foot','civic-straight-a-pillar-left','civic-straight-a-pillar-right']){
     inspected.add(name);
   }
-  mergeStaticMeshes(view.body,o=>!inspected.has(o.name)&&!o.name.startsWith('model-plate-face-'));
+  mergeStaticMeshes(view.body,o=>o.userData.screenSide!=='rear'&&!inspected.has(o.name)&&!o.name.startsWith('model-plate-face-'));
   geo.roundBodyEnds(view.body,spec.bodyStyle);geo.roundRoofShoulders(view.body,spec.bodyStyle);
   view.root.userData.nativeConstruction={version:3,bodySurfaceRevision:12,ceramicGlazingBorders:true,analyticSurfaceNormals:true,roundedSolidParts:true,thinnerWindowSeals:true,glazingReturns:true,continuousUpholsteryNormals:true,nativeFenders:['jeep','bronco'].includes(spec.bodyStyle),formedCowls:['jeep','bronco'].includes(spec.bodyStyle),formedCabSheets:['sedan','van'].includes(spec.bodyStyle),recessedMeshGrilles:spec.bodyStyle==='sedan',recessedBonnetVents:spec.bodyStyle==='hummer'};
   if(spec.bodyStyle==='sedan')Object.assign(view.root.userData.nativeConstruction,{bodySurfaceRevision:12,straightAPillarEdges:true,formedBonnetAndTrunk:true});
@@ -103,6 +106,7 @@ export function prepareNativeVehicle(spec){
  view.materials.paint.userData.bodyCoat=finish;
  view.root.userData.nativeFidelity={...view.root.userData.nativeFidelity,surfaceCraftRevision:1,referenceCraftRevision:Math.max(24,view.root.userData.nativeFidelity?.referenceCraftRevision??0)};
  finishCabin(view,spec);
+ if(['g580','g63','subaru22b'].includes(spec.bodyStyle))rearHeating(view,spec);
  fitWipers(view,spec);
  return {view,parts};
 }

@@ -4,7 +4,7 @@ import {exportPrint} from './paint-raster.mjs';
 // [catalogue length, pivot X, drive radius along X at rest,
 //  centre height at rest] in millimetres, then park and sweep in degrees.
 // The tandem linkage is estimated from the frontage. Mirror for a RHD car.
-const modernG=[[400,565,384,68,-2,101],[400,-97,394,59,3,109]];
+const modernG=[[425,565,384,68,-2,101],[425,-97,394,59,3,109]];
 const fittings={
   jeep:[[406,531,333,62,-2,100],[406,-80,348,50,2,106]],
   bronco:[[432,548,333,61,-2,103],[432,-87,336,53,2,109]],
@@ -16,6 +16,17 @@ const fittings={
   g580:modernG,g63:modernG,g63six:[[400,587,379,76,-2,99],[400,-83,387,67,3,112]],
   monster:[],
   subaru22b:[[525,461,352,108,-6,89],[450,17,382,60,3,111]]
+};
+
+// The rear mechanisms use their own crank and a frame turned 180 degrees
+// about the vehicle's vertical axis. A positive local X points to the
+// passenger side on the two hardtops. Dimensions use the front convention.
+const tailMounts={
+  jeep:      {hand:-1,blade:[305,23,261,75,5,139]},
+  bronco:    {hand:-1,blade:[203,23,255,80,5,145]},
+  g580:      {hand:1, blade:[300,-6,283,75,4,143]},
+  g63:       {hand:1, blade:[300,-6,283,75,4,143]},
+  subaru22b: {hand:1, blade:[425,66,277,62,5,134]}
 };
 
 function pathAt(pane,fitting,phase,hand){
@@ -96,8 +107,9 @@ const rounded=(w,h)=>[[-.72*w,-h],[.72*w,-h],[w,-.64*h],[w,.64*h],
 const strip=[[-1,-.24],[1,-.24],[2,4.6],[5.2,5.5],[5.2,7],[-5.2,7],[-5.2,5.5],[-2,4.6]];
 const circle=(n,r)=>Array.from({length:n},(_,i)=>[r*Math.cos(i*2*Math.PI/n),r*Math.sin(i*2*Math.PI/n)]);
 
-function geometryAt(pane,model,progress){
-  const hand=model==='subaru22b'?-1:1,meshes=[],positions=[];
+function geometryAt(pane,model,progress,rear){
+  const tail=rear?tailMounts[model]:null;
+  const hand=tail?tail.hand:model==='subaru22b'?-1:1,meshes=[],positions=[];
   const framed=['subaru22b','g63six','earthcruiser','jeep'].includes(model);
   const N=new T.Vector3(0,pane.ny,pane.nz),U=new T.Vector3(0,pane.nz,-pane.ny);
   const point=v=>new T.Vector3(...pane.lift(...v));
@@ -117,7 +129,7 @@ function geometryAt(pane,model,progress){
     for(let i=1;i<count-1;i++)indices.push(0,i+1,i,end,end+i,end+i+1);
     meshes.push({name,base,count:positions.length-base,indices});
   }
-  const strokes=fittings[model].map(f=>pathAt(pane,f,progress,hand));
+  const strokes=(tail?[tail.blade]:fittings[model]).map(f=>pathAt(pane,f,progress,hand));
   for(const {pivot,lip} of strokes){
     const edge=lip.map(point);
     const sections=edge.map((p,i)=>{
@@ -189,13 +201,32 @@ const columns=1024,frames=64;
 export function fitWipers(view,spec){
   const {body,materials:m}=view,model=spec.bodyStyle;
   body.updateWorldMatrix(true,true);
+  view.wipers=fitPane(body,m.windscreen,model);
+  if(!tailMounts[model])return;
+  const windows=[];
+  body.traverseVisible(o=>{
+    if(o.isMesh&&o.userData.screenSide==='rear')windows.push(o);
+  });
+  if(windows.length!==1||!windows[0].material.userData.vehicleGlass)
+    throw Error(model+' requires one independent rear pane');
+  const screen=windows[0].material.clone();
+  screen.userData.nativeRole='glass';
+  windows[0].material=screen;
+  m.tailGlass=screen;
+  view.tailWiper=fitPane(body,screen,model,true);
+}
+
+function fitPane(body,screen,model,rear=false){
   const inv=body.matrixWorld.clone().invert(),points=[],indices=[],windows=[];
+  const rotate=v=>v.set(-v.x,v.y,-v.z);
   body.traverse(o=>{
-    if(!o.isMesh||o.material!==m.windscreen)return;
+    if(!o.isMesh||o.material!==screen)return;
     const g=o.geometry,mat=inv.clone().multiply(o.matrixWorld),base=points.length;
     const attr=g.attributes.position;
-    for(let i=0;i<attr.count;i++)
-      points.push(new T.Vector3().fromBufferAttribute(attr,i).applyMatrix4(mat).toArray());
+    for(let i=0;i<attr.count;i++){
+      const vertex=new T.Vector3().fromBufferAttribute(attr,i).applyMatrix4(mat);
+      points.push((rear?rotate(vertex):vertex).toArray());
+    }
     for(let i=0;i<(g.index?.count??attr.count);i++)indices.push(base+(g.index?g.index.getX(i):i));
     windows.push({g,base});
   });
@@ -207,7 +238,12 @@ export function fitWipers(view,spec){
   }
   const material=new T.MeshStandardMaterial({color:'#24272a',metalness:.18,roughness:.48});
   material.userData.nativeRole='wiper';
-  const sample=t=>geometryAt(pane,model,t),rest=sample(0);
+  const sample=t=>{
+    const pose=geometryAt(pane,model,t,rear);
+    if(rear)for(const v of pose.positions)rotate(v);
+    return pose;
+  };
+  const rest=sample(0);
   for(const {name,base,count,indices} of rest.meshes){
     const g=new T.BufferGeometry(),position=new Float32Array(count*3),uv=new Float32Array(count*2);
     for(let i=0;i<count;i++){
@@ -220,9 +256,10 @@ export function fitWipers(view,spec){
     g.setAttribute('uv',new T.BufferAttribute(uv,2));
     g.setIndex(indices);g.computeVertexNormals();
     const part=new T.Mesh(g,material);
-    part.name=name;body.add(part);
+    part.name=rear?'tail-'+name:name;
+    body.add(part);
   }
-  view.wipers={pane,sample,material,rest};
+  return {pane,sample,material,rest,screen,rear};
 }
 
 // One channel per blade. A nonzero byte records when the lip passed over
@@ -261,8 +298,8 @@ function sweepMap(pane,poses,width=1024,height=512){
 // Two uncompressed RGB byte planes form a signed 16-bit displacement in
 // Unreal centimetres. Filtering the two halves separately reconstructs
 // linear motion between poses. 1/192 cm leaves ample range for a full arc.
-export function motionMaps(view){
-  const {pane,sample,rest}=view.wipers;
+export function motionMaps(view,rig=view.wipers){
+  const {pane,sample,rest}=rig;
   if(!rest.positions.length)return {};
   const poses=Array.from({length:frames},(_,i)=>i?sample(i/(frames-1)):rest);
   const pages=T.MathUtils.ceilPowerOfTwo(Math.ceil(rest.positions.length/columns));
@@ -287,11 +324,16 @@ export function motionMaps(view){
 }
 
 export function exportWipers(view,name,out){
-  const {pane,material}=view.wipers;
-  const {motion,coverage}=motionMaps(view);
-  const save=(tag,data)=>exportPrint(out,{userData:{print:{name:tag+'_'+name,draw:()=>data}}});
-  view.materials.windscreen.userData.rain={
-    width:pane.width,height:pane.height,sweep:coverage?save('Sweep',coverage):null
-  };
-  if(motion)material.userData.rain={poses:save('Blades',motion),height:motion.height,frames};
+  for(const rig of [view.wipers,view.tailWiper].filter(Boolean)){
+    const {pane,material,screen,rear}=rig;
+    const {motion,coverage}=motionMaps(view,rig);
+    const save=(tag,data)=>exportPrint(out,{userData:{print:{
+      name:tag+(rear?'_Rear_':'_')+name,draw:()=>data
+    }}});
+    const marker=rear?{rear:true}:{};
+    screen.userData.rain={
+      ...marker,width:pane.width,height:pane.height,sweep:coverage?save('Sweep',coverage):null
+    };
+    if(motion)material.userData.rain={...marker,poses:save('Blades',motion),height:motion.height,frames};
+  }
 }

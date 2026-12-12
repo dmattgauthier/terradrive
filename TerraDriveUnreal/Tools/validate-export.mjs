@@ -316,7 +316,23 @@ for(const v of data.vehicles)for(const part of ['armor','equipment'])assert.ok(d
 for(const v of data.vehicles){
  const slots=v.combustionSlots;
  const fitted=v.bodyStyle!=='monster';
- const screens=data.materials.filter(m=>v.glassSlots.includes(m.id)&&m.rain);
+ const tail=['jeep','bronco','g580','g63','subaru22b'].includes(v.bodyStyle);
+ const screens=data.materials.filter(m=>v.glassSlots.includes(m.id)&&m.rain&&!m.rain.rear);
+ const rear=data.materials.filter(m=>v.glassSlots.includes(m.id)&&m.rain?.rear);
+ assert.equal(rear.length,Number(tail));
+ assert.equal(Boolean(v.rearWiperSlot),tail);
+ if(tail){
+   const arm=data.materials.find(m=>m.id===v.rearWiperSlot);
+   assert.ok(arm?.rain?.rear&&arm.role==='wiper'&&arm.rain.frames===64&&v.rearWiperSlot!==v.wiperSlot);
+   assert.ok(rear[0].rain.width>1&&rear[0].rain.height>.42);
+   for(const [file,rows] of [[rear[0].rain.sweep,512],[arm.rain.poses,arm.rain.height]]){
+     const png=fs.readFileSync(path.join(root,'SourceAssets',file));
+     const stamp=crypto.createHash('sha256').update(png).digest('hex').slice(0,16);
+     assert.ok(file.endsWith('_Rear_'+v.asset+'_'+stamp+'.png'));
+     assert.equal(png.readUInt32BE(16),1024);
+     assert.equal(png.readUInt32BE(20),rows);
+   }
+ }
  assert.equal(screens.length,1,v.id+' single front pane');
  const {width,height,sweep}=screens[0].rain;
  assert.ok(width>1.25&&width<2&&height>.50&&height<1.1);
@@ -340,6 +356,7 @@ for(const v of data.vehicles){
    const body=data.assets.find(a=>a.name===name);
    assert.deepEqual(body.slots.filter(id=>data.materials.find(m=>m.id===id).role==='glass').sort(),
      [...v.glassSlots].sort(),name+' has intact glazing for panel impacts');
+   if(tail)assert.ok(body.slots.includes(v.rearWiperSlot)&&!v.weatherSlots.includes(v.rearWiperSlot));
    if(fitted)assert.ok(body.slots.includes(v.wiperSlot)&&!v.weatherSlots.includes(v.wiperSlot));
    assert.deepEqual(body.slots.filter(id=>['combustion','exhaust'].includes(data.materials.find(m=>m.id===id).role)).sort(),
      [...slots].sort(),name+' resolves the same ICE slots');

@@ -102,7 +102,7 @@ try{
  if(!(Test-Path -LiteralPath $taskReport) -or (Get-Item -LiteralPath $taskReport).LastWriteTime -lt $taskStart){throw 'No fresh native result'}
  $taskResult=Get-Content -LiteralPath $taskReport -Raw|ConvertFrom-Json;$taskFailed=@($taskResult.tests|Where-Object {!$_.pass})
  $taskReceipt.checks=@($taskResult.tests).Count;$taskReceipt.failed=$taskFailed
- $taskExpected=@{SixWheel=35;Garden=10;Art=132;Coachwork=150;Cockpit=209;RainGlass=74;Winch=288;Orbit=684;UrusArt=7;Quarry=16;Interface=166;ElectricPressure=288;Rollover=685;Ruts=117;Transitions=53;Detail=15;Movement=145;RutTransitions=64;Perimeter=5;Challenges=27;RockCrawl=22;Carcass=33;Expanded=351;Recovery=48;GraveRecovery=34;RolloverPerformance=59}[$Mode]
+ $taskExpected=@{SixWheel=35;Garden=10;Art=132;Coachwork=150;Cockpit=209;RainGlass=101;Winch=288;Orbit=732;UrusArt=7;Quarry=16;Interface=166;ElectricPressure=288;Rollover=685;Ruts=117;Transitions=53;Detail=15;Movement=145;RutTransitions=64;Perimeter=5;Challenges=27;RockCrawl=22;Carcass=33;Expanded=351;Recovery=48;GraveRecovery=34;RolloverPerformance=59}[$Mode]
  if($Mode -eq 'Mechanical'){$taskExpected=& (Join-Path $PSScriptRoot 'mechanical-coverage.ps1') -OutputDirectory $taskOutput -StartTime $taskStart}
  if($GraniteLedgeLocks){$taskExpected=4}
  elseif($Mode -eq 'GraniteFit'){
@@ -189,6 +189,11 @@ try{
     $taskExpectedCaptures+=("glass-$taskVehicle-$taskView.png")
    }
   }
+  foreach($taskVehicle in 0,1,7,8,11){
+   foreach($taskView in @('rear-across','rear-top','rear-parked')){
+    $taskExpectedCaptures+=("glass-$taskVehicle-$taskView.png")
+   }
+  }
   $taskExpectedCaptures+=@('glass-0-fracture.png','glass-0-repaired.png')
  }
  if($Mode -eq 'Cockpit'){
@@ -203,7 +208,7 @@ try{
  }
  if($Mode -eq 'Orbit'){
   foreach($taskVehicle in 0..11){
-   foreach($taskView in 0..55){$taskExpectedCaptures+=('orbit-{0}-{1:00}.png' -f $taskVehicle,$taskView)}
+   foreach($taskView in 0..59){$taskExpectedCaptures+=('orbit-{0}-{1:00}.png' -f $taskVehicle,$taskView)}
   }
  }
  if($Mode -eq 'Coachwork'){

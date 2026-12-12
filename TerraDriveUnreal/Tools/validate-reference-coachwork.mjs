@@ -56,7 +56,7 @@ function inspect(spec,view,parts){
     check('tow point on solid panel or frame '+end,gap<.002,
       {x,y,z,face:h?.name,actual:h?.point.z,gapMm:gap*1000});
   }
-  const printCounts={jeep:[12],bronco:[11],hummer:[11],van:[16,16]}[spec.bodyStyle];
+  const printCounts={jeep:[12],bronco:[11],hummer:[11],van:[16,16],g580:[11],g63:[11],subaru22b:[13]}[spec.bodyStyle];
   if(printCounts){
     const panes=[],dots=[],direction=new T.Vector3(0,0,1).transformDirection(body.matrixWorld);
     body.traverseVisible(o=>{
@@ -69,8 +69,14 @@ function inspect(spec,view,parts){
       const v=element.geometry.attributes.position;
       for(let k=0;k<v.count;k++)box.expandByPoint(pt.fromBufferAttribute(v,k).applyMatrix4(mat));
       const {min,max}=box,rows=printCounts[i],height=max.y-min.y;
-      check('heater stays inside one pane '+i,(spec.bodyStyle!=='van'?min.x<-.65&&max.x>.65:
-        (i?min.x>.07&&max.x>.73:max.x<-.07&&min.x<-.73))&&height>.35,{min:min.toArray(),max:max.toArray()});
+      const wagon=spec.bodyStyle==='g580'||spec.bodyStyle==='g63';
+      const coupe=spec.bodyStyle==='subaru22b';
+      const limits=coupe?[.515,.260]:[.504,.474];
+      const single=Math.abs(-min.x-limits[0])<.0002&&Math.abs(max.x-limits[0])<.0002&&
+                    Math.abs(height-limits[1])<.0002;
+      check('heater stays inside one pane '+i,wagon||coupe?single:
+        height>.35&&(spec.bodyStyle!=='van'?min.x<-.65&&max.x>.65:
+        (i?min.x>.07&&max.x>.73:max.x<-.07&&min.x<-.73)),{min:min.toArray(),max:max.toArray()});
       let worst=0,readings=0;
       const scan=(x,y)=>{
         const ray=new T.Raycaster(body.localToWorld(new T.Vector3(x,y,-7)),direction,0,7);
@@ -89,6 +95,24 @@ function inspect(spec,view,parts){
       }
       check('printed lines follow the inner glass '+i,readings===7*rows&&worst<.00002,
         {readings,maxErrorMm:1000*worst});
+    }
+  }
+  if(['g580','g63'].includes(spec.bodyStyle)){
+    const lift=spec.bodyStyle==='g63'?.271:0;
+    const at=(x,y)=>new T.Raycaster(body.localToWorld(new T.Vector3(x,y+lift,-2.241)),
+      new T.Vector3(0,0,1).transformDirection(body.matrixWorld),0,.07).intersectObject(body,true)[0];
+    const onGate=(x,y)=>at(x,y)?.object?.material;
+    for(const s of [-1,1]){
+      check('glass terminates inside the gate '+s,[1.390,1.561,1.706].every(y=>
+        onGate(.520*s,y)?.userData.vehicleGlass&&onGate(.560*s,y)===m.paint));
+      const edges=[1.312,1.492,1.659,1.773].map(y=>{
+        for(let j=573;j<=621;j++)if(onGate(s*j*.001,y)===m.gTrim)return j;
+        return null;
+      });
+      check('jamb remains above hinge '+s,edges.every(x=>x!==null&&x>=582&&x<=601)&&
+        Math.max(...edges)-Math.min(...edges)<.015*1000,{mm:edges});
+      check('unbroken painted D-pillar '+s,[1.366,1.614,1.762].every(y=>
+        onGate(.692*s,y)===m.paint&&onGate(.789*s,y)===m.paint));
     }
   }
   const title={jeep:'WRANGLER',bronco:'BRONCO',sedan:'CIVIC',van:'SPRINTER'}[spec.bodyStyle];
@@ -174,10 +198,18 @@ function inspect(spec,view,parts){
     check('unobstructed backup optic',bezel[0]?.name==='gate-camera-glass'&&
       solid(bezel)?.name==='gate-camera-iris',{face:bezel[0]?.name,iris:solid(bezel)?.name});
     let blade;
-    body.traverse(o=>{if(o.name==='gate-blade-edge')blade=o;});
-    const bladeSpan=blade?.geometry&&new T.Box3().setFromObject(blade).getSize(new T.Vector3()).x;
-    check('lift glass parks to passenger side behind spare',Math.abs(bladeSpan-(ford?.203:.305))<.0005&&
-      new T.Box3().setFromObject(blade).max.x<-.08,{span:bladeSpan});
+    body.traverse(o=>{if(o.name==='tail-wiper-contact')blade=o;});
+    const rubber=blade.geometry.attributes.position;
+    const middle=i=>new T.Vector3().fromBufferAttribute(rubber,i*8).lerp(
+      new T.Vector3().fromBufferAttribute(rubber,i*8+1),.5);
+    // Measure the wiping edge at each station. The broad upper section
+    // of the rubber adds its own width to a projected bounding box.
+    const edge=Array.from({length:41},(_,i)=>middle(i)),rootTip=edge[0],last=edge.at(-1);
+    const arc=edge.slice(1).reduce((sum,p,i)=>sum+p.distanceTo(edge[i]),0);
+    const angle=Math.acos(Math.abs(last.x-rootTip.x)/last.distanceTo(rootTip))*180/Math.PI;
+    const park=new T.Box3().setFromObject(blade).max.x;
+    check('lift glass parks to passenger side behind spare',Math.abs(arc-(ford?.203:.305))<.0005&&
+      Math.abs(angle-5)<.6&&park<-.08,{arc,angle,park});
     check('lug circles at both ends of the shared rim',countNamed('flanged-lug',parts.rim)===(ford?12:10));
   }
   if(spec.bodyStyle==='sedan'){
@@ -343,14 +375,26 @@ function inspect(spec,view,parts){
   }
   if(spec.bodyStyle==='hummer'){
     for(let i=0;i<6;i++){
-      const x=(i-2.5)*.248;
-      optic('running light cell '+i,front(x+.092,1.266),[.002,.008],m.white);
-      const rib=solid(front(x,1.18)),back=solid(front(x,1.189));
-      check('recessed fin '+i,rib?.material===m.grille&&back?.material===m.black&&
-        rib.point.z-back.point.z>.003);
+      const x=(i-2.5)*.206;
+      optic('running light cell '+i,front(x+.077,1.266),[.002,.008],m.white);
+      const ridge=solid(front(x,1.178)),lip=solid(front(x,1.148));
+      check('turned light return '+i,ridge?.name==='3x-folded-facet'&&lip?.name==='3x-folded-facet'&&
+        ridge.point.z-lip.point.z>.009&&ridge.point.z-lip.point.z<.020);
     }
+    check('two projector cups and two forged eyes',countNamed('3x-projector-cup')===2&&countNamed('3x-forged-eye')===2);
     for(const s of [-1,1]){
-      for(const x of [.795,.905])optic('projector '+s*x,front(s*x,.94),[.017,.029],m.headlampCore);
+      optic('projector '+s,front(s*.904,.96),[.021,.031],m.headlampCore);
+      optic('flutes '+s,front(s*.827,.946),[.016,.029],m.headlampReflector);
+      optic('outboard DRL '+s,front(s*.674,1.261),[.002,.009],m.white);
+      const wing=solid(front(s*1.008,.906)),daylight=solid(front(s*1.008,.764));
+      check('bumper clears front tire '+s,wing?.name==='hummer-sculpted-bumper-openings'&&
+        wing.point.z>2.19&&(!daylight||daylight.point.z<2.14),{wing:wing?.name,top:wing?.point.z,below:daylight?.point.z});
+      const slot=solid(front(s*.135,.55)),crest=solid(front(s*.135,.612));
+      check('vent through lower skid '+s,slot?.material===m.black&&crest?.material===m.hummerAccent&&
+        crest.point.z-slot.point.z>.087,{slot:slot?.name,crest:crest?.name});
+      const eye=solid(front(s*.492,.6)),gap=solid(front(s*.492,.642)),pin=solid(front(s*.492,.695));
+      check('open bow under clevis '+s,eye?.name==='3x-forged-eye'&&eye.point.z-gap?.point.z>.04&&
+        pin?.name?.startsWith('3x-pin-'),{eye:eye?.name,inner:gap?.name,pin:pin?.name});
       optic('corner '+s,front(s*.955,1.246),[.001,.008],m.amber);
       optic('side turn '+s,side(s,2.259,1.246),[.001,.007],m.amber);
       optic('reverse '+s,rear(s*.959,.956),[.004,.013],m.reverse);
@@ -639,14 +683,17 @@ function inspect(spec,view,parts){
       const star=solid(rear(.067,1.185)),top=solid(rear(.067,1.44));
       check('offset crowned box and separate lid',star?.name==='g580-box-star-facets'&&
         top?.name==='g580-design-box-compound-lid'&&star.point.z<top.point.z-.009);
-      const latch=solid(side(-1,-2.292,1.254)),grip=solid(side(-1,-2.293,1.203));
+      // The whole back of the box moves 29 mm outward for the arm.
+      // A seal at 52 percent of the return shifts by 15 mm. Both its
+      // hinge pins should still meet one vertical axis.
+      const latch=solid(side(-1,-2.305,1.254)),grip=solid(side(-1,-2.305,1.203));
       check('design box release above handle on right',latch?.name==='g580-box-release'&&
         grip?.name==='g580-box-grip',{upper:latch?.name,lower:grip?.name});
       for(const h of [1.067,1.308]){
-        const pivot=solid(side(1,-2.281,h+(1.17-h)*.038));
+        const pivot=solid(side(1,-2.297,h+(1.17-h)*.038));
         check('left hinge on box '+h,pivot?.name==='g580-box-pivot',{at:pivot?.name});
       }
-      const seal=solid(side(-1,-2.2822,1.124));
+      const seal=solid(side(-1,-2.2974,1.124));
       check('box split behind lid and roof seal',seal?.name==='g580-box-side-gasket'&&
         [-.74,0,.74].every(x=>solid(rear(x,1.937))?.name==='g580-header-gasket'),{seal:seal?.name});
       const hand=solid(rear(-.458,.995)),dish=solid(rear(-.458,1.025));
@@ -898,7 +945,7 @@ function inspect(spec,view,parts){
     first('right rear fuel door',side(-1,-1.455,.793),'fuel-door');
     check('single right fill port',countNamed('22b-fuel-door')===1);
     check('eight split forks per side',countNamed('22b-bbs-web',parts.rim)===32);
-    const glassL=body.getObjectByName('22b-parked-rear-blade');
+    const glassL=body.getObjectByName('tail-wiper-contact');
     const wiper=new T.Box3().setFromObject(glassL);
     check('rear blade parks left from the middle',wiper.max.x>.414&&wiper.min.x>-.059&&wiper.min.x<.009,
       {min:wiper.min.x,max:wiper.max.x});
@@ -925,7 +972,7 @@ function inspect(spec,view,parts){
     }
     first('top camber spans centre of glass',rear(0,1.265),'adjustable-rear-wing');
     first('open lower apron shows silencer',rear(.28,.25),'muffler');
-    check('three fixed wipers',countNamed('22b-wiper-spindle')===3);
+    check('three spindles on two panes',countNamed('22b-wiper-spindle')===2&&countNamed('tail-22b-wiper-spindle')===1);
   }
   // Test the first exterior faces on *both* sides. Two-sided materials
   // can hide reversed normals until the sun, viewer or clearcoat moves.

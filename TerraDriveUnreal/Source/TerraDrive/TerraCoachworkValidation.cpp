@@ -27,7 +27,7 @@ struct FState {
   void Next(int Step){Time=0;Phase=Step;}
 } State;
 
-constexpr int Around=48,DetailSteps=8;
+constexpr int Around=48,DetailSteps=8,Elevations=4;
 void PlaceCamera(ATerraVehicle* V,const FVector& Eye,const FRotator& Rotation,float Field){
   if(!State.Camera.IsValid())State.Camera=V->GetWorld()->SpawnActor<ACameraActor>();
   State.Camera->SetActorLocationAndRotation(Eye,Rotation);
@@ -36,6 +36,27 @@ void PlaceCamera(ATerraVehicle* V,const FVector& Eye,const FRotator& Rotation,fl
     if(PC->GetViewTarget()!=State.Camera.Get())PC->SetViewTarget(State.Camera.Get());
     if(auto* H=PC->GetHUD())H->bShowHUD=false;
   }
+}
+
+// Keep the camera level at mid-height on the four cardinal axes. Leave
+// enough room at the nearest face for both tires and the roof. These
+// views expose lamp proportions and silhouette without the elevated
+// walkaround's foreshortening. The parked vehicle has its brake released.
+void Elevation(ATerraVehicle* V,const FBox& Box,double Floor,double Height){
+  const auto& T=V->Body->GetComponentTransform();
+  const int Side=State.Pose-Around-DetailSteps;
+  const bool End=Side%2==0;
+  const FVector Direction=End?FVector(1,0,0):FVector(0,-1,0);
+  const FVector Target(Box.GetCenter().X,0,Floor+.50*Height);
+  const FVector Size=Box.GetSize();
+  const double Width=End?FMath::Max(Size.Y,FMath::Abs(Box.Min.Y)*2):Size.X;
+  const double Face=End?Size.X*.5:Size.Y*.5;
+  const double FrameWidth=FMath::Max(Width,Height*16./9.)*1.15;
+  const double Distance=FrameWidth*(End?2.07:1.64);
+  const FVector WorldTarget=T.TransformPosition(Target);
+  const FVector Eye=T.TransformPosition(Target+Direction*((Face+Distance)*(Side<2?1.:-1.)));
+  const float Field=FMath::RadiansToDegrees(2.*FMath::Atan(.5*FrameWidth/Distance));
+  PlaceCamera(V,Eye,(WorldTarget-Eye).Rotation(),Field);
 }
 
 // Keep the lens, radius and pivot fixed around each parked vehicle. A
@@ -48,6 +69,14 @@ void OrbitFrame(ATerraVehicle* V){
   const double W=Box.GetSize().Y;
   const double L=Box.GetSize().X;
   const double Height=FMath::Max(H,Box.Max.Z-Floor);
+  if(State.Pose>=Around+DetailSteps){
+    if(State.Pose==Around+DetailSteps){
+      V->Brake=0;
+      V->UpdateLamps();
+    }
+    Elevation(V,Box,Floor,Height);
+    return;
+  }
   const bool Close=State.Pose>=Around;
   const double Angle=FMath::DegreesToRadians(Close?25.+6.5*(State.Pose-Around):360.*State.Pose/Around);
   const bool Tube=State.Car==10;
@@ -62,7 +91,7 @@ void OrbitFrame(ATerraVehicle* V){
 bool InFrame(ATerraVehicle* V){
   auto* PC=Cast<APlayerController>(V->GetController());
   if(!PC||!V->Body->WasRecentlyRendered(.4f))return false;
-  if(State.Pose>=Around)return true;
+  if(State.Pose>=Around&&State.Pose<Around+DetailSteps)return true;
   int X=0,Y=0;
   PC->GetViewportSize(X,Y);
   auto Inside=[&](const FVector& Point){
@@ -74,6 +103,16 @@ bool InFrame(ATerraVehicle* V){
     if(!Inside(Wheel->GetComponentLocation()-V->GetActorUpVector()*R))return false;
   }
   const FBox Box=V->Body->GetStaticMesh()->GetBoundingBox();
+  if(State.Pose>=Around+DetailSteps){
+    const auto& T=V->Body->GetComponentTransform();
+    for(const double Xp:{Box.Min.X,Box.Max.X})for(const double Yp:{Box.Min.Y,Box.Max.Y}){
+      if(!Inside(T.TransformPosition(FVector(Xp,Yp,Box.Max.Z))))return false;
+    }
+    if(V->BrakeLamps.IsEmpty())return false;
+    for(auto Light:V->BrakeLamps){
+      if(!Light||FMath::Abs(Light->K2_GetScalarParameterValue(TEXT("TerraLamp")))>.001f)return false;
+    }
+  }
   return Inside(V->Body->GetComponentTransform().TransformPosition(FVector(Box.GetCenter().X,0,Box.Max.Z)));
 }
 
@@ -252,13 +291,14 @@ bool Tick(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bool,float)
     const bool Close=State.Pose>=Around;
     // Give temporal history a chance to settle after the lens change,
     // then sample every other frame during the close pass.
+    if(State.Pose>=Around+DetailSteps&&State.Time<.92f)return false;
     if(State.Time<((State.Pose==0||State.Pose==Around)?1.f:Close?0.f:.26f))return false;
     Check(Label+FString::Printf(TEXT("orbit view %d"),State.Pose),InFrame(V),State.Pose);
     Capture(*FString::Printf(TEXT("orbit-%d-%02d.png"),State.Car,State.Pose));
     State.Next(5);return false;
   }
   if(State.Phase==5){
-    if(++State.Pose<Around+DetailSteps){
+    if(++State.Pose<Around+DetailSteps+Elevations){
       OrbitFrame(V);State.Next(4);return false;
     }
     V->Chassis->SetSimulatePhysics(true);V->SetActorTickEnabled(true);

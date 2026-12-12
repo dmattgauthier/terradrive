@@ -1,7 +1,7 @@
 // Native refinement fork; preserved browser source is unchanged.
 import {panelJoint} from './coachwork-craft.mjs';
 import {floorPressing} from './formed-floor.mjs';
-import {hummerSignature,hummerProjector,hummerGate,hummerSides,hummerMirror} from './hummer-trim.mjs';
+import {hummerSignature,hummerProjector,hummerCooling,hummerSkid,hummerGate,hummerSides,hummerMirror} from './hummer-trim.mjs';
 /**
  * Original MY24 GMC HUMMER EV SUV exterior, constructed from GMC's dimensioned
  * side elevation and published photographs. This is not imported OEM CAD.
@@ -23,7 +23,6 @@ export function buildNativeHummer(view, geometry) {
     specularIntensity:.24,clearcoat:.12,clearcoatRoughness:.30,side:THREE.DoubleSide});
   m.hummerAccent = m.satinMetal.clone(); m.hummerAccent.color.set('#b4b7b5'); m.hummerAccent.roughness = .35;
   m.hummerInteriorAccent = m.interior.clone(); m.hummerInteriorAccent.color.set('#a39b8a'); m.hummerInteriorAccent.userData.vehicleInterior = true;
-  const accent = m.hummerAccent;
 
   // Crowned continuous skin and pronounced chamfered wheel apertures. Hummer
   // openings have a flat upper ledge, unlike the circular Jeep/Bronco arches.
@@ -38,7 +37,7 @@ export function buildNativeHummer(view, geometry) {
   };
   const lowAt = z => Math.max(bottom, archHeight(z - frontAxle), archHeight(z - rearAxle),
     bottom + .199 * (1 - THREE.MathUtils.smoothstep(z,tail+.175,tail+.30)),
-    bottom + .520 * THREE.MathUtils.smoothstep(z, frontAxle + .43, nose - .10));
+    bottom + .540 * THREE.MathUtils.smoothstep(z, frontAxle + .366, nose - .126));
   const sideX = (y, z) => {
     const t = clamp((y - bottom) / (interpolate(stations, z, 2) - bottom), 0, 1);
     const bodyWidth = interpolate(stations, z, 1);
@@ -175,49 +174,45 @@ export function buildNativeHummer(view, geometry) {
   insetOpening(signature, face, .016, .018, m.glossBlack, m.glossBlack);
   hummerSignature(g,m,geometry,face);
 
-  // The molded bumper has inset lamp and air openings and a continuous swept
-  // outer corner. A formed center skid rolls down and back below the hooks.
-  // The center is open below the cooling mouth: the separate formed metal
-  // skid occupies that cutout. An uninterrupted black face hid the real skid
-  // almost completely, producing a deep featureless bumper in frontal views.
-  const bumperOutline = roundedXY([[-1.081, .667], [-.891, .549], [-.633, .500], [-.604, .813], [.604, .813], [.633, .500], [.891, .549], [1.081, .667], [1.076, .994], [.998, 1.059], [.685, 1.065], [0, 1.047], [-.685, 1.065], [-.998, 1.059], [-1.076, .994]], .020);
-  const bumperFace = (x, y) => [x, y, nose + .112 - .244 * (Math.abs(x) / 1.095) ** 4 - .034 * (1 - clamp((y - .49) / .57, 0, 1)) ** 2];
-  const lowerAir = roundedXY([[-.646, .824], [.646, .824], [.675, .982], [-.675, .982]], .027);
-  const lowerLamps = [-1, 1].map(side => roundedXY([[side * .720, .885], [side * .966, .889], [side * .985, .995], [side * .734, .992]], .022));
-  perforatedFace(g, m.black, bumperOutline, [lowerAir, ...lowerLamps], bumperFace, .042).name = 'hummer-sculpted-bumper-openings';
-  const bumperContour = denseXY(bumperOutline);
-  surface(g, m.black, bumperContour.length, 10, (u, v) => {
-    const [x, y] = bumperContour[Math.round(u * bumperContour.length) % bumperContour.length], p = bumperFace(x, y);
-    return [x * (1 - .024 * Math.sin(v * Math.PI / 2)), y + .010 * Math.sin(v * Math.PI), THREE.MathUtils.lerp(p[2],nose-.263+.066*THREE.MathUtils.smoothstep(Math.abs(x),.361,.675),v)];
-  },true);
-  insetOpening(lowerAir, bumperFace, .072, .065, m.grille, m.black);
-  for (const y of [.851, .886, .921, .953]) surface(g, m.grille, 64, 3, (u, v) => {
-    const x = (u * 2 - 1) * .622, p = bumperFace(x, y + (v - .5) * .010); p[2] -= .030 + .004 * Math.sin(v * Math.PI); return p;
-  });
-  for (const [index, side] of [-1, 1].entries()) {
-    const inner = insetOpening(lowerLamps[index], bumperFace, .052, .068, m.black, m.dark);
+  // Short wings above the tire shoulders. The outermost band turns up
+  // below the parking sensors while the two inward returns frame the skid.
+  const wing=[[.613,.824],[.630,.624],[.669,.609],[.724,.638],[.765,.779],
+    [.805,.809],[1.048,.866],[1.081,.905],[1.074,1.014],[1.029,1.056],[.764,1.059],[.660,1.049]];
+  const bumperOutline=roundedXY([
+    ...wing.slice(0,2).reverse().map(([x,y])=>[-x,y]),[-.355,.824],[-.321,.797],
+    [.321,.797],[.355,.824],...wing,[0,1.041],...wing.slice(2).reverse().map(([x,y])=>[-x,y])
+  ],.014);
+  const {smoothstep:smooth,lerp}=THREE.MathUtils;
+  const bumperFace=(x,y)=>{
+    const side=Math.abs(x),corner=smooth(side,.668,.810);
+    const dish=.244*(side/1.095)**4+.034*(1-clamp((y-.49)/.57,0,1))**2;
+    const lip=.028*smooth(y,1.008,1.057)+.036*smooth(side,1.023,1.082);
+    const slope=.071*corner*(1-smooth(y,.632,.849));
+    return [x,y,nose+.121-dish-lip-slope+.014*Math.exp(-(((side-.713)/.039)**2))];
+  };
+  const lowerAir=roundedXY([[-.641,.837],[.641,.837],[.673,.989],[-.673,.989]],.021);
+  const lowerLamps=[-1,1].map(side=>roundedXY([[side*.757,.881],[side*.970,.914],
+    [side*1.002,1.020],[side*.776,1.008]],.020));
+  perforatedFace(g,m.glossBlack,bumperOutline,[lowerAir,...lowerLamps],bumperFace,.022)
+    .name='hummer-sculpted-bumper-openings';
+  const bumperContour=denseXY(bumperOutline);
+  surface(g,m.glossBlack,bumperContour.length,12,(u,v)=>{
+    const [x,y]=bumperContour[Math.round(u*bumperContour.length)%bumperContour.length],p=bumperFace(x,y);
+    const end=nose-.263+.066*smooth(Math.abs(x),.361,.675);
+    const ramp=smooth(Math.abs(x),.632,.943)*(1-smooth(y,.83,.97));
+    return [x*(1-.024*Math.sin(v*Math.PI/2)),
+      y+.010*Math.sin(v*Math.PI)+v*.085*ramp,lerp(p[2],end,v)];
+  },true).name='3x-wing-return';
+  insetOpening(lowerAir,bumperFace,.084,.062,m.grille,m.black);
+  hummerCooling(g,m,geometry,bumperFace);
+  for(const [index,side] of [-1,1].entries()){
+    const inner=insetOpening(lowerLamps[index],bumperFace,.073,.071,m.black,m.dark);
     hummerProjector(g,m,side,bumperFace);
-    perforatedFace(g, m.lens, inner, [], (x, y) => { const p = bumperFace(x, y); p[2] -= .007; return p; }, .025);
+    perforatedFace(g,m.lens,inner,[],(x,y)=>{
+      const p=bumperFace(x,y);p[2]-=.007;return p;
+    },.015).name='3x-lower-lens';
   }
-  const skidSection = [[.00, .818, nose + .103], [.16, .783, nose + .126], [.48, .635, nose + .085], [.72, .525, nose - .055], [1.00, .431, nose - .312]];
-  surface(g, accent, 42, 30, (u, v) => {
-    const x = (u * 2 - 1) * (.579 - .069 * v), y = interpolate(skidSection, v, 1), z = interpolate(skidSection, v, 2);
-    return [x, y - .011 * (Math.abs(x) / .579) ** 4, z - .019 * (x / .579) ** 2];
-  },true).name = 'hummer-formed-front-skid';
-  for(const side of [-1,1]){
-    curvedLine(g,m.dark,[[side*.574,.806,nose+.106],[side*.554,.665,nose+.102],[side*.516,.510,nose-.088],[side*.497,.437,nose-.293]],.0031);
-    for(const y of [.569,.790])cylinder(g,m.dark,side*.272,y,nose+(y>.70?.124:.012),.006,.004,'z',6);
-  }
-  for (const side of [-1, 1]) {
-    const hookOutline = roundedXY([[side * .391, .620], [side * .596, .620], [side * .583, .787], [side * .413, .787]], .021);
-    const hookFace = (x, y) => [x, y, nose + .151 - .033 * (Math.abs(x) / .60) ** 4];
-    // A recessed, open recovery eye sits inside its molded bezel. The old
-    // projecting cubes obscured the skid instead of reading as hook pockets.
-    const eye = roundedXY([[side * .443, .661], [side * .545, .661], [side * .541, .751], [side * .447, .751]], .020);
-    perforatedFace(g, m.dark, hookOutline, [eye], hookFace, .030);
-    insetOpening(eye, hookFace, .039, .14, m.black, m.black);
-    curvedLine(g, m.black, denseXY(eye).map(([x, y]) => [x, y, hookFace(x, y)[2] + .007]), .009, true);
-  }
+  hummerSkid(g,m,geometry,nose,roundedXY,insetOpening);
 
   // Cabin belt, chamfered A/C pillars and dark floating roof. Side glass is
   // recessed in separate metal reveals; no opaque box fills the cabin.
@@ -315,7 +310,7 @@ export function buildNativeHummer(view, geometry) {
       if (axle === frontAxle) {
         // The leading trim terminates in the bumper at its lower corner;
         // continuing the rearward rocker profile here creates a hanging fin.
-        inner[5] = [.530, .660]; outerYZ[5] = [.580, .660];
+        inner[5] = [.492, .908]; outerYZ[5] = [.545, .949];
       }
       const roundedArch = points => {
         const pts = points.map(([z, y]) => v3(z, y, 0)), curve = new THREE.CurvePath();
@@ -447,7 +442,7 @@ export function buildNativeHummer(view, geometry) {
   roundedBox(g,m.dark,-.063,1.043,.278,.081,.059,.126,.010);
   cylinder(g,m.grille,.071,1.034,.083,.044,.024,'y',24);
   for(const z of [-.132,-.284])cylinder(g,m.dark,0,1.009,z,.060,.012,'y',24);
-  view.root.userData.visualModel.hummer = {version:HUMMER_MODEL_VERSION,bodySurfaceRevision:8,physicalBonnetVents:true,rolledArchMoldings:true,closedRearGlazingCorners:true,source:'Original mesh from GMC MY24 brochure and reference photographs',
+  view.root.userData.visualModel.hummer = {version:HUMMER_MODEL_VERSION,bodySurfaceRevision:9,physicalBonnetVents:true,rolledArchMoldings:true,closedRearGlazingCorners:true,source:'Original mesh from GMC MY24 brochure and reference photographs',
     wheelbase:wb,bodyWidth:2.1971,bodyLength:4.99872,frontAxleZ:frontAxle,rearAxleZ:rearAxle,
     roofPanels:4,wipers:3,roadMatchingSpare:true,batteryUnderfloor:true,independentAxles:2,
     nose:bumperFront,hoodFront:nose,tail,opaqueRoof:true,trim:'3X Extreme Off-Road Package',airSuspensionUsesPhysicalChassisPose:true};

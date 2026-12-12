@@ -44,12 +44,13 @@ bool ATerraVehicle::PrepareDamageMesh(){
   // Interchange can assign a different index on reimport. The game uses
   // the manifest's slot names for glass, just as it does for lamps.
   TSet<FString> PaneSlots;
-  FString ArmSlot;
+  FString ArmSlot,TailSlot;
   if(Spec.IsValid()){
     const TArray<TSharedPtr<FJsonValue>>* Slots=nullptr;
     if(Spec->TryGetArrayField(TEXT("glassSlots"),Slots))
       for(const auto& ID:*Slots)PaneSlots.Add(ID->AsString());
     Spec->TryGetStringField(TEXT("wiperSlot"),ArmSlot);
+    Spec->TryGetStringField(TEXT("rearWiperSlot"),TailSlot);
   }
   Cache->Sections.SetNum(Count);
   for(int I=0;I<Count;++I){
@@ -78,7 +79,7 @@ bool ATerraVehicle::PrepareDamageMesh(){
     S.MaterialIndex=Render->LODResources[0].Sections[I].MaterialIndex;
     if(const auto* M=Body->GetMaterial(S.MaterialIndex)){
       S.Glass=PaneSlots.Contains(M->GetName());
-      S.Wiper=M->GetName()==ArmSlot;
+      S.Wiper=M->GetName()==ArmSlot||M->GetName()==TailSlot;
     }
   }
   auto Create=[&](const TCHAR* Name){auto* C=NewObject<UProceduralMeshComponent>(this,Name);C->SetupAttachment(Body);

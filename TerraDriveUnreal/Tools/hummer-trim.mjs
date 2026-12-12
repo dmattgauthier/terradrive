@@ -11,59 +11,160 @@ const onSheet=read=>(u,v,d)=>{
   return [x,y,z+d];
 };
 
-export function hummerSignature(g,m,{surface},face){
-  const front=onSheet(face);
+export function hummerSignature(g,m,{surface,curvedLine},face){
+  // The six letter cells use about three fifths of the bar width. Each
+  // outer DRL is about one and a half cells wide. See the head-on 3X.
+  const front=onSheet(face),pitch=.206;
   for(const [i,letter] of [...'HUMMER'].entries()){
-    const x=(i-2.5)*.248,bar=offset(front,x,1.265);
-    const surround=[[.245,.084,.008,-.015],[.245,.081,.007,-.002],
-      [.239,.078,.006,.002],[.228,.062,.005,.002],[.219,.055,.004,-.002]];
+    const x=(i-2.5)*pitch,bar=offset(front,x,1.258);
+    const surround=[[.204,.083,.007,-.016],[.204,.080,.006,-.003],
+      [.199,.077,.005,.002],[.191,.068,.004,.002],[.188,.063,.003,-.002]];
     loft(g,m.satinMetal,'3x-six-bay-edge',surround.map(([w,h,r,d])=>
       roundRect(0,0,w,h,r).map(([a,b])=>bar(a,b,d))));
-    relief(g,m.white,'3x-white-light-guide',bar,roundRect(0,0,.225,.060,.005),-.007,.001,.035);
-    inscription(g,m.glossBlack,'3x-block-'+i,offset(bar,0,0,.001),letter,.124,.039,
+    relief(g,m.white,'3x-white-light-guide',bar,roundRect(0,0,.192,.067,.004),-.007,.001,.035);
+    inscription(g,m.glossBlack,'3x-block-'+i,offset(bar,0,0,.001),letter,.104,.039,
       {depth:.00175,bevel:.00035});
-    // Follow the plan sweep even across the ends of the outboard panels.
-    surface(g,m.lens,16,5,(u,v)=>bar((u-.5)*.230,(v-.5)*.063,.005+.002*Math.sin(u*Math.PI)))
+    for(const v of [-.022,.022]){
+      surface(g,m.headlampReflector,36,3,(u,t)=>bar((u-.5)*.186,v+(t-.5)*.013,
+        .001+.0015*Math.sin(u*12*Math.PI)**2)).name='3x-fresnel-border';
+    }
+    surface(g,m.lens,36,6,(u,v)=>bar((u-.5)*.196,(v-.5)*.070,
+      .005+.002*Math.sin(u*Math.PI)+.00035*Math.cos(u*36*Math.PI)))
       .name='3x-signature-cover-'+i;
-    relief(g,m.black,'3x-recess-below-guide',front,roundRect(x,1.184,.242,.076,.009),-.016,-.006);
-    for(const y of [1.161,1.180,1.199])
-      relief(g,m.grille,'3x-horizontal-fin',front,roundRect(x,y,.215,.007,.002),-.008,-.001,.08);
+    // The dark lower half forms a forward lip, then turns back under
+    // the light. It catches a single long reflection just below each H.
+    relief(g,m.black,'3x-recess-below-guide',front,roundRect(x,1.178,.204,.080,.007),-.016,-.006);
+    surface(g,m.glossBlack,18,18,(u,v)=>bar((u-.5)*.199,-.119+v*.081,
+      -.005+.017*Math.sin(v*Math.PI)**2)).name='3x-folded-facet';
+    relief(g,m.satinMetal,'3x-bar-reveal',front,roundRect(x,1.209,.195,.005,.002),-.006,.002,.04);
   }
-  // Front surround camera in the central divider.
-  const eye=offset(front,0,1.184);
-  relief(g,m.glossBlack,'3x-front-camera-seat',eye,roundRect(0,0,.055,.059,.010),-.017,.004);
-  turned(g,m.black,'3x-camera-tube',eye,0,0,[[.019,.003],[.018,.011],[.014,.014],[.011,.012]],{n:28});
-  relief(g,m.lens,'3x-camera',eye,oval(0,0,.012,.012,32),.008,.013);
+  const vent=offset(front,0,1.073);
+  relief(g,m.black,'3x-hooding-slot',vent,roundRect(0,0,1.127,.050,.017),-.012,.004,.06);
   for(const side of [-1,1]){
-    const corner=offset(front,side*.840,1.265);
-    relief(g,m.glossBlack,'3x-lateral-pocket',corner,roundRect(0,-.027,.187,.137,.018),-.017,.003,.033);
-    relief(g,m.chrome,'3x-running-light-edge',corner,roundRect(0,0,.179,.050,.008),.002,.007,.050);
-    relief(g,m.white,'3x-running-strip',corner,roundRect(0,.004,.169,.030,.004),.005,.010);
+    for(let i=0;i<22;i++){
+      const x=side*(.018+.024*i);
+      relief(g,m.grille,'3x-vent-web',vent,[[x-.012,-.011],[x-.005,-.011],[x+.009,.011],[x+.002,.011]],
+        .001,.006,.06);
+    }
+    curvedLine(g,m.dark,[1.048,1.082,1.137,1.275,1.325].map(y=>front(side*.620,y,.001)),.0024);
+    const corner=offset(front,side*.777,1.258);
+    relief(g,m.glossBlack,'3x-lateral-pocket',corner,roundRect(0,-.032,.308,.153,.017),-.018,.0005,.033);
+    relief(g,m.chrome,'3x-running-light-edge',corner,roundRect(0,-.006,.303,.076,.008),-.006,.004,.050);
+    relief(g,m.white,'3x-running-strip',corner,roundRect(0,.003,.294,.039,.004),.002,.009);
+    surface(g,m.headlampReflector,108,4,(u,v)=>corner((u-.5)*.293,-.052+.028*v,
+      .003+.005*Math.sin(u*18*Math.PI)**2)).name='3x-sawtooth-return';
     const turn=offset(front,side*.954,1.245);
     relief(g,m.black,'3x-blinker-seat',turn,roundRect(0,0,.057,.135,.014),-.016,.004);
     for(let i=0;i<8;i++)
       relief(g,m.amber,'3x-fluted-marker',turn,roundRect(side*(i-3.5)*.002,i*.014-.049,.036,.0135,.003),.002,.011);
-    surface(g,m.lens,12,14,(u,v)=>front(side*.860+(u-.5)*.237,1.248+.124*(v-.5),.013+.003*Math.sin(Math.PI*u)));
+    surface(g,m.lens,48,14,(u,v)=>front(side*.803+(u-.5)*.357,1.235+.142*(v-.5),
+      .013+.003*Math.sin(Math.PI*u)+.00042*Math.cos(u*42*Math.PI)));
   }
 }
 
 export function hummerProjector(g,m,side,bumperFace){
-  // Two stepped optics in each recessed lower housing. Map the bowls as
-  // well as their covers to the corner sweep to avoid a flat blade sticking
-  // through one end of the lens.
-  const front=onSheet(bumperFace);
-  for(const x of [.795,.905]){
-    const local=offset(front,side*x,.940);
-    turned(g,m.glossBlack,'3x-projector-shell',local,0,0,[
-      [.051,-.054],[.050,-.021],[.047,-.015],[.041,-.015],[.040,-.022]],{aspect:.81});
-    turned(g,m.headlampReflector,'3x-projector-cup',local,0,0,[
-      [.041,-.022],[.040,-.020],[.034,-.024],[.028,-.030],[.024,-.044]],{aspect:.81});
-    relief(g,m.headlampCore,'3x-led',local,roundRect(0,0,.049,.032,.006),-.047,-.030,.10);
-    relief(g,m.lens,'3x-collimator',local,oval(0,0,.028,.022,32),-.032,-.025,.28);
+  // One outboard projector under a swept lens. The inboard section is a
+  // fluted reflector. Both pieces follow the increasing corner rake.
+  const front=onSheet(bumperFace),local=offset(front,side*.904,.960);
+  turned(g,m.glossBlack,'3x-projector-shell',local,0,0,[
+    [.042,-.067],[.042,-.031],[.039,-.020],[.033,-.021],[.033,-.031]],{aspect:.94});
+  turned(g,m.headlampReflector,'3x-projector-cup',local,0,0,[
+    [.033,-.030],[.032,-.024],[.029,-.025],[.019,-.037]],{aspect:.94});
+  relief(g,m.headlampCore,'3x-led',local,oval(0,0,.022,.019,32),-.051,-.033,.10);
+  relief(g,m.lens,'3x-collimator',local,oval(0,0,.027,.025,32),-.037,-.027,.22);
+  for(let i=0;i<6;i++){
+    const y=.922+i*.012;
+    relief(g,m.headlampReflector,'3x-corner-return',front,roundRect(side*.827,y,.059,.009,.003),
+      -.066,-.027-.0008*i);
   }
-  for(const y of [.713,.739,.765])
-    relief(g,m.grille,'3x-hook-pivot',onSheet((x,b)=>[x,b,bumperFace(0,b)[2]+.047]),
-      roundRect(side*.495,y,.099,.019,.003),-.050,-.029);
+  for(const [x,y] of [[.752,.861],[1.033,.928]]){
+    const sensor=offset(front,side*x,y);
+    turned(g,m.black,'3x-echo-seat',sensor,0,0,[[.015,-.006],[.014,.003],[.012,.003],[.011,.0004]],{n:24});
+    relief(g,m.grille,'3x-range-sensor',sensor,oval(0,0,.0115,.0115,24),-.004,.0018);
+  }
+}
+
+export function hummerCooling(g,m,{surface},bumperFace){
+  const front=onSheet(bumperFace);
+  // Staggered, diagonally braced louvres inside the lower intake.
+  for(const y of [.859,.905,.952]){
+    surface(g,m.grille,96,5,(u,v)=>front((u-.5)*1.265,y+(v-.5)*.013,
+      -.021-.005*(1-Math.sin(v*Math.PI)))).name='3x-airfoil';
+    for(const s of [-1,1]){
+      for(let i=0;i<24;i++){
+        const x=s*(.010+i*.016);
+        surface(g,m.grille,2,3,(u,v)=>front(x+.003*(u-.5)+v*s*.012,y-.008+v*.017,
+          -.036+v*.012)).name='3x-blade-brace';
+      }
+    }
+  }
+  for(const side of [-1,1]){
+    const cheek=offset(front,side*.521,.912);
+    relief(g,m.grille,'3x-intake-stop',cheek,roundRect(0,0,.203,.139,.012),-.080,-.040);
+    for(let i=0;i<5;i++){
+      surface(g,m.black,28,5,(u,v)=>cheek((u-.5)*.199,.026*(i-2)+(v-.5)*.017,
+        -.046+.025*v)).name='3x-shutter';
+    }
+  }
+  inscription(g,m.chrome,'3x-grille-script',offset(front,.521,.940,-.016),
+    'GMC',.105,.026,{border:m.dark,line:.00055,depth:.0021,gap:.079});
+  const eye=offset(front,0,.914);
+  relief(g,m.glossBlack,'3x-front-camera-seat',eye,roundRect(0,0,.060,.058,.011),-.078,-.014);
+  turned(g,m.black,'3x-camera-tube',eye,0,0,[[.018,-.014],[.017,-.005],[.014,-.003],[.011,-.005]],{n:28});
+  relief(g,m.lens,'3x-camera',eye,oval(0,0,.012,.012,32),-.011,-.004);
+}
+
+export function hummerSkid(g,m,{perforatedFace,curvedLine,surface,interpolate},nose,round,inset){
+  const metal=m.hummerAccent;
+  // Y,Z section across the skid. Return it beneath the chassis at the
+  // base. Two slots and the recesses under the shackle pins are openings.
+  const profile=[[.425,-.320],[.464,-.199],[.523,-.064],[.575,.025],
+    [.636,.088],[.734,.134],[.788,.137],[.825,.108]];
+  const front=(x,y,d=0)=>{
+    const u=Math.abs(x);
+    const crease=.005*Math.exp(-(((u-.214)/.006)**2));
+    const crown=.009*Math.exp(-(((u-.291)/.047)**4));
+    const pad=.037*Math.exp(-(((u-.494)/.134)**8))*Math.exp(-(((y-.689)/.113)**4));
+    return [x,y,nose+interpolate(profile,y,1)+d-.019*(x/.625)**2+pad-crease+crown];
+  };
+  const contour=round([[-.516,.425],[.516,.425],[.609,.534],[.649,.749],[.609,.826],[.356,.826],
+    [.318,.795],[-.318,.795],[-.356,.826],[-.609,.826],[-.649,.749],[-.609,.534]],.012);
+  const sides=[-1,1];
+  const pockets=sides.map(s=>round([[s*.362,.599],[s*.577,.599],[s*.607,.755],
+    [s*.586,.789],[s*.396,.789],[s*.361,.756]],.014));
+  const vents=sides.map(s=>round([[s*.036,.521],[s*.279,.521],[s*.334,.580],[s*.038,.580]],.016));
+  perforatedFace(g,metal,contour,[...pockets,...vents],front,.014).name='hummer-formed-front-skid';
+  for(const [i,s] of sides.entries()){
+    inset(vents[i],front,.059,.071,m.dark,m.black);
+    inset(pockets[i],front,.098,.084,m.black,m.dark);
+    // Flanged edges turn into the wing return, covering the join up to
+    // the cooler opening. Follow the same profile down to the first bend.
+    const shoulder=[[.425,.516],[.534,.609],[.749,.649],[.826,.609]];
+    surface(g,metal,16,30,(u,v)=>{
+      const y=.425+.401*v,p=front(s*interpolate(shoulder,y,1),y);
+      return [p[0]-s*.014*u,p[1],p[2]-.113*u];
+    },s>0).name='3x-skid-fold';
+    curvedLine(g,m.dark,Array.from({length:22},(_,i)=>{
+      const y=.594+.198*i/21;
+      return front(s*.214,y,.001);
+    }),.0017);
+    // A cast bow with an open throat pivots on the ribbed cross pin.
+    const bow=(x,y,z)=>[s*(.492+x),y,nose+z];
+    const ring=curvedLine(g,m.black,[
+      bow(-.066,.712,.114),bow(-.066,.637,.146),bow(-.060,.611,.148),
+      bow(-.046,.601,.148),bow(0,.600,.148),bow(.046,.601,.148),
+      bow(.060,.611,.148),bow(.066,.637,.146),bow(.066,.712,.114)
+    ],.017);
+    ring.name='3x-forged-eye';
+    const pin=(x,y,d)=>bow(s*x,.710+y,.102+d);
+    relief(g,m.grille,'3x-clevis',pin,roundRect(0,0,.161,.077,.021),-.069,.021,.116);
+    relief(g,m.black,'3x-pin-saddle',pin,roundRect(0,-.012,.084,.087,.011),.018,.043);
+    for(let k=0;k<6;k++){
+      relief(g,m.grille,'3x-pin-rib',pin,roundRect(0,-.011+(k-2.5)*.011,.066,.006,.002),.040,.047);
+    }
+    for(const y of [.474,.787])relief(g,m.grille,'3x-skid-fixing',front,
+      oval(s*.234,y,.006,.005,6),-.004,.003);
+  }
 }
 
 function evBadge(g,m,map){

@@ -323,9 +323,11 @@ export function swingGate(g,m,outer,window,map,bodyX,cabX){
     const p=map(.600-u,h+v);p[2]-=d;
     return p;
   },1);
-  const seam=[[-.600,.629],[-.600,1.207],[-.730,1.313],[-.782,1.356],
-    [-.782,1.900],[-.764,1.927],[.764,1.927],[.782,1.900],[.782,1.356],
-    [.600,1.207],[.600,.629],[-.600,.629]];
+  // Both wagons have nearly vertical jambs above the hinge line.
+  // The glass is recessed within the lid, leaving broad painted pillars.
+  const seam=[[-.600,.629],[-.600,1.285],[-.587,1.892],[-.583,1.911],
+    [-.571,1.923],[.571,1.923],[.583,1.911],[.587,1.892],[.600,1.285],
+    [.600,.629],[-.600,.629]];
   line(g,m.gTrim,seam.flatMap(([x,y],i)=>{
     if(!i){const p=map(x,y);p[2]-=.002;return[p];}
     const [a,b]=seam[i-1];
@@ -349,7 +351,7 @@ export function swingGate(g,m,outer,window,map,bodyX,cabX){
     const fold=Array.from({length:25},(_,i)=>{
       const p=map(s*.894*i/24,1.285);p[2]-=.002;return p;
     });
-    line(g,m.gTrim,fold,.0012);
+    line(g,m.gTrim,fold.slice(16),.0012);
   }
 }
 
@@ -382,12 +384,14 @@ export function designBox(g,m){
     // return to the mounting flange sits behind this bright shoulder.
     return [center+r*q,y,-2.379+.055*q**6+.047*(Math.abs(y-1.176)/.38)**6];
   };
-  const map=(u,v,d)=>[center-u,1.17+v,-2.220-d];
+  // Carry the bracket below the glass. The upper lid returns stand
+  // clear of the blade spindle even with the box closed.
+  const map=(u,v,d)=>[center-u,1.008+v,-2.220-d];
   relief(g,m.gTrim,'g580-design-box-mount',map,
-    roundRect(0,0,.639,.658,.111,9),-.013,.074,.095);
+    roundRect(0,0,.639,.336,.073,9),-.013,.074,.095);
   const wall=(u,y,v)=>{
     const p=lid(u,y);
-    p[2]=lerp(p[2],-2.244,v);
+    p[2]=lerp(p[2],-2.273,v);
     p[0]=lerp(p[0],center,.073*v);
     p[1]=lerp(p[1],1.17,.074*v);
     return p;
@@ -406,6 +410,8 @@ export function designBox(g,m){
     surface(g,h>breakY?m.gTrim:m.paint,60,5,(u,v)=>wall(u,h,v),h>breakY)
       .name='g580-design-box-end-return-'+h;
   }
+  surface(g,m.gTrim,60,62,(u,v)=>wall(u,lerp(.798,1.553,.5-.5*Math.cos(v*Math.PI)),1))
+    .name='g580-box-inner-wall';
   line(g,m.gTrim,Array.from({length:61},(_,i)=>{
     const p=lid(i/60,breakY);p[2]-=.0008;return p;
   }),.0014);

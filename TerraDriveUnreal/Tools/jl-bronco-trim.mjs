@@ -258,31 +258,6 @@ export function broncoHorse(g,m,map,span){
   curvedLine(g,m.chrome,linework.map(([x,y])=>map((x-.5)*span,(y-.5)*span*1.16,span*.025)),span*.011);
 }
 
-// The arm sits behind the tire on the lower lift glass. The two bodies
-// use different blade lengths. Both park toward the passenger quarter.
-function parkedLiftArm(g,m,pane,belt,ford){
-  const y=belt+(ford?.118:.097);
-  const length=ford?.203:.305,center=ford?.248:.279;
-  const screen=new T.Mesh(pane.geometry,pane.material);
-  const at=(x,y,d)=>{
-    const hit=new T.Raycaster(new T.Vector3(-x,y,-3),new T.Vector3(0,0,1),0,2).intersectObject(screen)[0];
-    if(!hit)throw Error('Lift glass misses rear arm at '+x);
-    return [-x,y,hit.point.z-d];
-  };
-  const blade=(u,d,t=0)=>at(center+length*(u-.5),y+.021+.032*u+t,d);
-  const foot=at(.046,y,.012);
-  cylinder(g,m.dark,...foot,.021,.044,'z',24);
-  const boss=[.046,.059,.092,.150,center-.021,center];
-  const shell=boss.map((x,i)=>roundRect(0,0,i<3?.032:.024,i<3?.026:.018,.005,3)
-    .map(([h,d])=>at(x,y+lerp(.004,.033,i/5)+h,.031+d)));
-  loft(g,m.black,'rear-arm-cover',shell);
-  loft(g,m.rubber,'gate-blade-edge',Array.from({length:25},(_,i)=>
-    [[-.001,-.0001],[.001,-.0001],[.004,.007],[-.004,.007]].map(([t,d])=>blade(i/24,d,t))));
-  loft(g,m.black,'rear-blade-spine',Array.from({length:25},(_,i)=>
-    roundRect(0,0,.012,.010,.003,2).map(([t,d])=>blade(i/24,d+.010+.005*Math.sin(i*Math.PI/24),t))));
-  line(g,m.dark,blade(.5,.014),blade(.5,.027),.008);
-}
-
 export function carrierCamera(g,m,tail,ford,rise,width){
   const face=(x,y,d)=>[-x,1.092+rise+y,tail-.20-.39*width-d];
   turned(g,m.rubber,'carrier-collar',face,0,0,[[.034,.003],[.035,.012],[.031,.017],[.027,.018]],{n:40});
@@ -324,7 +299,7 @@ export function gateFurniture(g,m,tail,belt,bronco,pane){
     for(const x of [.485,.646])turned(g,m.dark,'swing-gate-fastener',rear,x,cy-.004,
       [[.005,.045],[.004,.047],[.002,.047],[.001,.0451]],{n:8});
   }
-  parkedLiftArm(g,m,pane,belt,bronco);
+  pane.userData.screenSide='rear';
 }
 
 export function spareRack(g,m,tail,bronco,rise,width){

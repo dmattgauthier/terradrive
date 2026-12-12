@@ -61,9 +61,10 @@ def bind(material, config, load_texture, opacity):
             raise RuntimeError('Missing windscreen output ' + str(prop))
 
     uv = node(unreal.MaterialExpressionTextureCoordinate, -1350, 620)
+    rear = config.get('rear', False)
     state = node(unreal.MaterialExpressionVectorParameter, -1350, 760,
-                 parameter_name='WindscreenFilm', default_value=unreal.LinearColor(0, -1, 0, 0),
-                 use_custom_primitive_data=True, primitive_data_index=0)
+                 parameter_name='TailFilm' if rear else 'WindscreenFilm', default_value=unreal.LinearColor(0, -1, 0, 0),
+                 use_custom_primitive_data=True, primitive_data_index=4 if rear else 0)
     linear = unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR
     if 'poses' in config:
         tex = data_texture(config['poses'], load_texture, True)

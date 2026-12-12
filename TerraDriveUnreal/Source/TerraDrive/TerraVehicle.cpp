@@ -209,10 +209,11 @@ void ATerraVehicle::SelectVehicle(int Index, bool StoreCurrentProfile) {
     FuelProfiles[VehicleIndex]=FuelFraction;
   }
   ClearCoachworkWeather();
-  Windscreen={};
-  UpdateWindscreen(0);
   VehicleIndex = (Index + List.Num()) % List.Num();
   Spec = List[VehicleIndex]->AsObject();
+  Windscreen={};TailGlass={};
+  HasTailBlade=Spec->HasField(TEXT("rearWiperSlot"));
+  UpdateWindscreen(0);
   ResizeWheelComponents();
   VehicleName = Spec->GetStringField(TEXT("name"));
   FString Asset = Spec->GetStringField(TEXT("asset"));

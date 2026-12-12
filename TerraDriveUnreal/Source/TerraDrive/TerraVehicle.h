@@ -110,7 +110,8 @@ public:
   UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> BodyLayer;
   UPROPERTY(Transient) TObjectPtr<UTexture2D> BodyDepositMap;
   void ClearCoachworkWeather();
-  FTerraWindscreen Windscreen;
+  FTerraWindscreen Windscreen,TailGlass;
+  bool HasTailBlade=false;
   UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> WinchLine;
   bool ConnectWinch(int32 TreeIndex);
   void ReleaseWinch();

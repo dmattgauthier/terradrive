@@ -23,7 +23,7 @@ struct FReadback {
   bool Valid=true;
 };
 
-FReadback Sections(const UStaticMeshComponent& Body){
+FReadback Sections(const UStaticMeshComponent& Body,bool Rear=false){
   FReadback R;
   const auto* Mesh=Body.GetStaticMesh().Get();
   if(!Mesh||!Mesh->bAllowCPUAccess||!Mesh->GetRenderData())return R;
@@ -34,7 +34,7 @@ FReadback Sections(const UStaticMeshComponent& Body){
     const auto* Mat=Body.GetMaterial(Section.MaterialIndex);
     FLinearColor Default;
     if(!Section.NumTriangles||!Mat||
-       !Mat->GetVectorParameterValue(FMaterialParameterInfo(TEXT("WindscreenFilm")),Default))continue;
+       !Mat->GetVectorParameterValue(FMaterialParameterInfo(Rear?TEXT("TailFilm"):TEXT("WindscreenFilm")),Default))continue;
     UTexture* Bound=nullptr;
     const bool Glass=Mat->GetBlendMode()==BLEND_Translucent;
     const bool Lookup=Mat->GetTextureParameterValue(
@@ -44,7 +44,8 @@ FReadback Sections(const UStaticMeshComponent& Body){
     if(Texture){
       if(Glass)++R.Sweeps;else ++R.Motion;
       R.Valid&=Texture->GetSizeX()==1024&&Texture->GetSizeY()>=128&&
-        Texture->GetName().StartsWith(Glass?TEXT("Sweep_"):TEXT("Blades_"));
+        Texture->GetName().StartsWith(Glass?TEXT("Sweep_"):TEXT("Blades_"))&&
+        Texture->GetName().Contains(TEXT("_Rear_"))==Rear;
     } else if(!Glass)R.Valid=false;
     for(uint32 I=0;I<Section.NumTriangles*3;I++){
       const uint32 Vertex=Idx[Section.FirstIndex+I];
@@ -72,7 +73,11 @@ bool Synchronized(const ATerraVehicle& V){
   const auto Matches=[&](const UPrimitiveComponent* Part){
     if(!Part)return false;
     const auto& Values=Part->GetCustomPrimitiveData().Data;
-    return Values.Num()>=4&&FMath::Abs(Values[0]-Glass.Stroke())<.0001f&&
+    const auto& Tail=V.TailGlass;
+    const bool Back=!V.HasTailBlade||(Values.Num()>=8&&FMath::Abs(Values[4]-Tail.Stroke())<.0001f&&
+      FMath::Abs(Values[5]-Tail.Phase())<.0001f&&FMath::Abs(Values[6]-Tail.Water)<.0001&&
+      FMath::Abs(Values[7]-Tail.Runoff)<.0001);
+    return Back&&Values.Num()>=4&&FMath::Abs(Values[0]-Glass.Stroke())<.0001f&&
       FMath::Abs(Values[1]-Glass.Phase())<.0001f&&FMath::Abs(Values[2]-Glass.Water)<.0001&&
       FMath::Abs(Values[3]-Glass.Runoff)<.0001;
   };
@@ -82,7 +87,7 @@ bool Synchronized(const ATerraVehicle& V){
 struct FTrial {
   TWeakObjectPtr<ATerraVehicle> Vehicle;
   TWeakObjectPtr<ACameraActor> Camera;
-  FBox Pane=FBox(ForceInit);
+  FBox Pane=FBox(ForceInit),RearPane=FBox(ForceInit);
   FVector GlassPoint=FVector::ZeroVector;
   int Car=0,Step=0;
   bool Synced=true;
@@ -115,9 +120,31 @@ bool Tick(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bool,float)
     return false;
   }
   const auto& Film=V->Windscreen;
+  const auto& Tail=V->TailGlass;
+  const bool Fitted=Run.Car==0||Run.Car==1||Run.Car==7||Run.Car==8||Run.Car==11;
+  auto Aim=[&](bool Rear){
+    if(!Run.Camera.IsValid())Run.Camera=V->GetWorld()->SpawnActor<ACameraActor>();
+    const auto& Bounds=Rear?Run.RearPane:Run.Pane;
+    if(!Run.Camera.IsValid()||!Bounds.IsValid)return;
+    const auto Xform=V->Body->GetComponentTransform();
+    const auto Target=Xform.TransformPosition(Bounds.GetCenter());
+    const double Distance=FMath::Max(Rear?123.:150.,Bounds.GetSize().Y*1.09);
+    const auto Eye=Xform.TransformPosition(Bounds.GetCenter()+(Rear?
+      FVector(-Distance,Run.Car==11?-18.:31.,Run.Car==11?129.:65.):FVector(Distance,-17.,98.)));
+    Run.Camera->SetActorLocationAndRotation(Eye,(Target-Eye).Rotation());
+    Run.Camera->GetCameraComponent()->SetFieldOfView(53);
+    PC->SetViewTarget(Run.Camera.Get());
+  };
   Run.Synced&=Synchronized(*V);
   if(Run.Step==1&&Run.Time>=1.4f){
-    const FReadback Rendered=Sections(*V->Body);
+    const FReadback Rendered=Sections(*V->Body),Rear=Sections(*V->Body,true);
+    Run.RearPane=Rear.Bounds;
+    const int Count=Fitted?1:0;
+    Check(Label+TEXT("rear glass and rear arm binding match stock equipment"),
+      Fitted==V->HasTailBlade&&Rear.Valid&&Rear.Glass==Count&&Rear.Sweeps==Count&&Rear.Motion==Count&&
+      (!Fitted||(Rear.Bounds.IsValid&&Rear.Bounds.GetSize().Y>100&&Rear.Bounds.Max.X<0&&
+      V->Body->GetCustomPrimitiveDataIndexForVectorParameter(TEXT("TailFilm"))==4))&&
+      Tail.Water==0&&!Tail.Moving&&Tail.Phase()<0,Rear.Glass*100+Rear.Sweeps*10+Rear.Motion);
     Run.Pane=Rendered.Bounds;
     Run.GlassPoint=Rendered.Hit;
     const int Expected=Run.Car==10?0:1;
@@ -142,16 +169,7 @@ bool Tick(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bool,float)
   }else if(Run.Step==5&&(Film.Stroke()>.95f||Run.Time>1.4f)){
     Photo(TEXT("top"));Run.Advance(6);
   }else if(Run.Step==6&&Run.Time>.12f){
-    if(!Run.Camera.IsValid())Run.Camera=V->GetWorld()->SpawnActor<ACameraActor>();
-    if(Run.Camera.IsValid()&&Run.Pane.IsValid){
-      const auto Xform=V->Body->GetComponentTransform();
-      const auto Target=Xform.TransformPosition(Run.Pane.GetCenter());
-      const auto Eye=Xform.TransformPosition(Run.Pane.GetCenter()+
-        FVector(FMath::Max(150.,Run.Pane.GetSize().Y*1.09),-17.,98.));
-      Run.Camera->SetActorLocationAndRotation(Eye,(Target-Eye).Rotation());
-      Run.Camera->GetCameraComponent()->SetFieldOfView(53);
-      PC->SetViewTarget(Run.Camera.Get());
-    }
+    Aim(false);
     Run.Advance(7);
   }else if(Run.Step==7&&((Film.Phase()>2.16f&&Film.Stroke()>.44f)||Run.Time>1.8f)){
     Check(Label+TEXT("steady sweep in rain with synchronized render and damage parameters"),
@@ -159,7 +177,26 @@ bool Tick(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bool,float)
       PC->GetViewTarget()==Run.Camera.Get(),Film.Phase());
     Photo(TEXT("outside"));Run.Advance(8);
   }else if(Run.Step==8&&Run.Time>.12f){
-    V->Terrain->SetRain(false);Run.Advance(9);
+    if(Fitted){Aim(true);Run.Advance(20);}
+    else {V->Terrain->SetRain(false);Run.Advance(9);}
+  }else if(Run.Step==20&&((Tail.Phase()>2.15f&&Tail.Stroke()>.40f&&Tail.Phase()<2.5f)||Run.Time>2.1f)){
+    Check(Label+TEXT("tailgate arm rises on its own motor"),
+      Run.Synced&&Tail.Phase()>2.f&&Tail.Phase()<2.5f&&Tail.Stroke()>.39f&&Tail.Stroke()<.69f&&
+      FMath::Abs(Film.Phase()-Tail.Phase())>.08f&&Tail.Water>.99&&
+      PC->GetViewTarget()==Run.Camera.Get(),Tail.Stroke());
+    Photo(TEXT("rear-across"));Run.Advance(21);
+  }else if(Run.Step==21&&(Tail.Stroke()>.96f||Run.Time>1.1f)){
+    Check(Label+TEXT("rear glass upper reversal"),Run.Synced&&Tail.Stroke()>.95f&&
+      Tail.Phase()>2.4f&&Tail.Phase()<2.6f,Tail.Stroke());
+    Photo(TEXT("rear-top"));Run.Advance(22);
+  }else if(Run.Step==22&&Run.Time>.15f){
+    V->Terrain->SetRain(false);Run.Advance(23);
+  }else if(Run.Step==23&&((!Tail.Moving&&Run.Time>.12f)||Run.Time>2.1f)){
+    Check(Label+TEXT("tailgate arm parks on retained water"),Run.Synced&&!Tail.Moving&&
+      Tail.Phase()==1&&Tail.Stroke()==0&&Tail.Water>.80,Tail.Water);
+    Photo(TEXT("rear-parked"));Run.Advance(24);
+  }else if(Run.Step==24&&Run.Time>.15f){
+    Aim(false);Run.Advance(9);
   }else if(Run.Step==9&&((!Film.Moving&&Run.Time>.12f)||Run.Time>2.f)){
     Check(Label+TEXT("switch off completes cycle and parks while still wet"),
       Run.Synced&&!Film.Moving&&Film.Phase()==1&&Film.Stroke()==0&&Film.Water>.7,Film.Water);

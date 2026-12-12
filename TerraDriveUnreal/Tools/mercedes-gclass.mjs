@@ -139,7 +139,8 @@ function paintedGlazingReturn(g,paint,contour,map,side){
 function endWindow(g,glass,trim,contour,map,flip=false){
   const inner=inset(contour,.976);
   mappedPolygon(g,trim,contour,map,[inner],flip,3);
-  mappedPolygon(g,glass,inner,map,[],flip,7);
+  const pane=mappedPolygon(g,glass,inner,map,[],flip,7);
+  if(flip)pane.userData.screenSide='rear';
   perimeter(g,trim,contour,map,.0032);
 }
 function headlight(g,m,x,y,z){
@@ -616,7 +617,7 @@ function wagonTail(g,m,ev,squared,height,bodyX,cabX){
   const stepped=squared||ev,{gTrim:trim,gSatin:metal,paint}=m;
   // Rear side-hinged door and glass; low-mounted lamps are a key distinction
   // from the tall lamps on the existing Bronco and HUMMER reconstructions.
-  const rearMap=(x,y)=>[x,y,-2.300+.015*(Math.abs(x)/.90)**4],rearOpening=glazingContour([[-.725,1.354],[.725,1.354],[.725,1.849],[-.725,1.849]],.065),rearOutline=rect(-.896,.896,.515,1.924,.032);
+  const rearMap=(x,y)=>[x,y,-2.300+.015*(Math.abs(x)/.90)**4],rearOpening=glazingContour([[-.551,1.311],[.551,1.311],[.542,1.849],[-.542,1.849]],.045),rearOutline=rect(-.896,.896,.515,1.924,.032);
   swingGate(g,m,rearOutline,rearOpening,rearMap,bodyX,cabX);
   endWindow(g,m.privacyGlass,trim,rearOpening,rearMap,true);
   // Close the real rear header beneath the existing roof lip. The old rear
@@ -641,7 +642,6 @@ function wagonTail(g,m,ev,squared,height,bodyX,cabX){
   // their faces are not coplanar with its exterior and do not move its shape.
   named(surface(g,paint,32,3,(u,v)=>{const x=lerp(-.870,.870,u);return[x,headerY,lerp(rearMap(x,headerY)[2],-2.247,v)];},true),'gclass-rear-roof-header-top-web');
   for(const side of [-1,1])named(surface(g,paint,3,2,(u,v)=>[side*.870,lerp(1.919,headerY,v),lerp(rearMap(side*.870,headerY)[2],-2.247,u)],side>0),'gclass-rear-roof-header-return-'+side);
-  for(let i=0;i<8;i++)line(g,metal,[rearMap(-.70,1.405+i*.052).map((n,k)=>k===2?n-.001:n),rearMap(.70,1.405+i*.052).map((n,k)=>k===2?n-.001:n)],.0006);
   installed(g,()=>gateScript(g,m,ev,(x,y)=>[x,y,gClassCoachworkPoint(...rearMap(x,y))[2]]));
   if(stepped){
     // Compound end caps and a body-colored upper bumper seen on the press car.
