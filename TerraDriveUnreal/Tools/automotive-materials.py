@@ -41,9 +41,9 @@ body_coats = {
                  'FlakeDensity': .18, 'FlakeDensityMin': .14, 'FlakeTintWeight': .06,
                  'BinderOpacity': .34, 'MinRoughness': .080, 'MaxRoughness': .132},
     'pearl': {'PaintRoughness': .41, 'FlakeOrientation': .56, 'FlakeSize': 8.,
-              'FlakeDensity': .19, 'FlakeDensityMin': .15, 'FlakeTintWeight': .045,
-              'BinderOpacity': .29, 'PearlGradient': .15, 'PearlFalloff': .46,
-              'PearlPhase': .09, 'PearlIntensity': .19},
+              'FlakeDensity': .19, 'FlakeDensityMin': .15, 'FlakeTintWeight': .02,
+              'BinderOpacity': .425, 'PearlGradient': .10, 'PearlFalloff': .46,
+              'PearlPhase': .09, 'PearlIntensity': .032},
     'satin': {'PaintRoughness': .52, 'FlakeOrientation': .58, 'FlakeSize': 8.,
               'FlakeDensity': .12, 'FlakeDensityMin': .105, 'FlakeTintWeight': .04,
               'BinderOpacity': .38, 'MinRoughness': .255, 'MaxRoughness': .34,
@@ -97,6 +97,10 @@ for record in data['materials']:
     values = {'Dust Intensity': 0., 'Fingerprints Intensity': 0., 'Stains Intensity': 0.}
     values.update(automotive_overrides.get(role, {}))
     values.update(body_coats.get(coat, {}))
+    # Keep a warm yellow under the clearcoat at grazing angles. The darker
+    # blue can show a little more of the secondary reflection.
+    if coat == 'pearl' and owner == 'urus':
+        values['PearlIntensity'] = .020
     for parameter, value in values.items():
         if parameter in scalars:
             # UE 5.8's setter returns false even after setting the value

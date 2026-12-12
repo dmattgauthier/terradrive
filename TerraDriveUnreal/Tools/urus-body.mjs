@@ -40,7 +40,7 @@ export function urusView(spec){
  const frit=new T.MeshStandardMaterial({color:'#080d10',roughness:.44,side:T.DoubleSide});frit.userData.nativeRole='glazingFrit';
  const drl=new T.MeshStandardMaterial({color:'#e2efff',emissive:'#d5e6ff',emissiveIntensity:.85,roughness:.2});
  finish(m.paint,'paint');finish(m.chrome,'metal');finish(m.interior,'plastic');finish(m.upholstery,'alcantara');
- m.paint.color.set('#eeb000');m.paint.metalness=0;m.paint.roughness=.25;m.paint.clearcoat=1;
+ m.paint.color.set(spec.color);m.paint.metalness=0;m.paint.roughness=.25;m.paint.clearcoat=1;
  for(const mat of [m.glass,m.windscreen,m.privacyGlass]){mat.color.set('#172329');mat.opacity=mat===m.privacyGlass?.91:.64;mat.roughness=.10;}
  m.interior.color.set('#141618');m.upholstery.color.set('#17191c');m.headliner.color.set('#16191c');
  const front=URUS_BODY_LANDMARKS.frontZ,wy=spec.tireRadius,arch=urusOpening.radius,axles=[-1.503,1.503];

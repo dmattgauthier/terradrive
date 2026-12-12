@@ -64,7 +64,7 @@ def material(name, color, roughness=.8, metallic=0, opacity=1,
         5 if instance_tint else 4, color, roughness, metallic, opacity, sky,
         texture.get_path_name() if texture else None,
         alpha.get_path_name() if alpha else None, clip,
-        clearcoat, coat_roughness, emissive, role, 13 if role=='brake' else 12 if role in ['scan','snowrock'] else 10, normal.get_path_name() if normal else None, rough_map.get_path_name() if rough_map else None
+        clearcoat, coat_roughness, emissive, role, 14 if role in ('brake','lens') else 12 if role in ['scan','snowrock'] else 10, normal.get_path_name() if normal else None, rough_map.get_path_name() if rough_map else None
     ]).encode()).hexdigest()
     if lib.does_asset_exist(dest):
         m = lib.load_asset(dest)
@@ -167,7 +167,7 @@ def material(name, color, roughness=.8, metallic=0, opacity=1,
         node=edit.create_material_expression(m,unreal.MaterialExpressionConstant3Vector,-160,500)
         node.set_editor_property('constant',unreal.LinearColor(*emissive,1))
         if role in ('brake','reverse'):
-            node.set_editor_property('constant',unreal.LinearColor(.222,.00055,.00007,1) if role=='brake' else unreal.LinearColor(.85,.94,1,1))
+            node.set_editor_property('constant',unreal.LinearColor(.156,.00036,.00005,1) if role=='brake' else unreal.LinearColor(.85,.94,1,1))
             gain=edit.create_material_expression(m,unreal.MaterialExpressionScalarParameter,-350,550)
             gain.set_editor_property('parameter_name','TerraLamp');gain.set_editor_property('default_value',0)
             mul=edit.create_material_expression(m,unreal.MaterialExpressionMultiply,0,500)
@@ -233,12 +233,14 @@ return 1 + .14*prism.x + .23*prism.y + .15*prism.x*prism.y;
             m.set_editor_property('screen_space_reflections',True)
         node = edit.create_material_expression(m, unreal.MaterialExpressionConstant, -180, 400)
         node.set_editor_property('r', opacity)
-        if role == 'glass':
+        if role in ('glass','lens'):
             fresnel=edit.create_material_expression(m,unreal.MaterialExpressionFresnel,-500,500)
             fresnel.set_editor_property('exponent',5.)
             fresnel.set_editor_property('base_reflect_fraction',.04)
             rim=edit.create_material_expression(m,unreal.MaterialExpressionMultiply,-240,520)
-            rim.set_editor_property('const_b',.68-opacity*.5)
+            # A clear lamp cover has a bright rim at grazing angles but must
+            # leave enough transmission to see the actual reflector.
+            rim.set_editor_property('const_b',min(.40,1.-opacity) if role=='lens' else .68-opacity*.5)
             edit.connect_material_expressions(fresnel,'',rim,'A')
             result=edit.create_material_expression(m,unreal.MaterialExpressionAdd,-60,500)
             edit.connect_material_expressions(node,'',result,'A')

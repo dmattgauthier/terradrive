@@ -54,7 +54,13 @@ for(const m of data.materials.filter(m=>m.automotive)){
     assert.ok(s.MinRoughness>0&&s.MinRoughness<s.MaxRoughness&&s.MaxRoughness<.55,m.id);
     if(coat==='satin')assert.ok(s.MinRoughness>.2);
     if(switches.UseFlakes)assert.ok(s.FlakeDensity>=.10&&s.FlakeDensity<=.25);
-    if(switches.UsePearl)assert.ok(s.PearlIntensity>0&&s.PearlIntensity<.5);
+    if(switches.UsePearl){
+      const [r,g,b]=record.boundLinearColor;
+      const yellow=record.owner==='urus';
+      assert.ok(yellow?r>.8&&g>.54&&b<.012:b>.22&&b>2*g&&g>5*r,m.id+' base coat');
+      assert.ok(s.PearlIntensity>.01&&s.PearlIntensity<=(yellow?.025:.04)&&
+        s.PearlGradient<.14&&s.BinderOpacity>.40,m.id+' subtle pearl reflection');
+    }
   }
   if(role==='carbon'){
     assert.ok(s['Normal Intensity']>=.4&&s['Clear Coat Amount']>.7&&switches['Use Clear Coat']);
