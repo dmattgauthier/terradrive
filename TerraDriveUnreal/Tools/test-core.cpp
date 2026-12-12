@@ -2,6 +2,7 @@
 #include "../Source/TerraDrive/TerraTireCarcass.h"
 #include "../Source/TerraDrive/TerraTreadContact.h"
 #include "../Source/TerraDrive/TerraUpgrades.h"
+#include "../Source/TerraDrive/TerraImprint.h"
 #include "../Source/TerraDrive/TerraContact.h"
 #include "../Source/TerraDrive/TerraUnits.h"
 #include "../Source/TerraDrive/TerraDriving.h"
@@ -779,6 +780,46 @@ int main(){
     check(TerraSim::EffectiveContactMass(2250,703,3800,4200,0,0,0)==2250,"zero lever arm uses translational contact mass");
     check(TerraSim::EffectiveContactMass(2445,650,5000,5500,1.03f,0,1.83f)<2445*.25f,"high contact lever arms account for body rotation");
     check(std::isfinite(TerraSim::EffectiveContactMass(0,0,0,0,1,1,1)),"degenerate mass data cannot create an infinite brake impulse");
+    {
+        using TerraSim::TirePrint;
+        using TerraSim::BeltPath;
+        for(float radius:{.3099f,.4154f,.4699f,.8382f}){
+            for(float slope:{.56f,.86f,1.f}){
+                for(int direction:{-1,1}){
+                    const double start=6.278;
+                    const double shift=direction*.021;
+                    const auto a=TirePrint::Make(3,start,radius,slope,false);
+                    const auto b=TirePrint::Make(3,start+shift/radius,radius,slope,false);
+                    const auto x=a.At(float(shift*100*slope),-6.25f,.285f);
+                    const auto y=b.At(0,-6.25f,.285f);
+                    const double error=std::remainder(TirePrint::Angle(x)-TirePrint::Angle(y),TirePrint::Turn);
+                    check(std::abs(error)*radius<.0001,"rolling contact retains tire phase to 0.1 mm at a stationary soil sample");
+                    check(TirePrint::Sheet(x)==3&&TirePrint::Sheet(y)==3,"loaded tire supplies its atlas row");
+                    check(std::abs(TirePrint::Across(x)*.285f+.0625f)<.00072f,"tread shoulder stored to half a quantization step");
+                    check(!a.At(0,18,.285f)&&!a.At(0,-18,.285f),"tire does not repeat outside its shoulder");
+                    const auto rear=TirePrint::Make(13,start,radius,slope,false);
+                    check(TirePrint::Sheet(rear.At(0,0,.325f))==13,"second axle can carry another mold");
+                }
+            }
+            const BeltPath loop(radius);
+            check(loop.Length>3.3f&&loop.Length<5.f,"track path includes both returns");
+            for(int shoe=0;shoe<52;shoe++){
+                const float pitch=loop.Length/52;
+                const float s=shoe*pitch;
+                const auto f=loop.At(s),back=loop.At(s-loop.Length);
+                check(std::hypot(f.X-back.X,f.Z-back.Z)<.000003f,"belt can reverse through wrap");
+                // Pick a different shaft angle that puts each bar at x=10 cm.
+                const float travel=BeltPath::Half-.10f-s;
+                const auto bar=loop.At(s+travel);
+                const auto mark=TirePrint::Make(1,travel/radius,radius,1,true).At(10,0,.48f);
+                check(std::abs(bar.X-.1f)<.00001f&&std::abs(bar.Z+radius-.028f)<.00001f,"track shoe follows the contact span");
+                check(TirePrint::Sheet(mark)==16&&std::abs(std::remainder(
+                    TirePrint::Angle(mark)*52/TirePrint::Turn,1.))<.00041,"belt phase matches visible shoe");
+            }
+        }
+        check(TirePrint{}.At(0,0,.3f)==0,"no phantom impression without a loaded tire");
+        check(TirePrint::Make(4,0,0,1,false).At(0,0,.3f)==0,"zero radius is rejected");
+    }
     struct BrakeBody {float mass,cg,track,width,length,spring,damping;};
     const BrakeBody brakeBodies[]={{2250,.77f,1.651f,1.938f,4.810f,35000,4300},{2445,1.03f,1.711f,2.024f,6.10f,50000,4900},{4000,.78f,1.863f,2.197f,5.25f,70000,6900}};
     for(const BrakeBody b:brakeBodies)for(float dt:{1.f/60,.1f}){

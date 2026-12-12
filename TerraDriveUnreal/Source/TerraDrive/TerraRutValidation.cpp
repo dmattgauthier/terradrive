@@ -1,4 +1,5 @@
 #include "TerraRutValidation.h"
+#include "TerraPrintValidation.h"
 #include "TerraRutDriveValidation.h"
 #include "TerraVehicle.h"
 #include "TerraWorld.h"
@@ -93,6 +94,8 @@ FBankSpread BankSpread(ATerraWorld *T){
 bool Tick(ATerraVehicle *V,float Dt,TFunctionRef<void(const FString&,bool,float)> Check,
     TFunctionRef<void(const TCHAR*)> Capture){
   if(FParse::Param(FCommandLine::Get(),TEXT("TerraRutDriveOnly")))return TerraRutDriveValidation::Tick(V,Dt,Check,Capture);
+  if(FParse::Param(FCommandLine::Get(),TEXT("TerraPrintProbe"))&&
+      !TerraPrintValidation::Tick(V,Dt,Check,Capture))return false;
   if(State.Vehicle.Get()!=V){State=FRutState();State.Vehicle=V;}
   State.Time+=Dt;auto *T=V->Terrain.Get();
   auto Add=[&](const FString &Name,bool Pass,float Value=0.f){Check(FString(Names[FMath::Min(State.Scenario,5)])+TEXT(" ")+Name,Pass,Value);};

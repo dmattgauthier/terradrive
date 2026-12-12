@@ -2,6 +2,8 @@
 #include "TerraVehicle.h"
 #include "TerraWorld.h"
 #include "Math/RotationMatrix.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Components/BoxComponent.h"
@@ -158,6 +160,8 @@ void Evaluate(ATerraVehicle *V,TFunctionRef<void(const FString&,bool,float)> Che
     Check(FString(Names[State.Trial])+TEXT(" ")+Name,Pass,Value);
   };
   const float ExcludeCM=State.WheelbaseCM+50;
+  const bool WithPrints=FParse::Param(FCommandLine::Get(),TEXT("TerraPrintProbe"));
+  int Marked=0,Checked=0;
   bool Finite=State.Finite,DepthBounded=true,Matching=true;
   float MinLoadedFraction=1,MaxAnchorError=0,MinimumCoverage=1;
   float MaxDepth=0,MaxSink=0,MaxLocalSinkExcess=0,AllPathBerm=0,MaxStep=0,MaxCurvature=0,PeakBerm=0,MaxCrossSlope=0,FarEdge=0;
@@ -195,6 +199,12 @@ void Evaluate(ATerraVehicle *V,TFunctionRef<void(const FString&,bool,float)> Che
     int Samples=0,Depressed=0;float Previous=0,PreviousStep=0;
     for(float Arc=ExcludeCM;Ordered&&Arc<=End;Arc+=6.25f) {
       const FVector P=Along(Path,Arc);const auto S=T->Sample(P);const auto Blend=T->SurfaceBlend(P.X,P.Y);
+      if(WithPrints){
+        FVector2D Phase,Casing;
+        ++Checked;
+        if(T->ProbePrint(P,Phase,Casing)>0&&Casing.Y==V->SpecValue(TEXT("rearTreadRow"))&&
+           FMath::Abs(Casing.X)<.35&&Phase.Size()>.999)++Marked;
+      }
       Matching&=S.Surface==Surfaces[State.Trial]&&Blend.Weight[Surfaces[State.Trial]]>.97f;
       Finite&=FMath::IsFinite(S.Displacement)&&FMath::IsFinite(S.RutDepth);
       if(S.RutDepth>.003f)++Depressed;
@@ -225,6 +235,8 @@ void Evaluate(ATerraVehicle *V,TFunctionRef<void(const FString&,bool,float)> Che
         Path.Points.IsEmpty()?0:Path.Points.Last().ForwardCM/100,ExcludeCM/100,End/100,Ordered,MaxReverseCM/100,
         Samples,Samples?float(Depressed)/Samples:0,Path.MaxAnchorStepErrorM);
   }
+  if(WithPrints)Add(TEXT("driven strip carries rolling tread coordinates on the soil mesh"),
+      Checked>=48&&Marked>=Checked*.95f,float(Marked)/FMath::Max(1,Checked));
   if(EligiblePaths==2)State.Focus=FocusSum*.5f;
   else {State.Focus=(State.Start+V->GetActorLocation())*.5f;State.CloseFocus=State.Focus+State.Side*80;}
   State.Focus.Z=T->Height(State.Focus.X,State.Focus.Y);

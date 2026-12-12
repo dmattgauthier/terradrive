@@ -13,7 +13,8 @@ public:
   virtual FBoxSphereBounds CalcBounds(const FTransform& LocalToWorld) const override;
   virtual bool GetPhysicsTriMeshData(FTriMeshCollisionData* Data,bool All) override;
   void UpdateSoilSurface(int32 Section,const TArray<FVector>& Vertices,const TArray<FVector>& Normals,
-    const TArray<FVector2D>& UV,const TArray<FLinearColor>& Colors);
+    const TArray<FVector2D>& UV,const TArray<FVector2D>& Phase,const TArray<FVector2D>& Casing,
+    const TArray<FLinearColor>& Colors);
   void CommitSoilCollision();
   int32 LiveCollisionTriangles() const;
   int32 LiveCollisionVertices() const;

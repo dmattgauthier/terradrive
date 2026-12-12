@@ -44,6 +44,7 @@ struct FTerraWheel {
         Footprint = .14f, RutDepth = 0, FrictionLimit = 0, SideGrip = 0, CorneringResponse = 1;
   bool ContactValid = false, Constructed = false;
   FVector LastSoil=FVector::ZeroVector,LastSoilForward=FVector::ForwardVector;
+  float LastSoilRotation=0;
   float SoilLoad=0,SoilSlip=0,LastSoilLoad=0,LastSoilSlip=0;
   bool SoilConnected=false;
 };
@@ -263,6 +264,9 @@ public:
   void SetNearCamera(bool Near){NearCamera=Near;}
   TSharedPtr<STerraGarage> GetGarageWidget() const { return GarageWidget; }
   void UpdateWheelVisuals();
+  void UpdateTrackShoes();
+  UPROPERTY(Transient) TArray<TObjectPtr<UInstancedStaticMeshComponent>> TrackShoes;
+  TArray<FTransform> ShoePoses;
   FVector GarageViewState() const { return FVector(GarageYaw,GaragePitch,GarageDistance); }
   float ExpectedRideHeight() const { return CG+Tuning.Lift+Radius-Number(TEXT("tireRadius"),.42f); }
   float BumpTravel(bool Front) const;

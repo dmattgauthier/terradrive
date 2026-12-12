@@ -1091,6 +1091,10 @@ void ATerraVehicle::Simulate(float Dt) {
         const float Travel=FVector::Dist2D(W.LastSoil,SoilPoint);
         const bool Connected=W.SoilConnected&&Travel<250&&FMath::Abs(W.LastSoil.Z-SoilPoint.Z)<100;
         const float Spacing=FMath::Min(3.125f,Patch*25);
+        // Tire phase follows the driven shaft, including wheelspin. A
+        // marching contact on a slope advances more than its XY projection.
+        const int PrintRow=int(Number(I<2?TEXT("treadRow"):TEXT("rearTreadRow"),0));
+        const float Projected=W.ForceForward.Size2D();
         const int Steps=Connected?FMath::Clamp(FMath::CeilToInt(Travel/Spacing),1,96):1;
         for(int Step=1;Step<=Steps;++Step){
           const float Blend=float(Step)/Steps;
@@ -1103,8 +1107,11 @@ void ATerraVehicle::Simulate(float Dt) {
           const float PressureFootprint=TerraSim::FootprintLength(SupportedLoad,WheelPressure(I),TireWidth,Radius,Tracks);
           const float Footprint=TerraSim::SoftSoilFootprint(PressureFootprint,SupportedLoad,TireWidth,Radius,
               SoilSurface.MaxSink,Slip,SoilSurface.Churn,SoilSurface.RutDepth).Length;
-          Terrain->Deform(Point,Tangent,SupportedLoad,WheelPressure(I),TireWidth,Footprint,Slip,W.LongSpeed,SoilTimer/Steps);
+          const float Spin=Connected?FMath::Lerp(W.LastSoilRotation,W.Rotation,Blend):W.Rotation;
+          Terrain->Deform(Point,Tangent,SupportedLoad,WheelPressure(I),TireWidth,Footprint,Slip,W.LongSpeed,SoilTimer/Steps,
+              false,TerraSim::TirePrint::Make(PrintRow,Spin,Radius,Projected,Tracks));
         }
+        W.LastSoilRotation=W.Rotation;
         W.LastSoil=SoilPoint;W.LastSoilForward=SoilForward;
         W.LastSoilLoad=W.SoilLoad;W.LastSoilSlip=W.SoilSlip;W.SoilConnected=true;
       }
@@ -1124,6 +1131,7 @@ void ATerraVehicle::Simulate(float Dt) {
   UpdateEnergy(Dt);
   UpdateRolledTireContacts(Dt);
   UpdateWheelVisuals();
+  UpdateTrackShoes();
   WheelPresentationPending=true;
   if (SoilTimer >= .025f)
     SoilTimer = 0;

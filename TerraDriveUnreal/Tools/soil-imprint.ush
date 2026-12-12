@@ -1,0 +1,48 @@
+// Wheel phase is a unit vector in UV1. Differentiate on the circle
+// before branching, never across atan2's seam. UV2 carries the signed
+// width fraction and the one-based row of the actual tire in the atlas.
+float2 wheelPhase=PrintPhase*GroundData;
+float2 dpX=ddx(wheelPhase),dpY=ddy(wheelPhase);
+float strength2=dot(wheelPhase,wheelPhase);
+float coherence=sqrt(strength2);
+float2 parts=PrintCasing/max(coherence,.4);
+float sheet=floor(parts.y+.5);
+float2 turnDerivative=float2(-wheelPhase.y,wheelPhase.x)*(.159154943/max(.25,strength2));
+float2 dTurn=float2(dot(dpX,turnDerivative),dot(dpY,turnDerivative));
+float2 dSide=float2(ddx(parts.x),ddy(parts.x));
+float3 worldX=ddx(World*.01),worldY=ddy(World*.01);
+float credibility=smoothstep(.54,.90,coherence)*(1.-smoothstep(.15,.45,abs(sheet-parts.y)));
+float imprint=credibility*(1-Wear)*(1.-.93*Churn)*(1.-smoothstep(.018,.075,footprint));
+imprint*=saturate(1-w[1]-w[4])*smoothstep(.0,.045,128./255.-SoilDisplacement);
+[branch] if(imprint>.001&&sheet>=1&&sheet<=16){
+    float revolutions=atan2(wheelPhase.y,wheelPhase.x)*.159154943;
+    float3 gx=cross(worldY,GeoNormal),gy=cross(GeoNormal,worldX);
+    float orientation=sign(dot(gx,worldX));
+    float3 along=(gx*dTurn.x+gy*dTurn.y)*orientation;
+    float3 across=(gx*dSide.x+gy*dSide.y)*orientation;
+    float3 stamp;
+    if(sheet==16){
+        // The 52 transverse shoes span the belt and circulate at hub speed.
+        float pitch=frac(52.*revolutions+.5)-.5;
+        float cycles=52.*length(along)/max(1.e-8,abs(dot(gx,worldX)));
+        float face=clamp(.0335*cycles,.30,.49);
+        float spanAA=clamp(26.*length(dTurn),.025,.40);
+        float pad=1.-smoothstep(face-spanAA,face+spanAA,abs(pitch));
+        float lip=1.-smoothstep(0.,spanAA,abs(abs(pitch)-face));
+        stamp=float3(pad,-sign(pitch)*lip*1.15,0.);
+        imprint*=1.-smoothstep(.49,.55,abs(parts.x));
+    }else{
+        float2 st=float2(revolutions,(sheet-.5+parts.x/1.2)/16.);
+        float2 dx=float2(dTurn.x,dSide.x/19.2),dy=float2(dTurn.y,dSide.y/19.2);
+        stamp=Texture2DSampleGrad(TreadAtlas,View.MaterialTextureBilinearWrapedSampler,st,dx,dy).rgb;
+        stamp.yz=4.*(stamp.yz-.5);
+        imprint*=1.-smoothstep(.43,.49,abs(parts.x));
+    }
+    along*=rsqrt(max(1.e-20,dot(along,along)));
+    across*=rsqrt(max(1.e-20,dot(across,across)));
+    // A high point on the tire lowers the soil, reversing the relief.
+    float chisel=.26+.12*(w[2]+w[3])+.08*w[6];
+    normal+=(along*stamp.g+across*stamp.b)*imprint*chisel;
+    color*=1.-stamp.r*imprint*(.13+.07*w[6]+.12*(w[2]+w[3]));
+    rough=lerp(rough,max(.16,rough-.15),imprint*stamp.r);
+}

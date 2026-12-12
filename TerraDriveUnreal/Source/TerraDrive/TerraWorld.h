@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "Dom/JsonObject.h"
+#include "TerraImprint.h"
 #include "GameFramework/Actor.h"
 #include "TerraWorld.generated.h"
 class UProceduralMeshComponent;
@@ -38,7 +39,19 @@ struct FTerraRoute {
   TArray<float> GateHeadings;
   TArray<FString> GateNotes;
 };
+// No allocation on untouched ground. Only deformed tiles and their
+// border copies need extra data, retained alongside the soil itself.
+struct FTerraPrintMap {
+  TArray<uint32> Packed;
+  uint32 Read(int I) const {return Packed.IsEmpty()?0:Packed[I];}
+  void Write(int I,int Size,uint32 Word){
+    if(!Word&&Packed.IsEmpty())return;
+    if(Packed.IsEmpty())Packed.SetNumZeroed(Size);
+    Packed[I]=Word;
+  }
+};
 struct FTerraTile {
+  FTerraPrintMap Prints;
   UProceduralMeshComponent *Mesh = nullptr;
   TArray<FVector> Vertices, Normals;
   TArray<FVector2D> UV;
@@ -53,6 +66,7 @@ struct FTerraRetiredSoilMesh {
   uint64 AfterTick=0;
 };
 struct FTerraSoilState {
+  FTerraPrintMap Prints;
   // Churn is accumulated physical shear work as well as a shading input.
   // Preserve it in full precision along with height/packing offscreen.
   TArray<float> Delta,Packing,Churn;
@@ -110,7 +124,8 @@ public:
   float SnowDrift(float X,float Y) const;
   float DeepMudWeight(float X,float Y) const;
   void Deform(FVector P, FVector Forward, float Load, float Pressure,
-              float Width, float Length, float Slip, float Speed, float Dt,bool BodyContact=false);
+              float Width, float Length, float Slip, float Speed, float Dt,bool BodyContact=false,
+              TerraSim::TirePrint Print={});
   void BodyGroundContact(FVector Point,FVector Forward,float Load,float Width,float Length,float Speed,float Dt);
   int BodyMarkCount() const { return BodyMarks.Num(); }
   const TArray<FTerraBodyMark>& BodyGroundMarks() const { return BodyMarks; }
@@ -143,6 +158,7 @@ public:
   int32 DetailCount() const { return Detail.Num(); }
   FTerraSoilCollisionStats SoilCollisionStats() const;
   bool UsesSharedGroundSections() const { return GroundBlendMaterial&&MergeGroundSections; }
+  int ProbePrint(FVector P,FVector2D& Phase,FVector2D& Casing)const;
   bool ProbeSoilCollision(int& Samples,float& MaximumErrorCM) const;
   int CoarseChunkCount() const { return Ground.Num(); }
   int LastSoilResetRebuiltChunks=0;

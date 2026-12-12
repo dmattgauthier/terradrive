@@ -51,6 +51,7 @@ if($Mode -eq 'GraniteFit'){
 }
 if($GranitePSI){$taskArguments+=('-TerraGranitePressure='+$GranitePSI)}
 if($GraniteLedgeLocks){$taskArguments+='-TerraGraniteLedgeLocks'}
+if($Mode -eq 'Ruts'){$taskArguments+='-TerraPrintProbe'}
 if($GraniteRigidTires){$taskArguments+='-TerraRigidTireControl'}
 if($GraniteVehicle -ge 0){$taskArguments+=('-TerraGraniteFitVehicle='+$GraniteVehicle)}
 if($GraniteStage -ge 0){$taskArguments+=('-TerraGraniteFitStage='+$GraniteStage)}
@@ -127,8 +128,10 @@ try{
   $taskPlanValid=$taskPlanValid -and (($taskPlan.inPlaceRecovery -eq $true) -eq $RolloverInPlace.IsPresent)
   if(!$taskPlanValid -or $taskRolloverCases.Count -ne $taskRequired.Count -or !$taskActual.SetEquals($taskRequired)){throw 'Rollover fixture coverage does not match the complete requested pose matrix'}
  }
+ if($Mode -eq 'Ruts'){$taskExpected+=89} # 13 x 6 stamps, nine track fits, two actual passes
  if($taskGame.ExitCode -ne 0 -or $taskResult.engine -ne '5.8.3' -or $taskFailed.Count -or $taskReceipt.checks -lt 1 -or ($taskExpected -and $taskReceipt.checks -ne $taskExpected)){throw 'Native acceptance failed; inspect preserved report'}
  $taskExpectedCaptures=@()
+ if($Mode -eq 'Ruts'){foreach($slot in 0..12){$taskExpectedCaptures+=('imprint-{0:00}.png' -f $slot)}}
  if($Mode -eq 'Rollover'){
   foreach($taskCase in $taskRolloverCases){
     $taskSign=if($taskCase.roll -lt 0){'m'}else{'p'}

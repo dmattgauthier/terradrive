@@ -17,11 +17,12 @@ import {quarryTrail} from './quarry-trail.mjs';
 import {addPerimeterTrail} from './perimeter-trail.mjs';
 import {addTerrainChallenges} from './terrain-challenges.mjs';
 import {geometryText} from './vehicle-fidelity.mjs';
+import {bakePrints,splitBelt} from './soil-imprint.mjs';
 import {applySlateRimExtension,applySlateRimPilot,applySlateRimWorkings} from './slate-rim-pilot.mjs';
 import {refineRockPlacements} from './rock-fidelity.mjs';
 import {DEEP_MUD,deepMudWaterAsset,adventureRoutes} from './deep-mud.mjs';
 import {OffroadWorld} from '../../TerraDrive-v1.13/dist/src/world.js';
-import {createTrackModule} from '../../TerraDrive-v1.13/dist/src/track-view.js';
+import {createTrackModule as createBelt} from '../../TerraDrive-v1.13/dist/src/track-view.js';
 import {SURFACE_RESPONSE_PROFILES} from '../../TerraDrive-v1.13/dist/src/surface-response.js';
 import {createChallengeCourse,challengeLoopFrame} from './native-challenge-course.mjs';
 import {createChallengeView} from '../../TerraDrive-v1.13/dist/src/challenge-view.js';
@@ -39,6 +40,11 @@ beginSourceExport(root);
 buildGardenGeology(data);
 globalThis.document={createElement(){return {width:0,height:0,getContext:()=>({fillRect(){},fillText(){},putImageData(){},createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),createRadialGradient:()=>({addColorStop(){}}),createLinearGradient:()=>({addColorStop(){}})})}}};
 const mats=[],matIds=new Map(),assets=[],tints=new Map();
+function createTrackModule(spec,materials){
+ const pod=createBelt(spec,materials);
+ splitBelt(THREE,pod.root,assets,exportObj);
+ return pod;
+}
 // Retain existing material IDs when geometry changes. Otherwise adding one
 // seat fabric renumbers every scenery OBJ and forces unrelated bulk imports.
 const materialKeys=['color','roughness','metallic','opacity','vertexColors','diffuse','alpha','alphaTest','clearcoat','coatRoughness','emissive','role','automotive','automotiveOwner','normal','roughMap'];
@@ -214,6 +220,7 @@ manifest.quarryTrail={samples:trail.samples,lengthM:trail.lengthM,widthM:trail.w
  assetCounts:{cliffs:0,boulders:environment.placements.filter(g=>g.snapBoulder).flatMap(g=>g.instances).filter(p=>trailDistance(p.p)<3000).length,grass:trail.assetCounts.grass},
  retiredOpenCliffPlacements:trail.assetCounts.cliffs,routeIndex:8};
 addPerimeterTrail(manifest,field,(x,y)=>terrain.heightAt(-y,x),landmarks);
+bakePrints(root,manifest);
 applySlateRimPilot(manifest,field);
 applySlateRimExtension(manifest,field);
 addTerrainChallenges(manifest,field);
@@ -223,4 +230,3 @@ await bakeTireFits(root,manifest);
 fs.copyFileSync(path.join(root,'..','TerraDrive-v1.13','dist','assets','terrain','manifest.json'),path.join(data,'texture-credits.json'));
 publishSourceExport(root,manifest,field);
 console.log('Export complete:',assets.length,'meshes,',placements.length,'instance groups,',trees.length,'trees');
-
