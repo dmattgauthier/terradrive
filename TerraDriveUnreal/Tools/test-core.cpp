@@ -9,6 +9,7 @@
 #include "../Source/TerraDrive/TerraSoilVariation.h"
 #include "../Source/TerraDrive/TerraBodyFilm.h"
 #include "../Source/TerraDrive/TerraWindscreen.h"
+#include "../Source/TerraDrive/TerraRecoveryLine.h"
 #include <memory>
 #include <array>
 #include <utility>
@@ -20,6 +21,39 @@
 static int count=0;
 void check(bool value,const char* name){++count;if(!value){std::cerr<<"FAIL "<<name<<'\n';std::exit(1);}}
 int main(){
+    {
+        using TerraSim::ResolveRecovery;
+        using TerraSim::RecoverySpeed;
+        using TerraSim::RecoveryRatedPull;
+        const float speed[]={.171196f,.075692f,.056896f,.04318f,.03302f,.024384f};
+        for(int i=0;i<6;i++)check(std::abs(RecoverySpeed(8896.444f*i,1.f)-speed[i])<.00001f,
+            "measured recovery curve");
+        const auto slack=ResolveRecovery(.02f,11.f,18,12,720,0,1,false);
+        const auto closing=ResolveRecovery(.02f,12.01f,-5,12,720,0,1,false);
+        check(slack.TensionN==0&&closing.TensionN==0,"no tension on slack, no thrust while closing");
+        check(ResolveRecovery(.01f,1.8f,0,1.8f,1600,0,1,true).LengthM==1.8f,"winding never pays out");
+        check(ResolveRecovery(.01f,50,0,4,1800,0,1,true).TensionN==RecoveryRatedPull,
+              "clutch limits pulling force");
+        check(ResolveRecovery(.01f,50,0,4,1800,0,1.9f,true).TensionN>84000,"upgrade preserved");
+        for(const int hz:{20,30,60,120}){
+            const float dt=1.f/hz;
+            float length=18.f,force=0.f;
+            for(int i=0;i<4*hz;i++){
+                const auto state=ResolveRecovery(dt,14,0,length,1720,force,1,true);
+                length=state.LengthM;force=state.TensionN;
+            }
+            check(force==0&&std::abs(length-17.3152f)<.0015f,"unloaded take-up over four seconds");
+            float dist=8.05f,rate=0.f;
+            const float initial=dist-8.f;
+            for(int i=0;i<3*hz;i++){
+                // A fixed anchor cannot add energy to this free body.
+                const auto state=ResolveRecovery(dt,dist,rate,8,1320,force,1,false);
+                rate-=state.TensionN/1320*dt;
+                dist+=rate*dt;
+            }
+            check(rate<0&&1320*rate*rate<=270000*initial*initial+.001f,"damped eye releases passively");
+        }
+    }
     {
         FTerraWindscreen reference;
         reference.Step(.9,true,10);

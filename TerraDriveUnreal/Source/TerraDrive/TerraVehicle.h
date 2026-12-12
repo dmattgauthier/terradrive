@@ -111,6 +111,12 @@ public:
   UPROPERTY(Transient) TObjectPtr<UTexture2D> BodyDepositMap;
   void ClearCoachworkWeather();
   FTerraWindscreen Windscreen;
+  UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> WinchLine;
+  bool ConnectWinch(int32 TreeIndex);
+  void ReleaseWinch();
+  FVector WinchExit() const;
+  FVector WinchTarget() const {return Anchor;}
+  float PaidOut() const {return WinchLength;}
   // Peak channel coverage on the indicated side, for the native contact test.
   FLinearColor PanelFilm(bool Right,bool Total=false) const;
   void RepairDamage();
@@ -348,7 +354,12 @@ private:
   void ProcessBodyGroundContacts(float Dt);
   TSharedPtr<FJsonObject> Spec;
   TArray<FTerraParcel> Parcels;
-  FVector Anchor;
+  void CreateWinchLine();
+  void ApplyWinchPull(float Dt);
+  void PresentWinch();
+  int32 WinchTree=INDEX_NONE;
+  FVector Anchor=FVector::ZeroVector,WinchExitLocal=FVector::ZeroVector;
+  TArray<FTransform> WinchSegments;
   FVector PreviousRoutePosition;
   uint64 RouteNoticeSerial=0;
   FVector RouteSpawnPosition(const FTerraRoute& Route) const;

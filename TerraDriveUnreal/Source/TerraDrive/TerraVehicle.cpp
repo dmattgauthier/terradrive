@@ -10,7 +10,6 @@
 #include "Components/BoxComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "DrawDebugHelpers.h"
 #include "Engine/World.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/StaticMesh.h"
@@ -171,6 +170,7 @@ void ATerraVehicle::BeginPlay() {
   RoofCollision->SetPhysMaterialOverride(UndertrayMaterial);
   CoachworkCollision->SetPhysMaterialOverride(UndertrayMaterial);
   CreateVisualDetails();
+  CreateWinchLine();
   SelectVehicle(0);
   TeleportZone(0);
   auto *Sphere = LoadObject<UStaticMesh>(
@@ -340,7 +340,7 @@ void ATerraVehicle::TeleportZone(int Index) {
   for (auto &W : WheelState)
     W = FTerraWheel();
   ResetContactTelemetry();
-  WinchAttached = false;
+  ReleaseWinch();
   ReverseHold = 0;
   SpawnCooldown = .7f;
   Parcels.Empty();
@@ -459,7 +459,7 @@ bool ATerraVehicle::RecoverInPlace() {
   for(auto& W:WheelState)W=FTerraWheel();
   ResetContactTelemetry();Overturned=false;Speed=Throttle=Steer=0;Brake=1;ReverseHold=0;
   ReverseReleaseRequired=false;RequireControlRelease=true;RecoveryBrakeHold=true;SpawnCooldown=.7f;
-  WinchAttached=Reeling=false;PreviousRoutePosition=Position;
+  ReleaseWinch();PreviousRoutePosition=Position;
   if(Terrain->Routes.IsValidIndex(RouteIndex)&&GateIndex<Terrain->Routes[RouteIndex].Gates.Num()){
     ++Course.Recoveries;
     Course.LegClean=false;
@@ -631,11 +631,9 @@ void ATerraVehicle::Input(float Dt) {
 
   if (Press(A::WinchAttach)) {
     if (WinchAttached)
-      WinchAttached = false;
+      ReleaseWinch();
     else {
-      Anchor = Terrain->FindAnchor(GetActorLocation());
-      WinchAttached = !Anchor.IsNearlyZero();
-      WinchLength = FVector::Dist(Anchor, GetActorLocation()) / 100;
+      ConnectWinch(Terrain->FindAnchorTree(GetActorLocation()));
       Notice = WinchAttached ? FString::Printf(TEXT("Winch attached — hold %s to reel"),*ControlLabel(A::WinchReel))
                              : TEXT("No standing anchor within 148 ft");
     }
@@ -1219,22 +1217,7 @@ void ATerraVehicle::Simulate(float Dt) {
   const float FrontalArea=.82f*Number(TEXT("width"),1.8f)*Number(TEXT("height"),1.8f);
   Chassis->AddForce(-Velocity*TerraSim::AirDragPerSpeed(Velocity.Size(),
     Number(TEXT("dragCoefficient"),.50f)*Tuning.Drag,FrontalArea)*100);
-  if (WinchAttached) {
-    FVector Hook =
-        GetActorLocation() + Forward * Number(TEXT("length"), 4.8) * 47;
-    FVector D = Anchor - Hook;
-    float L = D.Size() / 100;
-    if (Reeling)
-      WinchLength = FMath::Max(2.f, WinchLength - Dt * .65f*Tuning.Winch);
-    WinchTension =
-        FMath::Clamp((L - WinchLength) * 14000 -
-                         FVector::DotProduct(Velocity, D.GetSafeNormal()) * 900,
-                     0.f, 45000.f*Tuning.Winch);
-    Chassis->AddForceAtLocation(D.GetSafeNormal() * WinchTension * 100, Hook);
-    DrawDebugLine(GetWorld(), Hook, Anchor, FColor(92, 130, 140), false, 0, 0,
-                  1.7f);
-  } else
-    WinchTension = 0;
+  ApplyWinchPull(Dt);
   const FVector Position=GetActorLocation();
   if(TerraSim::OutsideProvingGround(Position.X,Position.Y,Position.Z))
     TeleportZone(Zone);
