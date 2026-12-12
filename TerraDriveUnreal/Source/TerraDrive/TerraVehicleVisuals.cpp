@@ -709,18 +709,18 @@ void ATerraVehicle::UpdateVisualDetails(){
     const float CoilX=Front?6.3f:-10.2f,CoilY=Front?53.1f:63.1f;
     const float BracketX=Six&&I>=4?-212.f:X; // fixed even on the extended bogie
     const FVector Top=Six?At(BracketX+EyeX,Side*EyeY,ShockTopZ):At(X,Side*ShockTopY,ShockTopZ);
-    auto Seat=[&](float Along,float Across){
+    auto BeamPickup=[&](float Along,float Across){
       const FVector Mid=(AxleHub+Wheels[I^1]->GetComponentLocation()+Up*PortalCM)*.5;
       return FMath::Lerp(Mid,AxleHub,Across/(AxleTrackM(I/2)*50.f))+GetActorForwardVector()*Along;
     };
     const FVector LinkAxle=Monster?TerraMonster::Seat(AxleHub,
-      Wheels[I^1]->GetComponentLocation()+Up*PortalCM,Front,AxleTrackM(I/2)):Six?Seat(0,Front?50.f:62.f):Joint;
+      Wheels[I^1]->GetComponentLocation()+Up*PortalCM,Front,AxleTrackM(I/2)):Six?BeamPickup(0,Front?50.f:62.f):Joint;
     const FVector AxisX=Steering.GetAxisX();
     const FVector ArmB=LinkAxle-Up*(BodyStyle==TEXT("g63")&&Front?12.f:7.f)-AxisX*(FiveLink?4.:0.);
     const FVector ForwardBall=ArmB+AxisX*(FiveLink?8.:0.);
     const FVector SpringFoot=FiveLink?FMath::Lerp(Pivot(false,true),ForwardBall,.65):
       FMath::Lerp((Pivot(false,false)+Pivot(false,true))*.5,ArmB,.71);
-    const FVector Lower=Six?Seat(EyeX,EyeY)+Up*4.f:
+    const FVector Lower=Six?BeamPickup(EyeX,EyeY)+Up*4.f:
       FiveLink?FMath::Lerp(SpringFoot,Top,.315):Wishbone?SpringFoot:LinkAxle+Up*5.f;
     const float ArmY=Six?(Front?40.f:54.f):StockTrack*24.f;
     const FVector ArmA=Monster?At(Front?67.f:-89.f,Side*(Front?43.6f:35.f),(Front?83.5f:77.5f)-100.f*CG):
@@ -745,15 +745,15 @@ void ATerraVehicle::UpdateVisualDetails(){
       // front and longitudinal rear leaf springs.
       const FVector SpringOffset=Beam?Transform.TransformVectorNoScale(FVector(Front?-10.f:10.f,-Side*7.f,0)):FVector::ZeroVector;
       const FVector SpringTop=Six?At(BracketX+CoilX,Side*CoilY,ShockTopZ-.8f):Top+SpringOffset;
-      const FVector SpringLow=Six?Seat(CoilX,CoilY)+Up*4.8f:Lower+SpringOffset,D=SpringTop-SpringLow;
+      const FVector SpringLow=Six?BeamPickup(CoilX,CoilY)+Up*4.8f:Lower+SpringOffset,D=SpringTop-SpringLow;
       if(Six){
         const FVector Pin=GetActorRightVector()*3.7f,SpringAxis=D.GetSafeNormal();
         // Fixed upper eyes meet the hoses from the body-mounted reservoirs.
         // Lower saddles ride the beam, including the tilt at cross axle.
-        Rod(0,Seat(0,EyeY),Lower,3.1f);
+        Rod(0,BeamPickup(0,EyeY),Lower,3.1f);
         Rod(0,Top-Pin,Top+Pin,2.2f);
         Rod(1,Top-Pin*1.12,Top+Pin*1.12,1.05f);
-        Rod(0,Seat(0,CoilY),SpringLow,3.2f);
+        Rod(0,BeamPickup(0,CoilY),SpringLow,3.2f);
         Rod(0,SpringLow-SpringAxis*1.3,SpringLow+SpringAxis*.4,Front?6.4f:7.2f);
         Rod(0,SpringTop-SpringAxis*.4,SpringTop+SpringAxis*1.1,Front?6.4f:7.2f);
         Rod(0,ArmB,LinkAxle+Up*8.,3.5f);
