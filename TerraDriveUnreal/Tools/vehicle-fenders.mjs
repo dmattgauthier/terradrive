@@ -78,7 +78,7 @@ export function nativeFender(side, axle, half, bronco) {
     surface(g,m.black,72,8,(u,v)=>{
       const [y,z]=crown(Math.PI*u);
       return [side*THREE.MathUtils.lerp(inboard,half+.015,v),y,z];
-    },side>0).name='suv-front-and-rear-wheelhouse';
+    },side<0).name='suv-front-and-rear-wheelhouse';
     const innerWall=[];
     for(let i=0;i<=72;i++)innerWall.push([side*inboard,...crown(Math.PI*(1-i/72))]);
     innerWall.push([side*inboard,.403,axle+.499],[side*inboard,.403,axle+.159],

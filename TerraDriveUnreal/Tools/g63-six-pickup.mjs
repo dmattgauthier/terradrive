@@ -159,6 +159,16 @@ export function buildSixPickup(g,m){
   const za=-2.65,zb=-.55,tubY=z=>Math.max(floor,station(r.rearOpening,z,1)-.035);
   named(surface(g,trim,96,5,(u,v)=>{const z=lerp(za,zb,u);return[s*.706,lerp(floor-.015,tubY(z),v),z];},s<0),'g63-six-tandem-inner-tub-wall-'+s);
   named(surface(g,trim,96,5,(u,v)=>{const z=lerp(za,zb,u);return[s*lerp(.706,.887,v),tubY(z),z];},s<0),'g63-six-tandem-inner-tub-crown-'+s);
+  // Wheel-facing skin behind the cargo finish. Keep the crown separate
+  // from the cargo-board face, with the normals toward the tire.
+  named(surface(g,liner,96,5,(u,v)=>{
+    const z=lerp(za,zb,u);
+    return[s*.712,lerp(floor-.015,tubY(z)-.004,v),z];
+  },s>0),'g63-six-tandem-wheel-liner-'+s);
+  named(surface(g,liner,96,3,(u,v)=>{
+    const z=lerp(za,zb,u);
+    return[s*lerp(.712,.887,v),tubY(z)-.004,z];
+  },s>0),'g63-six-tandem-wheel-ceiling-'+s);
   for(const z of [za,zb])named(box(g,trim,[s*.795,(floor+tubY(z))/2,z],[.183,Math.max(.02,tubY(z)-floor),.035],.008),'g63-six-tandem-tub-end-'+s+'-'+z);
   // Line the exposed return to the actual matching wheel-tub contour.
   // The rear end descends to meet the sill behind the last wheel.

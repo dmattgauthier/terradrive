@@ -598,6 +598,40 @@ function inspect(spec,view,parts){
     check('eight split forks per side',countNamed('22b-bbs-web',parts.rim)===32);
     check('three fixed wipers',countNamed('22b-wiper-spindle')===3);
   }
+  // Test the first exterior faces on *both* sides. Two-sided materials
+  // can hide reversed normals until the sun, viewer or clearcoat moves.
+  const mirrored={
+    jeep:[[-1.78,1.49,'privacyGlass'],[-1.269,1.31,'hardtop'],[.12,1.488,'glass']],
+    bronco:[[-1.68,1.458,'privacyGlass'],[-1.29,1.31,'hardtop'],[.12,1.488,'glass'],[2.12,.63,'black']],
+    sedan:[[.27,1.071,'glass'],[1.351,.521,'black']],
+    van:[[-1.83,.755,'black'],[1.87,.701,'black'],[1.831,.91,'paint'],[.88,1.583,'glass']],
+    hummer:[[-1.72,1.869,'glossBlack'],[-2.2,1.598,'privacyGlass'],[-1.72,1.54,'paint'],[.214,1.556,'windscreen']]
+  };
+  for(const s of [-1,1]){
+    for(const [z,y,material] of mirrored[spec.bodyStyle]??[]){
+      const h=side(s,z,y)[0];
+      check('outward '+material+' face '+s+'/'+z,h?.material===m[material]&&s*h.normal.x>.82,
+        {first:h?.name,normal:h?.normal.x});
+    }
+    if(['jeep','bronco','sedan'].includes(spec.bodyStyle)){
+      const h=probe([s*spec.trackFront/2,spec.tireRadius+.07,spec.wheelbase/2-.017],[0,1,0])[0];
+      check('wheel arch faces tread '+s,h?.material===m.black&&h.normal.y<-.96,{first:h?.name,y:h?.normal.y});
+    }
+    if(spec.bodyStyle==='van'){
+      const h=roof(s*.451,2.245)[0];
+      check('raised cowl vent '+s,h?.material===m.black&&h.normal.y>.88,{first:h?.name,y:h?.normal.y});
+    }
+    if(spec.bodyStyle==='g63six')for(const z of [-1.124,-2.095]){
+      const wall=side(s,z,1.13)[0],top=probe([s*.793,.5,z],[0,1,0])[0];
+      check('tandem liner faces wheel '+s+'/'+z,wall?.name==='g63-six-tandem-wheel-liner-'+s&&
+        wall.normal.x*s>.999&&top?.name==='g63-six-tandem-wheel-ceiling-'+s&&top.normal.y<-.94);
+    }
+    if(spec.bodyStyle==='subaru22b'){
+      const mirror=side(s,.734,1)[0],ledge=roof(s*.552,-1.487)[0];
+      check('mirror cap faces outward '+s,mirror?.name==='22b-rounded-mirror-shell-'+s&&mirror.normal.x*s>.8);
+      check('painted sill faces sky '+s,ledge?.name==='22b-closed-rear-window-sill'&&ledge.normal.y>.70);
+    }
+  }
   return {vehicle:spec.id,count:checks.length,checks};
 }
 

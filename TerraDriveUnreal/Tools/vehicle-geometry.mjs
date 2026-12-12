@@ -161,8 +161,12 @@ function lowerShell(parent, material, stations, wheelbase, wheelRadius, bottom, 
   return parent.children.slice(firstChild);
 }
 
+function reverseWinding(geometry){
+  const ids=geometry.index.array;
+  for(let i=0;i<ids.length;i+=3)[ids[i+1],ids[i+2]]=[ids[i+2],ids[i+1]];
+}
 /** A shaped fascia with actual apertures, sampled onto its curved exterior. */
-function perforatedFace(parent, material, outline, apertures, sample, maxEdge = .06) {
+function perforatedFace(parent, material, outline, apertures, sample, maxEdge = .06, flip = false) {
   const shape = new THREE.Shape();
   outline.forEach(([x,y],i) => i ? shape.lineTo(x,y) : shape.moveTo(x,y)); shape.closePath();
   for (const aperture of apertures) {
@@ -170,6 +174,7 @@ function perforatedFace(parent, material, outline, apertures, sample, maxEdge = 
   }
   let geometry = new THREE.ShapeGeometry(shape,8);
   geometry = subdivideBendRegions(geometry,-Infinity,maxEdge);
+  if(flip)reverseWinding(geometry);
   const p=geometry.attributes.position;
   for(let i=0;i<p.count;i++){const point=sample(p.getX(i),p.getY(i));p.setXYZ(i,...point);}
   geometry.computeVertexNormals(); return finish(new THREE.Mesh(geometry,material),parent);
@@ -363,14 +368,17 @@ function roundedOutline(points, radius = 0.065, steps = 5) {
 function windowPanel(parent, materials, points, inset = 0.035, radius = 0.065, options = {}) {
   inset*=.72;
   const outline = roundedOutline(points, radius), center = outline.reduce((a, p) => a.add(v3(...p)), new THREE.Vector3()).multiplyScalar(1 / outline.length);
+  // The two sides of a body are mirrored. Orient seal, ceramic mask and
+  // glass together so only the inside liner faces the occupant.
+  const normal = new THREE.Vector3();
+  for(let i=0;i<outline.length;i++)normal.add(v3(...outline[i]).sub(center).cross(v3(...outline[(i+1)%outline.length]).sub(center)));
+  normal.normalize();
+  const outside=options.outward?v3(...options.outward):v3(center.x,0,center.z);
+  if(normal.dot(outside)<0){outline.reverse();normal.negate();}
   const inner = outline.map(p => v3(...p).lerp(center, inset).toArray()), vertices = [...outline, ...inner], ids = [];
   for (let i = 0; i < outline.length; i++) { const j = (i + 1) % outline.length; ids.push(i, j, i + outline.length, j, j + outline.length, i + outline.length); }
   const seal = new THREE.BufferGeometry(); seal.setAttribute('position', new THREE.Float32BufferAttribute(vertices.flat(), 3)); seal.setIndex(ids); seal.computeVertexNormals();
   finish(new THREE.Mesh(seal, materials.black), parent);
-  const normal = new THREE.Vector3();
-  for (let i = 0; i < inner.length; i++) normal.add(v3(...inner[i]).sub(center).cross(v3(...inner[(i + 1) % inner.length]).sub(center)));
-  normal.normalize();
-  if (normal.dot(new THREE.Vector3(center.x, 0, center.z)) < 0) normal.negate();
   // A real glazing flange has depth and an inward-facing dark return. The
   // former single painted ring exposed body color through the opposite glass.
   if(materials.glass.userData.vehicleGlass){
@@ -379,7 +387,7 @@ function windowPanel(parent, materials, points, inset = 0.035, radius = 0.065, o
     for(let i=0;i<inner.length;i++){const j=(i+1)%inner.length,k=inner.length;returnIds.push(i,i+k,j,j,i+k,j+k);}
     const reveal=new THREE.BufferGeometry();reveal.setAttribute('position',new THREE.Float32BufferAttribute(returnPos,3));reveal.setIndex(returnIds);reveal.computeVertexNormals();
     finish(new THREE.Mesh(reveal,trim),parent).name='glazing-inset-flange';
-    const liner=seal.clone();liner.translate(-normal.x*depth,-normal.y*depth,-normal.z*depth);
+    const liner=seal.clone();reverseWinding(liner);liner.computeVertexNormals();liner.translate(-normal.x*depth,-normal.y*depth,-normal.z*depth);
     finish(new THREE.Mesh(liner,trim),parent).name='inner-window-trim';
   }
   const bulge = options.bow ?? (Math.abs(normal.x) < .45 ? (materials.glass.userData.endGlassBow ?? .020) : .006), rings = 12, count = inner.length;
@@ -465,6 +473,6 @@ export function mergeStaticMeshes(group, predicate = () => true) {
   }
 }
 
-const VEHICLE_GEOMETRY = { THREE, UP, X_AXIS, clamp, v3, finish, box, roundedBox, roofCap, cylinder, panel, polygon, surface, interpolate, lowerShell, perforatedFace, recessedOpening, sweptBumper, subdivideBendRegions, roundBodyEnds, roundRoofShoulders, frontSkinProjector, polylineTube, curvedLine, roundedOutline, windowPanel, ellipseRing, profile, line, archPoints, sideText, frontText };
+const VEHICLE_GEOMETRY = { THREE, UP, X_AXIS, clamp, v3, finish, box, roundedBox, roofCap, cylinder, panel, polygon, surface, interpolate, lowerShell, reverseWinding, perforatedFace, recessedOpening, sweptBumper, subdivideBendRegions, roundBodyEnds, roundRoofShoulders, frontSkinProjector, polylineTube, curvedLine, roundedOutline, windowPanel, ellipseRing, profile, line, archPoints, sideText, frontText };
 export {VEHICLE_GEOMETRY as nativeGeometry};
 

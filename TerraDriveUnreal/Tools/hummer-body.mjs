@@ -190,7 +190,7 @@ export function buildNativeHummer(view, geometry) {
   surface(g, m.black, bumperContour.length, 10, (u, v) => {
     const [x, y] = bumperContour[Math.round(u * bumperContour.length) % bumperContour.length], p = bumperFace(x, y);
     return [x * (1 - .024 * Math.sin(v * Math.PI / 2)), y + .010 * Math.sin(v * Math.PI), THREE.MathUtils.lerp(p[2],nose-.263+.066*THREE.MathUtils.smoothstep(Math.abs(x),.361,.675),v)];
-  });
+  },true);
   insetOpening(lowerAir, bumperFace, .072, .065, m.grille, m.black);
   for (const y of [.851, .886, .921, .953]) surface(g, m.grille, 64, 3, (u, v) => {
     const x = (u * 2 - 1) * .622, p = bumperFace(x, y + (v - .5) * .010); p[2] -= .030 + .004 * Math.sin(v * Math.PI); return p;
@@ -252,14 +252,14 @@ export function buildNativeHummer(view, geometry) {
     surface(g,m.glossBlack,70,6,(u,v)=>{
       const z=THREE.MathUtils.lerp(-2.329,.560,u),y=1.853+.054*v;
       return [upperSideX(y)+side*(.004+.002*Math.sin(v*Math.PI)),y,z];
-    },side<0).name='3x-glazing-header';
+    },side>0).name='3x-glazing-header';
     const frontWindow = [[.953,belt+.009],[-.174,belt+.009],[-.188,roofTop-.071],[.530,roofTop-.071]];
     const rearWindow = [[-.227,belt+.014],[-.945,belt+.017],[-1.058,belt+.043],[-1.134,belt+.088],[-1.174,belt+.152],[-1.158,roofTop-.071],[-.235,roofTop-.071]];
     const quarterWindow = [[-1.526,belt+.170],[-2.257,belt+.150],[-2.219,roofTop-.087],[-1.355,roofTop-.083],[-1.415,belt+.251]];
     windowPanel(g, { ...m, glass: m.windscreen }, frontWindow.map(([z,y])=>[upperSideX(y)+side*.003,y,z]), .044, .026, {bow:.004});
     windowPanel(g, { ...m, glass: m.privacyGlass }, rearWindow.map(([z,y])=>[upperSideX(y)+side*.003,y,z]), .045, .046, {bow:.004});
     const quarterOuter=[[-.991,belt+.004],[tail+.076,belt+.004],[-2.328,roofTop-.046],[-1.201,roofTop-.046],[-1.214,belt+.285],[-1.200,belt+.176],[-1.113,belt+.086]];
-    const quarterPanel=perforatedFace(g,m.paint,quarterOuter,[roundedOutline(quarterWindow.map(([z,y])=>[z,y,0]),.071).map(([z,y])=>[z,y])],(z,y)=>[upperSideX(y),y,z],.07);
+    const quarterPanel=perforatedFace(g,m.paint,quarterOuter,[roundedOutline(quarterWindow.map(([z,y])=>[z,y,0]),.071).map(([z,y])=>[z,y])],(z,y)=>[upperSideX(y),y,z],.07,side>0);
     // Analytic section normals avoid narrow triangulation bands across this
     // gently curved painted sail panel beside the small quarter window.
     const qp=quarterPanel.geometry.attributes.position,qn=quarterPanel.geometry.attributes.normal;
@@ -346,7 +346,7 @@ export function buildNativeHummer(view, geometry) {
         surface(g,material,Math.ceil((to-from)*80),10,(u,v)=>{
           const b=outerCurve.getPoint(THREE.MathUtils.lerp(from,to,u)),z=axle+b.x;
           return [side*THREE.MathUtils.lerp(outer-.010,sideX(b.y,z),v),b.y+.025*Math.sin(v*Math.PI),z];
-        },side<0);
+        },side>0);
       }
       // The 3X turns the rear wheels too. Allow for opposite steering
       // angles and full jounce at the inboard edges of all four tubs.

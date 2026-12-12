@@ -413,7 +413,7 @@ function addCoupeCabin(g,m,side) {
   const rim=sampleRim(mirrorNose);
   const mirrorDepth=.136;
   const crown=(u,v,depth)=>mirrorBack(u,v,depth+.012*(depth/mirrorDepth)**2*(1-(u/.09)**2));
-  panelReturn(g,m.paint,sampleRim(surround),rim,crown,mirrorDepth,side>0).name='22b-rounded-mirror-shell-'+side;
+  panelReturn(g,m.paint,sampleRim(surround),rim,crown,mirrorDepth,side<0).name='22b-rounded-mirror-shell-'+side;
   mappedPolygon(g,m.paint,rim,(u,v)=>crown(u,v,mirrorDepth),[],side<0,6).name='22b-crowned-mirror-cap-'+side;
   mappedPolygon(g,m.glossBlack,surround,mirrorBack,[lens],side>0,5);
   mappedPolygon(g,m.satinMetal,lens,(u,v)=>mirrorBack(u,v,.004),[],side>0,5);
@@ -434,7 +434,7 @@ function addUpperPanels(g,m) {
 
     const panel=front?bonnet:deck;
     const end=front?0:1;
-    surface(g,m.paint,84,8,(u,t)=>blend(screenPoint(front,2*u-1,0),panel(u,end),t),true)
+    surface(g,m.paint,84,8,(u,t)=>blend(screenPoint(front,2*u-1,0),panel(u,end),t),front)
       .name=front?'22b-closed-cowl':'22b-closed-rear-window-sill';
     for(const side of [-1,1]) {
       surface(g,m.paint,14,6,(u,t)=>{

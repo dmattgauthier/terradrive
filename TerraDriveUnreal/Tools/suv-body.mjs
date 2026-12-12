@@ -263,7 +263,7 @@ export function buildSUV(view, geometry, bronco) {
       // The removable hardtop's rear quarter is a single molded panel with a real glass aperture.
       const quarterOuter=[[-1.205,belt+.012],[tail+.012,belt+.012],[tail+.012,top-.052],[-1.24,top-.052]];
       const quarterHole=roundedOutline([[-1.322,belt+.099,0],[tail+.135,belt+.099,0],[tail+.135,top-.154,0],[-1.335,top-.144,0]],.067).map(([z,y])=>[z,y]);
-      perforatedFace(g,roofMaterial,quarterOuter,[quarterHole],(z,y)=>[sideX(y),y,z]);
+      perforatedFace(g,roofMaterial,quarterOuter,[quarterHole],(z,y)=>[sideX(y),y,z],.06,side>0);
       windowPanel(g,{...m,glass:m.privacyGlass||m.glass},quarterHole.map(([z,y])=>[sideX(y)+side*.003,y,z]),.024,.04);
       const doorMaterials=bronco?m:{...m,black:m.paint};
       windowPanel(g,doorMaterials,[[xb,belt+.032,.556],[xb,belt+.032,-.399],[xt,top-.075,-.414],[xt,top-.075,frontRoof-.034]],bronco?.035:.095,.078);
@@ -353,7 +353,7 @@ export function buildSUV(view, geometry, bronco) {
         return a.map((x,k)=>THREE.MathUtils.lerp(x,b[k],t));
       },side<0);
       const mirrorGlass=mirrorOutline.map((_,i)=>mirrorPoint(i,.84,.003));
-      windowPanel(g,{black:m.black,glass:m.chrome},mirrorGlass,.005,.003,{bow:.004});
+      windowPanel(g,{black:m.black,glass:m.chrome},mirrorGlass,.005,.003,{bow:.004,outward:[0,0,-1]});
       curvedLine(g,m.dark,[...mirrorOutline.map((_,i)=>mirrorPoint(i,.970,.013)),mirrorPoint(0,.970,.013)],.0025);
       if(bronco){
         const badgeX=side*(skinX(1.132,.810)+.004),shield=[[.763,1.169],[.857,1.169],[.849,1.121],[.810,1.088],[.771,1.121]];
@@ -396,7 +396,7 @@ export function buildSUV(view, geometry, bronco) {
       const x=(u*2-1)*(roofHalf-.009),y=THREE.MathUtils.lerp(top-.082,top-.006,v);
       return [x,y,frontRoof+.049-.027*v+.008*(1-(x/roofHalf)**2)+.003*Math.sin(v*Math.PI)];
     });
-    surface(g,m.paint,48,5,(u,v)=>[(u*2-1)*(roofHalf-.009),top-.006+.004*Math.sin(v*Math.PI),THREE.MathUtils.lerp(frontRoof+.022,roofFront-.009,v)],true);
+    surface(g,m.paint,48,5,(u,v)=>[(u*2-1)*(roofHalf-.009),top-.006+.004*Math.sin(v*Math.PI),THREE.MathUtils.lerp(frontRoof+.022,roofFront-.009,v)]);
     surface(g,m.paint,44,6,(u,v)=>{
       const x=(u*2-1)*(half-.025),y=belt+.018+v*.038;
       return [x,y,.615+.012*Math.sin(v*Math.PI)];
@@ -444,7 +444,7 @@ export function buildSUV(view, geometry, bronco) {
       for(const side of [-1,1])surface(g,m.black,8,10,(u,v)=>{
         const x=side*bumperHalf,y=THREE.MathUtils.lerp(low(x),high(x),v);
         return [x,y,THREE.MathUtils.lerp(nose-.021,broncoBumperPoint(x,y)[2],u)];
-      },side<0);
+      },side>0);
       for(const x of [-.603,.603]){
         const points=Array.from({length:17},(_,i)=>{const p=broncoBumperPoint(x,.493+i/16*.252);p[2]+=.001;return p;});
         curvedLine(g,m.dark,points,.0026);
@@ -477,7 +477,7 @@ export function buildSUV(view, geometry, bronco) {
       for(const side of [-1,1])surface(g,m.black,10,8,(u,v)=>{
         const x=side*bumperHalf,y=THREE.MathUtils.lerp(low(x),high(x),v);
         return [x,y,THREE.MathUtils.lerp(nose-.032,point(x,y)[2],u)];
-      },side<0);
+      },side>0);
       jlBumper(g,m,point,nose);
     }
     // The rear bumper has a sloping step, tucked-in ends and a deeper center
@@ -537,7 +537,7 @@ export function buildSUV(view, geometry, bronco) {
       }
     }
     // Angled lower protection panel with folded edges; no floating horizontal slab.
-    surface(g,m.dark,30,10,(u,v)=>[(u*2-1)*THREE.MathUtils.lerp(.52,.66,v),THREE.MathUtils.lerp(.398,.519,v),THREE.MathUtils.lerp(nose-.243,nose+.156,v)],true);
+    surface(g,m.dark,30,10,(u,v)=>[(u*2-1)*THREE.MathUtils.lerp(.52,.66,v),THREE.MathUtils.lerp(.398,.519,v),THREE.MathUtils.lerp(nose-.243,nose+.156,v)]);
     for(const x of [-.42,0,.42]) curvedLine(g,m.black,[[x,.401,nose-.226],[x,.451,nose-.069],[x,.510,nose+.129]],.005);
     for(const side of [-1,1]) line(g,m.dark,[side*.52,.398,nose-.243],[side*.66,.519,nose+.156],.012);
     if (bronco) {

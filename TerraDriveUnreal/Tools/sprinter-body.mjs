@@ -338,15 +338,15 @@ export function buildSprinter(view, geometry) {
           const a=Math.PI*u, rx=.462+v*.062,ry=.487+v*.035, arc=Math.sin(a);
           const edge=.018*(1-v)+.017*Math.sin(v*Math.PI), endFade=.36+.64*Math.sqrt(Math.max(0,arc));
           return [side*(half+edge*endFade),.407+arc*ry,az+Math.cos(a)*rx];
-        },side>0);
+        },side<0);
         const pts=[]; for(let i=0;i<=46;i++){const a=Math.PI-i*Math.PI/46;pts.push([side*(half+.018),.407+Math.sin(a)*.489,az+Math.cos(a)*.463]);}
         curvedLine(g,m.paint,pts,.005);
-        const innerX=az>0?.449:.683;
+        const innerX=az>0?.484:.700;
         const well=a=>[.407+Math.sin(a)*.486,az+Math.cos(a)*.461];
-        surface(g,m.black,54,4,(u,v)=>[side*THREE.MathUtils.lerp(innerX,half+.015,v),...well(Math.PI*u)],side>0);
+        surface(g,m.black,54,4,(u,v)=>[side*THREE.MathUtils.lerp(innerX,half+.015,v),...well(Math.PI*u)],side<0);
         const inner=[];
         for(let i=0;i<=54;i++)inner.push([side*innerX,...well(Math.PI-i*Math.PI/54)]);
-        polygon(g,m.black,inner);
+        polygon(g,m.black,side<0?inner.reverse():inner);
         roundedBox(g,m.black,side*.903,.408,az-.464,.246,.248,.029,.006);
       }
       // The bottom fold of each quarter turns back up behind the sill.
@@ -434,7 +434,7 @@ export function buildSprinter(view, geometry) {
         const front=v3(side*.899,1.448,2.184).lerp(v3(side*.867,2.301,1.635),u);
         const flank=v3(sideX(side,1.410,0,2.052),1.410,2.052).lerp(v3(sideX(side,2.232,0,1.534),2.232,1.534),u);
         const p=front.lerp(flank,v);p.x+=side*.014*Math.sin(v*Math.PI)*Math.sin(u*Math.PI);return p.toArray();
-      },side<0);
+      },side>0);
       // The bonnet shut line follows the actual crowned skin. A narrow flat
       // gap is much cleaner than a floating, partly buried Catmull-Rom tube.
       surface(g,m.dark,64,1,(u,v)=>{
@@ -448,6 +448,7 @@ export function buildSprinter(view, geometry) {
       ventGeo=subdivideBendRegions(ventGeo,-Infinity,.021);
       const vp=ventGeo.attributes.position;
       for(let i=0;i<vp.count;i++){const q=bonnetPoint(vp.getX(i),vp.getY(i),.0016);vp.setXYZ(i,...q);}
+      geometry.reverseWinding(ventGeo);
       ventGeo.computeVertexNormals();finish(new THREE.Mesh(ventGeo,m.black),g);
       for(let i=0;i<4;i++)surface(g,m.grille,24,1,(u,v)=>{
         const x=side*THREE.MathUtils.lerp(.305,.709,u),z=2.234+i*.017+(v-.5)*.0034;
@@ -558,7 +559,7 @@ export function buildSprinter(view, geometry) {
     surface(g,m.black,bumperLoop.length-1,10,(u,v)=>{
       const [x,y]=bumperLoop[Math.round(u*(bumperLoop.length-1))],p=bumperPoint(x,y);
       const q=THREE.MathUtils.smoothstep(v,0,1);return [x*(1-.008*Math.sin(v*Math.PI)),y+(y-.655)*.025*Math.sin(v*Math.PI),THREE.MathUtils.lerp(p[2],nose-.235,q)];
-    });
+    },true);
     recessedOpening(g,m.grille,m.black,lowerAir,bumperPoint,.075,.095);
     const lowerGrid=lowerAir.map(([x,y])=>[x*.89,.710+(y-.710)*.82]);
     const lowerSlots=[];for(let i=-8;i<=8;i++)lowerSlots.push(roundedOutline([[i*.038-.010,.667,0],[i*.038+.010,.667,0],[i*.038+.010,.753,0],[i*.038-.010,.753,0]],.004,3).map(([x,y])=>[x,y]));

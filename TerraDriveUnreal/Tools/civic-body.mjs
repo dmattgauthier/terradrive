@@ -240,9 +240,12 @@ export function buildCivic(view, geometry) {
       const path=points=>points.length===2?new THREE.LineCurve3(v3(...points[0]),v3(...points[1])):new THREE.CatmullRomCurve3(points.map(p=>v3(...p)));
       const a=path(outer),b=path(inner);
       const sample=(u,v)=>{const p=a.getPoint(v).lerp(b.getPoint(v),u);p.y+=Math.sin(u*Math.PI)*bulge;return p.toArray();};
-      const skin=surface(g,material,12,64,sample);
+      const mid=v3(...sample(.5,.5));
+      const du=v3(...sample(.51,.5)).sub(mid),dv=v3(...sample(.5,.51)).sub(mid);
+      const flip=du.cross(dv).dot(v3(mid.x,mid.y-.96,0))<0;
+      const skin=surface(g,material,12,64,sample,flip);
       if(material===m.paint){
-        surface(g,m.headliner,12,64,(u,v)=>{const p=sample(u,v);p[0]-=Math.sign(p[0])*.012;p[1]-=.004;return p;},true);
+        surface(g,m.headliner,12,64,(u,v)=>{const p=sample(u,v);p[0]-=Math.sign(p[0])*.012;p[1]-=.004;return p;},!flip);
       }
       return skin;
     };
@@ -327,10 +330,10 @@ export function buildCivic(view, geometry) {
           const a=THREE.MathUtils.lerp(-.25,Math.PI+.25,u),r=.402-.028*v;
           return [side*THREE.MathUtils.lerp(inner,.900,v),.372-.011*v+Math.sin(a)*r,az+Math.cos(a)*r];
         };
-        const tub=surface(g,m.black,68,11,well,side>0);
+        const tub=surface(g,m.black,68,11,well,side<0);
         tub.name='civic-'+(az>0?'front':'rear')+'-'+(side>0?'left':'right')+'-wheel-tub';
         const wall=Array.from({length:69},(_,i)=>well(i/68,0));
-        polygon(g,m.black,wall);
+        polygon(g,m.black,side>0?wall.reverse():wall);
       }
       // Angular lamp housings wrap into the fender instead of forming a rectangular light bar.
       const sxp = x => side * x;
