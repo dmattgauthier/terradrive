@@ -73,7 +73,9 @@ for(const factory of VEHICLES)for(const rear of factory.rearTireSize?[false,true
   // Probe the raised ribs and each letter stroke against the sloped mesh.
   const size=spec.bodyStyle==='urus'?(rear?'325/35ZR22':'285/40ZR22'):spec.tireSize.toUpperCase();
   const stamp=tire.getObjectByName('factory-size-'+size);
-  assert.ok(stamp&&stamp.children.length>=40&&stamp.children.every(m=>m.userData.factorySize),'molded size strokes on both sidewalls');
+  if(spec.stampStockSize){
+    assert.ok(stamp&&stamp.children.length>=40&&stamp.children.every(m=>m.userData.factorySize),'molded size strokes on both sidewalls');
+  }else assert.equal(stamp,undefined,'no size stamped on molds shared by different diameters');
   let probes=0,minEmbed=Infinity,minRelief=Infinity;
   function seat(center,radius){
     const outward=new T.Vector3(Math.sign(center.x),0,0);

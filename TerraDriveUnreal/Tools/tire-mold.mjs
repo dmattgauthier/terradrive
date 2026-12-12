@@ -109,6 +109,9 @@ export function factoryTire(spec,materials,letters){
   // leaves them suspended on narrow sections. Keep OE size strokes last so a taller
   // replacement can retain the ribs and compound legends without the size.
   const size=spec.bodyStyle==='urus'?spec.tireSize.replace('R','ZR'):spec.tireSize.toUpperCase();
+  const legends=[['TERRA DRIVE',0],[type.toUpperCase().replace('-',' '),Math.PI]];
+  // Stamping is opt-in. Some molds are shared across diameters or axles.
+  if(spec.stampStockSize)legends.push([size,Math.PI/2]);
   const dimensions=new THREE.Group();
   dimensions.name='factory-size-'+size;
   const [innerX,innerR]=section[7],[outerX,outerR]=section[6];
@@ -121,7 +124,7 @@ export function factoryTire(spec,materials,letters){
       rib.position.x=side*at(r);rib.rotation.y=Math.PI/2;
       rib.name='native-molded-rib';group.add(rib);
     }
-    for(const [label,angle] of [['TERRA DRIVE',0],[type.toUpperCase().replace('-',' '),Math.PI],[size,Math.PI/2]]){
+    for(const [label,angle] of legends){
       const step=height*.86;
       for(const [i,ch] of [...label].entries()){
         let previous=null;
@@ -144,6 +147,6 @@ export function factoryTire(spec,materials,letters){
       }
     }
   }
-  group.add(dimensions);
+  if(dimensions.children.length)group.add(dimensions);
   return group;
 }

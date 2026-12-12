@@ -54,6 +54,9 @@ export function withStockChassis(spec){
     return bumpByStyle[spec.bodyStyle][axle];
   });
   return {...spec,suspension:{...spec.suspension,bumpFrontM:jounce[0],bumpRearM:jounce[1]},
+    // The size-aware export separates both axles and drops these strokes
+    // before enlarging a tire for a garage upgrade.
+    stampStockSize:true,
     stockSteeringDegrees:turn?stockLock(spec,turn):34,
     ...(turn?{turningCircle:{...turn}}:{})};
 }
