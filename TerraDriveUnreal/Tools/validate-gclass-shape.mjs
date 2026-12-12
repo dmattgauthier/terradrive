@@ -127,10 +127,14 @@ for(const spec of [G580,standardG63]){
     const lid=object('g580-design-box-compound-lid');
     const shell=object('g580-rear-design-box'),shellSize=bounds(shell).getSize(new T.Vector3());
     const lidBounds=bounds(lid);
-    check('EV charging box uses a crowned painted shell with a distinct upper cap',
-      shell.material===view.materials.paint&&lid.material===view.materials.gBlackPanel&&shellSize.x>.72&&shellSize.x<.76&&
+    // The factory rear view shows the diffuse molded cap. The deep
+    // clear-coated Black Panel finish belongs to the front grille.
+    check('EV charging box uses a crowned painted shell with a distinct satin cap',
+      shell.material===view.materials.paint&&lid.material===view.materials.gTrim&&
+      lid.material.roughness>view.materials.gBlackPanel.roughness+.2&&lid.material.clearcoat===0&&
+      shellSize.x>.72&&shellSize.x<.76&&
       shellSize.z>.050&&shellSize.y>.45&&Math.abs(bounds(shell).max.y-lidBounds.min.y)<1e-6&&!!object('g580-design-box-mount'),
-      {paintedShellM:shellSize.toArray(),lidDepthM:lidBounds.max.z-lidBounds.min.z});
+      {paintedShellM:shellSize.toArray(),lidDepthM:lidBounds.max.z-lidBounds.min.z,lidRoughness:lid.material.roughness});
   }
   if(!ev){const spare=new T.Box3().setFromObject(object('g63-covered-factory-spare')).getSize(new T.Vector3());check('round covered spare remains round after the body proportion fit',Math.abs(spare.x-spare.y)<.0001,{diametersM:[spare.x,spare.y]});}
   rows.push({vehicle:spec.id,checks:tests.length,pass:true,bonnetPeakYM:bn.max.y,sideGlassWidthsM:glass[0],tests});view.dispose();

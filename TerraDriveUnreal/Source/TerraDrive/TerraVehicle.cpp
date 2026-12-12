@@ -27,6 +27,19 @@
 #include "PhysicsEngine/PhysicsSettings.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
 
+float ATerraVehicle::SteeringSpanM()const{
+  // Tandem axles steer around the midpoint of the rear bogie.
+  return AxleCount()==3?AxleOffsetM(0)-(AxleOffsetM(1)+AxleOffsetM(2))*.5f:Wheelbase;
+}
+
+float ATerraVehicle::RearSteering(float FrontAngle,float SpeedMps)const{
+  const float Magnitude=FMath::Abs(SpeedMps);
+  if(Number(TEXT("monsterTruck"),0)>0)return FrontAngle*MonsterRearSteerRatio/(1+Magnitude*.18f);
+  if(VehicleIndex==4)return -FrontAngle*.25f/(1+Magnitude*.15f);
+  if(VehicleIndex==5)return FrontAngle*FMath::Lerp(-.12f,.06f,FMath::Clamp((Magnitude-8)/18,0.f,1.f));
+  return 0;
+}
+
 float ATerraVehicle::Number(const TCHAR *Name, float Default) const {
   double N = Default;
   if (Spec)
@@ -244,7 +257,11 @@ void ATerraVehicle::SelectVehicle(int Index, bool StoreCurrentProfile) {
   for (auto W : Wheels)
     W->SetStaticMesh(LoadObject<UStaticMesh>(
         nullptr, *(TEXT("/Game/Meshes/") + Asset + TEXT("_tire"))));
-  for(auto Rim:Rims)Rim->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,*(TEXT("/Game/Meshes/")+Asset+TEXT("_rim"))));
+  // Each wheel has an unbroken barrel and one outboard spoke casting.
+  // Side-specific parts preserve lettering, dish and the native spin axis.
+  UStaticMesh* LeftRim=LoadObject<UStaticMesh>(nullptr,*(TEXT("/Game/Meshes/")+Asset+TEXT("_rim")));
+  UStaticMesh* RightRim=LoadObject<UStaticMesh>(nullptr,*(TEXT("/Game/Meshes/")+Asset+TEXT("_rim_right")));
+  for(int I=0;I<Rims.Num();++I)Rims[I]->SetStaticMesh(I%2?RightRim:LeftRim);
   if(SuspensionParts.Num()==WheelCount()*4+AxleCount()*2){
     auto *SpringMesh=LoadObject<UStaticMesh>(nullptr,VehicleIndex==4?TEXT("/Game/Meshes/detail_airstrut"):TEXT("/Game/Meshes/detail_coil"));
     for(int I=0;I<WheelCount();++I)SuspensionParts[I*4+2]->SetStaticMesh(SpringMesh);
@@ -707,11 +724,11 @@ void ATerraVehicle::Simulate(float Dt) {
   if (LowRange) TotalTorque *= FMath::Clamp(8.f-FMath::Abs(Speed),0.f,1.f);
   const float SteerAngle =
       Steer * FMath::DegreesToRadians(TireKitSteeringDegrees) / (1 + FMath::Abs(Speed) * .025f) + DamageSteeringOffset();
-  const float RearSteerAngle=Number(TEXT("monsterTruck"),0)>0?SteerAngle*MonsterRearSteerRatio/(1+FMath::Abs(Speed)*.18f):VehicleIndex==4 ? -SteerAngle*.25f/(1+FMath::Abs(Speed)*.15f) : VehicleIndex==5?SteerAngle*FMath::Lerp(-.12f,.06f,FMath::Clamp((FMath::Abs(Speed)-8)/18,0.f,1.f)):0;
+  const float RearSteerAngle=RearSteering(SteerAngle,Speed);
   float TotalLoad = 0;
   ContactCount = 0;
   LastTireForceN = 0;
-  const float SteeringSpan=Axles==3?AxleOffsetM(0)-(AxleOffsetM(1)+AxleOffsetM(2))*.5f:Wheelbase;
+  const float SteeringSpan=SteeringSpanM();
   const float ResponseBodyMass=Chassis->GetMass();
   const FVector BodyInertia=Chassis->GetInertiaTensor()/10000,BodyCenter=Chassis->GetCenterOfMass()/100;
   const FQuat BodyRotation=Chassis->BodyInstance.GetMassSpaceToWorldSpace().GetRotation();

@@ -1,5 +1,6 @@
 // The bead ring, hub and sidewall lettering use different axial datums.
 // Width and tread radius stay on the same 66 x 43 inch physics cylinder.
+import {wheelFace} from './mounted-wheel.mjs';
 import {T,mesh,ring,surface,finishMaterial,lerp} from './reference-vehicle-kit.mjs';
 import {oval,turned,relief,roundRect} from './formed-trim.mjs';
 import {inscription} from './casting.mjs';
@@ -97,12 +98,13 @@ export function monsterWheel(spec,m){
       [1,.390],[1.017,.440],[1.018,.450],[1.009,.455],[.985,.456],[.981,.459],
       [.964,.462],[.881,.462],[.857,.458],[.851,.452],[.862,.433],[.907,.400],[1,.390]
     ],112);
-    lathe(m.dark,'monster-hub-dish',[
+    const hub=wheelFace(g,side);
+    turned(hub,m.dark,'monster-hub-dish',axial,0,0,[
       [.761,.118],[.737,.126],[.712,.112],[.601,.089],[.513,.081],[.450,.101],
       [.384,.108],[.305,.110],[.255,.103]
-    ]);
-    relief(g,m.dark,'monster-drive-flange',axial,oval(0,0,r*.331,r*.331,60),0,w*.127,.076);
-    lathe(m.black,'monster-hub-step',[[.264,.126],[.252,.134],[.159,.134],[.155,.126]]);
+    ].map(([x,d])=>[x*r,d*w]),{n:88});
+    relief(hub,m.dark,'monster-drive-flange',axial,oval(0,0,r*.331,r*.331,60),0,w*.127,.076);
+    turned(hub,m.black,'monster-hub-step',axial,0,0,[[.264,.126],[.252,.134],[.159,.134],[.155,.126]].map(([x,d])=>[x*r,d*w]),{n:88});
     for(let i=0;i<40;i++){
       const a=i*Math.PI/20,u=r*.921*Math.cos(a),v=r*.921*Math.sin(a);
       relief(g,m.dark,'monster-bead-washer',axial,oval(u,v,.009,.009,12),w*.461,w*.464,.10);
@@ -110,8 +112,8 @@ export function monsterWheel(spec,m){
     }
     for(let i=0;i<8;i++){
       const a=i*Math.PI/4,u=r*.395*Math.cos(a),v=r*.395*Math.sin(a);
-      relief(g,m.black,'monster-drive-seat',axial,oval(u,v,.020,.020,20),w*.099,w*.114,.119);
-      relief(g,m.satinMetal,'monster-drive-lug',axial,oval(u,v,.013,.013,6),w*.113,w*.126,.09);
+      relief(hub,m.black,'monster-drive-seat',axial,oval(u,v,.020,.020,20),w*.099,w*.114,.119);
+      relief(hub,m.satinMetal,'monster-drive-lug',axial,oval(u,v,.013,.013,6),w*.113,w*.126,.09);
     }
   }
   g.name='monster-deep-25in-beadlock-wheel';

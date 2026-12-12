@@ -135,7 +135,16 @@ for(const s of [-1,1]){
   exhaustDepthM.push(bore.distance-rim.distance);
  }
  for(const axle of [-1.503,1.503]){
-  const flare=probe([s*1.6,URUS.tireRadius+.460,axle],[-s,0,0])[0];
+  // The previous sample at +460 mm now lies inside the jounce path.
+  // It must reach an inboard splash shield. Check the carbon return
+  // both at the crown and on either shoulder above that opening.
+  const inside=probe([s*1.6,URUS.tireRadius+.460,axle],[-s,0,0])[0];
+  assert.equal(inside?.object.name,'urus-wheelhouse-splash-shield','open well under the crown');
+  for(const dz of [-.225,.225]){
+    const flank=probe([s*1.6,URUS.tireRadius+.474,axle+dz],[-s,0,0])[0];
+    assert.equal(flank?.object.name,'urus-formed-carbon-wheel-arch','visible forward and rear flare returns');
+  }
+  const flare=probe([s*1.6,URUS.tireRadius+.528,axle],[-s,0,0])[0];
   assert.equal(flare?.object.name,'urus-formed-carbon-wheel-arch','each flare faces outward and is fitted to its wheel well');
   const bounds=new T.Box3().setFromBufferAttribute(flare.object.geometry.attributes.position);
   const halfWidth=s<0?-bounds.min.x:bounds.max.x;

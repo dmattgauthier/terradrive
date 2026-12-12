@@ -228,7 +228,7 @@ export function nprDoor(g,m,map,s,window,pull,lower){
     inscription(g,m.badge,'exp98-'+name,(x,y,d)=>plaque(u+x,y,d+.005),word,w,.022,
       {gap:.134,depth:.0018,bevel:.00023});
   }
-  const marker=(u,v,d)=>map(2.185-s*u,.882+v,d);
+  const marker=(u,v,d)=>map(2.222-s*u,.980+v,d);
   relief(g,m.rubber,'exp98-side-lamp-seat',marker,roundRect(0,0,.185,.096,.024),-.002,.015,.055);
   for(const a of [-1,1]){
     relief(g,m.satinMetal,'exp98-side-lamp-bowl',marker,roundRect(a*.045,0,.078,.061,.014),.011,.019,.054);
@@ -252,9 +252,9 @@ export function nprDoor(g,m,map,s,window,pull,lower){
   const mud=(y,z,x)=>[s*x,y,z];
   surface(g,m.rubber,12,16,(u,v)=>mud(.309+.476*v,1.058-.096*(1-v)**2-.023*u,.667+u*.326),s<0);
   for(let j=0;j<5;j++)line(g,m.black,[[s*(.69+j*.068),.313,.962-.005*j],[s*(.69+j*.068),.417,1.002-.005*j]],.004);
-  box(g,m.dark,[s*.964,.678,2.270],[.087,.056,.218],.012);
-  box(g,m.amber,[s*1.007,.683,2.259],[.019,.029,.121],.007);
-  line(g,m.dark,[[s*.973,.692,2.202],[s*.973,.541,2.259],[s*.973,.541,2.473],[s*.973,.709,2.473]],.014);
+  box(g,m.dark,[s*.964,.678,2.318],[.087,.056,.218],.012);
+  box(g,m.amber,[s*1.007,.683,2.302],[.019,.029,.121],.007);
+  line(g,m.dark,[[s*.973,.692,2.242],[s*.973,.541,2.259],[s*.973,.541,2.473],[s*.973,.709,2.473]],.014);
   for(let j=0;j<5;j++)line(g,m.grille,[[s*.805,.540,2.255+j*.049],[s*.977,.540,2.255+j*.049]],.009);
   line(g,m.dark,[[s*.806,.538,2.245],[s*.806,.538,2.481]],.013);
   // NPR mirror. A swinging lower arm and upper U brace meet a single case.

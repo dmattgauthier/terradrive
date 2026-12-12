@@ -65,7 +65,6 @@ bool IntersectsTireSweep(const FBodyTriangle& Triangle,TConstArrayView<FPlane> P
 bool StockWheelClears(const ATerraVehicle* V,int WheelIndex,const TArray<FBodyTriangle>& Body,
     const TerraTireProbeValidation::FMeshEnvelope& Envelope,double BumpCM,double ReboundCM,
     const FStockClearanceTarget& Target){
-  const bool RearOnly=Target.SlotField!=nullptr;
   const auto* Wheel=V->Wheels[WheelIndex].Get();
   const FVector Center=V->GetActorTransform().InverseTransformPosition(Wheel->GetComponentLocation());
   const FVector Scale=Wheel->GetComponentTransform().GetScale3D().GetAbs();
@@ -76,9 +75,9 @@ bool StockWheelClears(const ATerraVehicle* V,int WheelIndex,const TArray<FBodyTr
     Envelope.RadiusCM*FMath::Max(Scale.X,Scale.Z));
   const double HalfWidth=FMath::Max(Extent.Y,Envelope.HalfWidthCM*Scale.Y);
   const bool Front=WheelIndex<2;
-  const float Span=V->AxleOffsetM(0)-V->AxleOffsetM(1);
+  const float Span=V->SteeringSpanM();
   const float FrontLock=FMath::DegreesToRadians(V->TireKitSteeringDegrees);
-  const float RearLock=RearOnly?FrontLock*ATerraVehicle::MonsterRearSteerRatio:0;
+  const float RearLock=V->RearSteering(FrontLock,0);
   const float AxleLock=Front?FrontLock:RearLock,OtherLock=Front?RearLock:FrontLock;
   const float LateralOffset=Center.Y*.01f,SignedSpan=Front?Span:-Span;
   const float Left=TerraSim::AckermannAngle(-AxleLock,-OtherLock,LateralOffset,SignedSpan);
@@ -176,18 +175,21 @@ void CheckStockTireClearance(ATerraVehicle* V,const FJsonObject& Spec,const FSto
     V->UpgradeStage(TerraSim::Tires)==0&&V->UpgradeStage(TerraSim::Wheels)==0&&
     V->UpgradeStage(TerraSim::Suspension)==0&&TerraTireProbeValidation::Load()&&TerraTireProbeValidation::Matches(V);
   const auto Envelope=TerraTireProbeValidation::MeshEnvelope(V);
-  const bool CookedTargetReady=!Triangles.IsEmpty()&&(!RearOnly||
-    (TargetSlots.Num()==Target.SlotCount&&MatchedSlots.Num()==Target.SlotCount&&Envelope.RadiusCM>0&&Envelope.HalfWidthCM>0));
-  for(int I=RearOnly?2:0;I<4;++I){
+  const bool CookedTargetReady=!Triangles.IsEmpty()&&Envelope.RadiusCM>0&&Envelope.HalfWidthCM>0&&
+    (!RearOnly||(TargetSlots.Num()==Target.SlotCount&&MatchedSlots.Num()==Target.SlotCount));
+  const FString ModelId=Spec.GetStringField(TEXT("id"));
+  const bool Coupe=ModelId==TEXT("subaru-22b-sti");
+  for(int I=RearOnly?2:0;I<V->WheelCount();++I){
     const double BumpCM=V->BumpTravel(I<2)*100;
     const double ReboundCM=V->ReboundTravel(I/2)*100;
-    // The coupe's travel is measured between the unloaded and compressed
-    // limits. Check the installed suspension as well as the body clearance.
-    const bool Stroke=RearOnly||FMath::IsNearlyEqual(ReboundCM+BumpCM,18.,.01);
+    // Keep the coupe's independent 180 mm stroke assertion in addition
+    // to the per-axle checks below and the full-body triangle sweeps.
+    const bool Stroke=!Coupe||FMath::IsNearlyEqual(ReboundCM+BumpCM,18.,.01);
     const bool Pass=FactoryTires&&CookedTargetReady&&BumpCM>0&&ReboundCM>0&&Stroke&&
       StockWheelClears(V,I,Triangles,Envelope,BumpCM,ReboundCM,Target);
     const FString Label=RearOnly?FString::Printf(TEXT("stock Grave Digger rear tire %d clears cooked %s by 5 mm through full travel and steering"),I,Target.Name):
-      FString::Printf(TEXT("stock 22B tire %d clears cooked body by 5 mm over 180 mm total travel and full steering"),I);
+      Coupe?FString::Printf(TEXT("stock 22B tire %d clears cooked body by 5 mm over 180 mm total travel and full steering"),I):
+      FString::Printf(TEXT("stock %s tire %d clears cooked body by 5 mm through full travel and steering"),*ModelId,I);
     Check(Label,Pass,(BumpCM+ReboundCM)*10);
   }
 }
@@ -214,7 +216,7 @@ void CheckStockGeometry(ATerraVehicle* V,const FJsonObject& Spec,
   const TSharedPtr<FJsonObject>* Turn=nullptr;
   if(Spec.TryGetObjectField(TEXT("turningCircle"),Turn)){
     const float Front=FMath::DegreesToRadians(V->TireKitSteeringDegrees);
-    const float Rear=V->VehicleIndex==4?-.25f*Front:0.f;
+    const float Rear=V->RearSteering(Front,0);
     const float Span=V->AxleOffsetM(0)-V->AxleOffsetM(1);
     const float Outside=TerraSim::AckermannAngle(Front,Rear,-.5f*V->AxleTrackM(0),Span);
     const float Run=Span*FMath::Tan(Front)/(FMath::Tan(Front)-FMath::Tan(Rear));
@@ -438,10 +440,15 @@ bool Tick(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bool,float)
     if(Id==TEXT("grave-digger")){
       CheckStockTireClearance(V,*Spec,{TEXT("exhaust"),TEXT("exhaustSlots"),2},Check);
       CheckStockTireClearance(V,*Spec,{TEXT("rear reservoirs"),TEXT("rearReservoirSlots"),3},Check);
-    }else if(Id==TEXT("subaru-22b-sti")){
-      CheckStockTireClearance(V,*Spec,{TEXT("body"),nullptr,0},Check);
     }
-    Test(TEXT("body and independent rim meshes are cooked"),V->Body->GetStaticMesh()&&V->Rims[0]->GetStaticMesh());
+    CheckStockTireClearance(V,*Spec,{*Id,nullptr,0},Check);
+    bool Mounted=V->Body->GetStaticMesh()&&V->Rims.Num()==V->WheelCount();
+    for(int I=0;I<V->Rims.Num();++I){
+      const auto* Rim=V->Rims[I]->GetStaticMesh().Get();
+      const FString Expected=Spec->GetStringField(TEXT("asset"))+(I%2?TEXT("_rim_right"):TEXT("_rim"));
+      Mounted&=Rim&&Rim->GetName()==Expected;
+    }
+    Test(TEXT("body and independent rim meshes are cooked"),Mounted);
     Test(TEXT("fuel capacity is finite and positive"),FMath::IsFinite(V->FuelCapacityGallons())&&V->FuelCapacityGallons()>1,V->FuelCapacityGallons());
     if(Model==10){
       Test(TEXT("factory fixed 4H retains front and rear shaft coupling"),V->DriveCapabilities().Permanent&&V->HasRigidTransfer()&&!V->HasCenterLocker()&&V->DrivenWheel(0)&&V->DrivenWheel(2));

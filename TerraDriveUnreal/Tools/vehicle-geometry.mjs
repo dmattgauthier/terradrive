@@ -114,7 +114,7 @@ function interpolate(stations, z, index) {
 /** Crowned bonnet/deck and gently convex side panels, with real open wheel wells. */
 function lowerShell(parent, material, stations, wheelbase, wheelRadius, bottom, wheelY, crown = 0.028, bulge = 0.025, shoulder = 0.055, options = {}) {
   const firstChild = parent.children.length;
-  const minZ = stations[0][0], maxZ = stations[stations.length - 1][0], segments = Math.ceil((maxZ - minZ) / 0.04);
+  const minZ = stations[0][0], maxZ = stations[stations.length - 1][0], segments = Math.ceil((maxZ - minZ) / (options.step??.04));
   const topSection = (rear, front, side = 0) => {
     if (front - rear < .001) return;
     surface(parent, material, side ? 5 : 22, Math.max(2, Math.ceil((front - rear) / .04)), (u, v) => {
@@ -131,12 +131,14 @@ function lowerShell(parent, material, stations, wheelbase, wheelRadius, bottom, 
     const z = THREE.MathUtils.lerp(minZ, maxZ, u), a = v * Math.PI / 2, width = interpolate(stations, z, 1), y = interpolate(stations, z, 2);
     return [side * (width - shoulder + Math.sin(a) * shoulder), y - shoulder + Math.cos(a) * shoulder, z];
   }, side < 0);
-  for (const side of [-1, 1]) surface(parent, material, segments, 10, (u, v) => {
+  for (const side of [-1, 1]) surface(parent, material, segments, options.sideRows??10, (u, v) => {
     const z = THREE.MathUtils.lerp(minZ, maxZ, u), top = interpolate(stations, z, 2) - shoulder, width = interpolate(stations, z, 1);
     let low = bottom;
     for (const axle of [-wheelbase / 2, wheelbase / 2]) {
       const dz = z - axle;
-      if (Math.abs(dz) < wheelRadius) low = Math.max(low, wheelY + Math.sqrt(Math.max(0, wheelRadius * wheelRadius - dz * dz)));
+      if (Math.abs(dz) < wheelRadius) low = Math.max(low, wheelY + (options.archHeight
+        ? options.archHeight*Math.sqrt(Math.max(0,1-(dz/wheelRadius)**2))
+        : Math.sqrt(Math.max(0,wheelRadius*wheelRadius-dz*dz))));
     }
     low = Math.min(top - 0.012, low);
     const y = THREE.MathUtils.lerp(low, top, v), physicalHeight = clamp((y - bottom) / (top - bottom), 0, 1);

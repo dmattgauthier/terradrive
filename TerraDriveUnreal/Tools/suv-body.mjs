@@ -66,7 +66,7 @@ export function buildSUV(view, geometry, bronco) {
       const side=sideIndex?1:-1,zSteps=156,rows=[.50,.52,...Array.from({length:43},(_,i)=>.54+i*.014),1.135,1.151,1.17,1.19,1.21,1.24,1.28],positions=[],normals=[],uvs=[],indices=[];
       for(const level of rows)for(let j=0;j<=zSteps;j++){
         const z=THREE.MathUtils.lerp(tail,nose,j/zSteps),upper=interpolate(stations,z,2)-shoulder;
-        let low=.50;for(const axle of [r,f]){const dz=z-axle;if(Math.abs(dz)<.494)low=Math.max(low,.435+Math.sqrt(Math.max(0,.494**2-dz**2)));}
+        let low=.50;for(const axle of [r,f]){const dz=z-axle;if(Math.abs(dz)<.506)low=Math.max(low,.476+Math.sqrt(Math.max(0,.506**2-dz**2)));}
         const y=clamp(level,Math.min(low,upper-.012),upper),epsilon=.00005,x=skinX(y,z,side);
         const dy=(skinX(y+epsilon,z,side)-skinX(y-epsilon,z,side))/(2*epsilon),dz=(skinX(y,z+epsilon,side)-skinX(y,z-epsilon,side))/(2*epsilon),normal=v3(side,-dy,-dz).normalize();
         positions.push(side*x,y,z);normals.push(normal.x,normal.y,normal.z);uvs.push(j/zSteps,(y-.5)/.651);
@@ -517,13 +517,24 @@ export function buildSUV(view, geometry, bronco) {
     if(!bronco){
       for(const x of [plateX-.039,plateX+.039])
         roundedBox(g,m.lens,x,plateY+.087,plateZ-.028,.020,.006,.010,.002);
-      const hook=curvedLine(g,m.redPaint,[[-.535,.472,tail+.025],[-.535,.403,tail-.032],
-        [-.535,.398,tail-.128],[-.535,.416,tail-.185],[-.535,.455,tail-.199],[-.535,.478,tail-.177]],.013);
+      // The North American JL has the single recovery point on the
+      // driver's rail and the stainless outlet underneath the other end.
+      const x=.504;
+      const hook=curvedLine(g,m.redPaint,[[x,.503,tail+.025],[x,.403,tail-.032],
+        [x,.396,tail-.128],[x,.401,tail-.185],[x,.435,tail-.193],[x,.456,tail-.169]],.015);
       hook.name='wrangler-forged-rear-recovery-hook';
-      roundedBox(g,m.dark,-.535,.464,tail+.006,.085,.074,.116,.009);
+      roundedBox(g,m.dark,x,.464,tail+.006,.088,.076,.116,.009);
     }else{
-      const hook=new THREE.Mesh(new THREE.TorusGeometry(.046,.013,8,24,Math.PI*1.55),m.dark);
-      hook.rotation.x=Math.PI/2;finish(hook,g,-.578,.416,tail-.113);
+      for(const side of [-1,1]){
+        const x=side*.461;
+        roundedBox(g,m.dark,x,.448,tail-.070,.112,.068,.196,.011);
+        curvedLine(g,m.dark,[[x-.033,.424,tail-.049],[x-.043,.397,tail-.089],
+          [x-.037,.391,tail-.145],[x,.390,tail-.161],[x+.037,.391,tail-.145],
+          [x+.043,.397,tail-.089],[x+.033,.424,tail-.049]],.014)
+          .name='badlands-rear-recovery-loop';
+        for(const z of [tail-.010,tail-.119])
+          cylinder(g,m.satinMetal,x,.409,z,.011,.012,'y',6);
+      }
     }
     // Angled lower protection panel with folded edges; no floating horizontal slab.
     surface(g,m.dark,30,10,(u,v)=>[(u*2-1)*THREE.MathUtils.lerp(.52,.66,v),THREE.MathUtils.lerp(.398,.519,v),THREE.MathUtils.lerp(nose-.243,nose+.156,v)],true);
@@ -825,8 +836,9 @@ function buildSUVCabin(view,geometry,{bronco,half,belt,top,roofHalf,tail,roofFro
   roundedBox(g,soft,0,.864,-.460,.205,.076,.270,.032);
   // Separate front/rear molded cards follow each real door opening.
   for(const side of [-1,1])for(const [front,rear] of [[.542,-.422],[-.482,-1.182]]){
-    const cardX=side*(half-.050),centerZ=(front+rear)/2,cardTop=belt+.009;
-    const contour=roundedOutline([[front,.650,0],[front,cardTop-.026,0],[rear,cardTop,0],[rear,.652,0]],.041).map(([z,y])=>[z,y]);
+    const cardX=side*(half-.050),centerZ=(front+rear)/2+(front<0?.072:0),cardTop=belt+.009;
+    const bottom=front<0?[[rear,.897,0],[rear+.174,.718,0],[rear+.242,.652,0]]:[[rear,.652,0]];
+    const contour=roundedOutline([[front,.650,0],[front,cardTop-.026,0],[rear,cardTop,0],...bottom],.041).map(([z,y])=>[z,y]);
     const positions=contour.map(([z,y])=>[cardX,y,z]);polygon(g,trim,positions);
     const upper=Array.from({length:25},(_,i)=>[side*(half-.053),cardTop-.044+.010*i/24,THREE.MathUtils.lerp(front-.027,rear+.027,i/24)]);
     curvedLine(g,soft,upper,.013);
@@ -835,9 +847,10 @@ function buildSUVCabin(view,geometry,{bronco,half,belt,top,roofHalf,tail,roofFro
     roundedBox(g,m.black,side*(half-.067),belt-.108,pullZ,.015,.067,.106,.016);
     curvedLine(g,m.grille,[[side*(half-.078),belt-.083,pullZ+.042],[side*(half-.078),belt-.083,pullZ-.034],[side*(half-.078),belt-.125,pullZ-.034]],.005);
     // Map pocket has a thin lip and inset mesh, not another solid block.
-    roundedBox(g,m.black,side*(half-.064),.756,centerZ-.045,.014,.137,(front-rear)*.69,.020);
-    for(let i=0;i<14;i++)line(g,trim,[side*(half-.074),.703,centerZ-.045+(i-6.5)*(front-rear)*.044],[side*(half-.074),.810,centerZ-.045+(i-6.5)*(front-rear)*.044],.0015);
-    line(g,bronco?accent:soft,[side*(half-.081),.824,centerZ-.045-(front-rear)*.325],[side*(half-.081),.824,centerZ-.045+(front-rear)*.325],.003);
+    const pocket=front<0?.454:front-rear;
+    roundedBox(g,m.black,side*(half-.064),.756,centerZ-.045,.014,.137,pocket*.69,.006);
+    for(let i=0;i<14;i++)line(g,trim,[side*(half-.074),.703,centerZ-.045+(i-6.5)*pocket*.044],[side*(half-.074),.810,centerZ-.045+(i-6.5)*pocket*.044],.0015);
+    line(g,bronco?accent:soft,[side*(half-.081),.824,centerZ-.045-pocket*.325],[side*(half-.081),.824,centerZ-.045+pocket*.325],.003);
   }
   // Visible inner roof skin, padded rails, removable-panel latches and mirror.
   roundedBox(g,trim,0,top-.058,(tail+roofFront)/2,(roofHalf-.065)*2,.023,roofFront-tail-.100,.012);

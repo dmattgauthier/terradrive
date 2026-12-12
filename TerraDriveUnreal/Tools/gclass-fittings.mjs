@@ -7,10 +7,10 @@ import {mercedesStar} from './mercedes-stars.mjs';
 
 // The opening follows the crease in the outer face. D is distance along
 // the truck from the wheel centre. The long straight sides end in a shoe.
-const inner=[[0,.884],[.145,.882],[.235,.875],[.288,.860],[.329,.829],
-  [.363,.779],[.509,.500],[.535,.449],[.570,.398]];
-const outer=[[0,.955],[.147,.953],[.244,.944],[.316,.923],[.371,.881],
-  [.418,.813],[.566,.532],[.593,.480],[.626,.398]];
+const inner=[[0,.913],[.145,.911],[.235,.904],[.288,.887],[.329,.854],
+  [.363,.799],[.509,.507],[.535,.450],[.570,.398]];
+const outer=[[0,.984],[.147,.982],[.244,.973],[.316,.950],[.371,.904],
+  [.418,.833],[.566,.539],[.593,.481],[.626,.398]];
 
 export function electricOpening(z){
   const d=Math.abs(Math.abs(z)-1.445);
@@ -495,7 +495,7 @@ export function electricUndertray(g,m){
   // Inset the axle ends of the battery protector between the rear
   // sidewalls and behind the steering sweep. Maintain the lower datum.
   const profile=[[-1.452,.587],[-1.020,.596],[-.920,.636],[-.839,.733],
-    [.775,.733],[.852,.665],[.995,.514],[1.281,.462]];
+    [.775,.733],[.852,.661],[.973,.494],[1.104,.407],[1.281,.397]];
   const width=z=>station(profile,z,1);
   const map=(u,v,d)=>[u,.257-d,v];
   for(const upper of [false,true]){

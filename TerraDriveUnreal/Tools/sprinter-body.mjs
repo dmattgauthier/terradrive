@@ -1,4 +1,5 @@
 // Native-only coachwork fork; browser source remains immutable.
+import {floorPressing} from './formed-floor.mjs';
 import {sprinterBlades,sprinterFlank,sprinterRear,sprinterBumper,cargoBox} from './sprinter-trim.mjs';
 import {moldedOptic,opticFace} from './vehicle-optics.mjs';
 export function buildSprinter(view, geometry) {
@@ -76,7 +77,7 @@ export function buildSprinter(view, geometry) {
       const pressedEdge=.0055*Math.exp(-(((Math.abs(x)-edge+.038)/.030)**2));
       return (.024*center+.016*(1-(x/w)**2)**2+pressedEdge)*fade;
     };
-    const vanSkin=lowerShell(g,m.paint,bodyStations,wb,.426,.442,.394,.024,.015,.055,{cabin:{rear:tail+.042,front:2.170,half:.875}});
+    const vanSkin=lowerShell(g,m.paint,bodyStations,wb,.469,.442,.407,.024,.015,.055,{archHeight:.497,sideRows:56,step:.027,cabin:{rear:tail+.042,front:2.170,half:.875}});
     // The bonnet's stamped center and shoulder rolls belong to its continuous
     // sheet. Rebuild only that small top grid, before clipping the fascia, so
     // the grille, headlamps, seams and cowl share the same curved surface.
@@ -334,16 +335,35 @@ export function buildSprinter(view, geometry) {
         // The W906 has a broad stamped arch shoulder, not a round pipe around
         // its tires. Roll its edge outward and feather it into the side skin.
         surface(g,m.paint,100,14,(u,v)=>{
-          const a=Math.PI*u, rr=.429+v*.092, arc=Math.sin(a);
+          const a=Math.PI*u, rx=.462+v*.062,ry=.487+v*.035, arc=Math.sin(a);
           const edge=.018*(1-v)+.017*Math.sin(v*Math.PI), endFade=.36+.64*Math.sqrt(Math.max(0,arc));
-          return [side*(half+edge*endFade),.393+arc*rr,az+Math.cos(a)*rr];
+          return [side*(half+edge*endFade),.407+arc*ry,az+Math.cos(a)*rx];
         },side>0);
-        const pts=[]; for(let i=0;i<=46;i++){const a=Math.PI-i*Math.PI/46;pts.push([side*(half+.018),.393+Math.sin(a)*.430,az+Math.cos(a)*.430]);}
+        const pts=[]; for(let i=0;i<=46;i++){const a=Math.PI-i*Math.PI/46;pts.push([side*(half+.018),.407+Math.sin(a)*.489,az+Math.cos(a)*.463]);}
         curvedLine(g,m.paint,pts,.005);
-        surface(g,m.black,28,3,(u,v)=>{const a=Math.PI*u;return [side*(0.793+v*0.18),0.393+Math.sin(a)*0.419,az+Math.cos(a)*0.419];});
-        const inner=[];for(let i=0;i<=30;i++){const a=Math.PI-i*Math.PI/30;inner.push([side*.775,.393+Math.sin(a)*.419,az+Math.cos(a)*.419]);}
+        const innerX=az>0?.449:.683;
+        const well=a=>[.407+Math.sin(a)*.486,az+Math.cos(a)*.461];
+        surface(g,m.black,54,4,(u,v)=>[side*THREE.MathUtils.lerp(innerX,half+.015,v),...well(Math.PI*u)],side>0);
+        const inner=[];
+        for(let i=0;i<=54;i++)inner.push([side*innerX,...well(Math.PI-i*Math.PI/54)]);
         polygon(g,m.black,inner);
-        roundedBox(g,m.black,side*0.903,0.408,az-0.414,0.246,0.248,0.029,0.006);
+        roundedBox(g,m.black,side*.903,.408,az-.464,.246,.248,.029,.006);
+      }
+      // The bottom fold of each quarter turns back up behind the sill.
+      // Leave the mudflap return and both wheel mouths completely open.
+      for(const [start,end,xIn] of [[-2.958,r-.477,.809],[r+.479,f-.483,.797],[f+.486,2.692,.721]]){
+        const point=(z,v)=>{
+          const y=.442+.017*Math.sin(Math.PI*v/2)**2+.084*THREE.MathUtils.smoothstep(v,.63,1);
+          const x=THREE.MathUtils.lerp(Math.abs(paintSide(side,.442,z))+.001,xIn,v);
+          return [side*x,y,z];
+        };
+        surface(g,m.paint,Math.max(15,Math.ceil((end-start)/.048)),12,(u,v)=>point(THREE.MathUtils.lerp(start,end,u),v),side<0);
+        for(const z of [start,end]){
+          surface(g,m.black,14,4,(u,v)=>{
+            const p=point(z,u);
+            return [p[0],THREE.MathUtils.lerp(p[1],.612,v),z];
+          },(z===start)===(side<0));
+        }
       }
       // Short-arm standard mirrors, split main/convex glass, mounted to the cab.
       // Period W906 manufacturer dimensions: 2426mm including standard mirrors.
@@ -711,7 +731,7 @@ export function buildSprinter(view, geometry) {
     // handle unlike the shaped commercial-van armrest and pull pocket.
     for(const side of [-1,1]){
       const cardX=(ignored,y,extra=0,z=0)=>side*(.907-.036*THREE.MathUtils.smoothstep(z,1.64,2.06)-.012*Math.sin(clamp((y-.61)/.78,0,1)*Math.PI)+extra);
-      const cardContour=roundedOutline([[0,.625,.576],[0,.625,1.371],[0,.929,1.710],[0,1.257,2.033],[0,1.359,2.033],[0,1.367,.639]],.046,8);
+      const cardContour=roundedOutline([[0,.625,.576],[0,.625,1.349],[0,.929,1.661],[0,1.257,2.033],[0,1.359,2.033],[0,1.367,.639]],.046,8);
       const pull=roundedOutline([[0,1.095,1.015],[0,1.095,1.315],[0,1.268,1.445],[0,1.283,1.214]],.027,8);
       const bin=roundedOutline([[0,.726,.673],[0,.718,1.334],[0,.935,1.571],[0,.954,.682]],.035,8);
       const card=new THREE.Shape();cardContour.forEach(([,y,z],i)=>card[i?'lineTo':'moveTo'](-z,y));card.closePath();
@@ -738,8 +758,8 @@ export function buildSprinter(view, geometry) {
       }
       // A short textured sill belongs to each cab door, while the existing
       // passenger sliding-door step remains in its original position.
-      roundedBox(g,m.black,side*.895,.568,1.074,.145,.036,.861,.008);
-      for(let i=0;i<13;i++)roundedBox(g,m.grille,side*.895,.588,.718+i*.059,.103,.004,.013,.001);
+      roundedBox(g,m.black,side*.856,.568,1.003,.145,.036,.725,.008);
+      for(let i=0;i<13;i++)roundedBox(g,m.grille,side*.856,.588,.711+i*.051,.103,.004,.013,.001);
     }
     // W906 uses tall rectangular registers, not the round SUV outlets in the
     // generic cabin. Remove just those four register assemblies before adding
@@ -794,16 +814,25 @@ export function buildSprinter(view, geometry) {
     line(g,m.black,[.462,1.370,1.612],[.462,1.312,1.865],.033);
     // Fitted rubber toe-board and floor covering meet beneath the dash. The
     // material remains separate from exterior paint and ends at the cab sill.
-    surface(g,m.black,34,15,(u,v)=>{
-      const x=(u*2-1)*.835,y=THREE.MathUtils.lerp(.568,1.274,v);
+    // The front tubs rise through the toe boards either side of the
+    // transmission tunnel. The pedal mat turns up next to each box.
+    const toeY=(x,z)=>{
+      const a=Math.abs(x);
+      const base=.561+.115*THREE.MathUtils.smoothstep(z,1.826,2.061);
+      const lip=THREE.MathUtils.smoothstep(a,.426,.483);
+      const cut=Math.min(1,Math.abs(z-f)/.495);
+      return base+lip*Math.max(0,.409+.499*Math.sqrt(1-cut*cut)-base);
+    };
+    surface(g,m.black,78,15,(u,v)=>{
+      const x=(u*2-1)*.835,y=THREE.MathUtils.lerp(toeY(x,2.008),1.274,v);
       return [x,y,2.071-.045*Math.sin(v*Math.PI)-.029*(x/.835)**2];
     },true);
-    surface(g,m.black,34,22,(u,v)=>{
-      const x=(u*2-1)*.835,z=THREE.MathUtils.lerp(1.286,2.061,v);return [x,.561+.115*THREE.MathUtils.smoothstep(z,1.826,2.061),z];
+    surface(g,m.black,78,39,(u,v)=>{
+      const x=(u*2-1)*.835,z=THREE.MathUtils.lerp(1.286,2.061,v);return [x,toeY(x,z),z];
     },true);
-    for(const side of [-1,1])for(let i=0;i<7;i++)surface(g,m.interior,16,1,(u,v)=>{
-      const z=THREE.MathUtils.lerp(1.465,1.985,u),x=side*(.260+i*.066)+(v-.5)*.004;
-      return [x,.5628+.115*THREE.MathUtils.smoothstep(z,1.826,2.061),z];
+    for(const side of [-1,1])for(let i=0;i<7;i++)surface(g,m.interior,26,1,(u,v)=>{
+      const z=THREE.MathUtils.lerp(1.465,1.985,u),x=side*(.172+i*.042)+(v-.5)*.004;
+      return [x,toeY(x,z)+.0018,z];
     });
     // A fitted short cab headliner, stowed sun visors and a real mirror support
     // provide scale inside the tall windscreen without blocking the glass.
@@ -832,7 +861,10 @@ export function buildSprinter(view, geometry) {
     roundedBox(g,m.black,0,2.121,1.596,.226,.079,.033,.015);
     roundedBox(g,m.chrome,0,2.121,1.577,.201,.055,.006,.002);
     cargoBox(g,m,r);
-    roundedBox(g,m.interior,0,0.58,-1.32,1.79,0.035,3.15,0.010);
+    floorPressing(g,m.interior,'w906-load-floor',[
+      [-2.895,.895,.58],[r-.471,.895,.58],[r-.406,.692,.58],
+      [r+.406,.692,.58],[r+.471,.895,.58],[.255,.895,.58]
+    ],.035);
     // The old fascia construction added its bumper depth outside a nominal
     // body length. Calibrate the exterior overhangs to the 2016 drawing while
     // leaving both wheel apertures, cab, mirrors and the recovery datum fixed.

@@ -195,13 +195,19 @@ export function cargoBox(g,m,axle){
       const t=Math.PI*i/30;
       return [Math.cos(t)*.492,.607+.317*Math.sin(t)**.72];
     });
-    loft(g,m.interior,'w906-wheel-box',[[-.024,1],[.179,1],[.207,.968],[.228,.917],[.231,.866]]
-      .map(([d,k])=>tub.map(([z,y])=>[s*(.943-d),.607+(y-.607)*k,axle+s*z*k])));
-    relief(g,m.interior,'w906-wheel-box-end',shell(axle,.607),
-      tub.map(([z,y])=>[z*.866,(y-.607)*.866]),.226,.234,.008);
+    // Open across the underside. A closed ring here would stretch a
+    // horizontal band through the tread above the cargo floor.
+    const shells=[[-.024,1],[.200,1],[.227,.968],[.244,.917],[.249,.866]];
+    geo.surface(g,m.interior,tub.length-1,shells.length-1,(u,v)=>{
+      const [d,k]=shells[Math.round(v*(shells.length-1))];
+      const [z,y]=tub[Math.round(u*(tub.length-1))];
+      return [s*(.943-d),.594+(y-.607)*k,axle+s*z*k];
+    }).name='w906-wheel-box';
+    relief(g,m.interior,'w906-wheel-box-end',shell(axle,.594),
+      tub.map(([z,y])=>[z*.866,(y-.607)*.866]),.246,.253,.008);
     for(const offset of [-.162,.162]){
       const p=shell(axle+offset,.744);
-      relief(g,m.black,'w906-tub-bead',p,roundRect(0,0,.039,.194,.016),.228,.237,.34);
+      relief(g,m.black,'w906-tub-bead',p,roundRect(0,0,.039,.194,.016),.248,.256,.34);
     }
     const head=(z,y)=>(u,v,d)=>{
       const h=y+v,base=.930-.079*(h-1.445);

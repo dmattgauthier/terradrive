@@ -73,11 +73,21 @@ export function vehicleAdditions(spec){
     }
     box(equipment,steel,[0,lightY,lightZ],[half*1.3,.095,.11]);
     for(let i=0;i<12;i++)box(equipment,amber,[(i-5.5)*half*.10,lightY,lightZ+.058],[half*.075,.065,.018]);
+  }else if(spec.bodyStyle==='sedan'){
+    // Push fasteners and returned jambs beneath the Sport valance. Its
+    // exterior stays smooth between the reflectors and the turned exhaust.
+    for(const x of [-.44,-.217,0,.217,.44]){
+      const z=-2.141+offset,y=.262+.004*(x/.44)**2-datum;
+      box(equipment,rubber,[x,y+.022,z],[.054,.048,.071]);
+      add(equipment,new THREE.CylinderGeometry(.014,.014,.007,18),rubber,[x,y,z]);
+      add(equipment,new THREE.CylinderGeometry(.006,.006,.008,6),steel,[x,y-.004,z]);
+    }
+    for(const side of [-1,1]){
+      const edge=box(equipment,rubber,[side*.433,.275-datum,-2.093+offset],[.038,.045,.204]);
+      edge.rotation.x=-.262;
+    }
   }else{
-    // Sport sedan keeps road hardware: a shaped lower splitter and rear diffuser.
-    // The Civic already has its continuous, body-following molded lip in the
-    // coachwork. A second straight equipment bar protruded beyond that shape.
-    if(spec.bodyStyle!=='sedan')for(let i=0;i<24;i++){
+    for(let i=0;i<24;i++){
       const x0=(i/24*2-1)*.93,x1=((i+1)/24*2-1)*.93;
       const p=x=>[x,.282-datum,2.5685-.18*(Math.abs(x)/.99)**2+offset];
       rod(equipment,rubber,p(x0),p(x1),.008,8);

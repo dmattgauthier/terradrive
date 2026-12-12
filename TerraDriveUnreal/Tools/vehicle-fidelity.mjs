@@ -1,5 +1,6 @@
 // Native-only factory detail pass. The supplied browser rig remains untouched.
 // References, trim exclusions and measured envelopes: docs/vehicle-model-research.md.
+import {wheelFace} from './mounted-wheel.mjs';
 import {removableSUVWheel,sportAlloy,hummerWheel,helianthus} from './alloy-faces.mjs';
 import {sprinterWheel} from './sprinter-trim.mjs';
 import {inscription} from './casting.mjs';
@@ -54,12 +55,14 @@ function factoryRim(spec,spare){
   const barrel=mesh(g,new THREE.LatheGeometry(barrelProfile.map(([rad,depth])=>new THREE.Vector2(rad*r,depth*w)),96),rimMaterial);barrel.geometry.computeVertexNormals();barrel.rotation.z=Math.PI/2;barrel.name='mechanical13-closed-drop-centre-barrel';
   // The spinning rotor remains a separate hub assembly at runtime.
   const finish={base:rimMaterial,black,silver:alloy};
-  for(const side of [-1,1]){
-    if(style==='sedan')sportAlloy(g,finish,side,w,r);
-    else if(style==='jeep'||style==='bronco')removableSUVWheel(g,finish,side,w,r,style==='bronco');
-    else if(style==='van')sprinterWheel(g,finish,side,w,r);
-    else if(style==='hummer')hummerWheel(g,finish,side,w,r,spare);
-    else if(style==='urus')helianthus(g,finish,side,w,r);
+  // Tailgate spares rotate +X to the rear of the vehicle.
+  for(const side of spare?[1]:[-1,1]){
+    const face=wheelFace(g,side);
+    if(style==='sedan')sportAlloy(face,finish,side,w,r);
+    else if(style==='jeep'||style==='bronco')removableSUVWheel(face,finish,side,w,r,style==='bronco');
+    else if(style==='van')sprinterWheel(face,finish,side,w,r);
+    else if(style==='hummer')hummerWheel(face,finish,side,w,r,spare);
+    else if(style==='urus')helianthus(face,finish,side,w,r);
     else throw new RangeError('Unknown factory wheel '+style);
   }g.userData.runningGearRevision=13;return g;
 }

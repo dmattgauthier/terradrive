@@ -1,5 +1,6 @@
 // Native cabin fork: continuous upholstery normals and rounded fittings.
 import {nativeGeometry as geo} from './vehicle-geometry.mjs';
+import {floorPressing} from './formed-floor.mjs';
 import {instrumentDisplay} from './cabin-controls.mjs';
 const {THREE,finish,box,roundedBox,surface,curvedLine,cylinder,line}=geo;
 // Tangent derivatives on the unit sphere avoid triangle pinching at shoulders.
@@ -93,16 +94,56 @@ export function nativeInterior({ frontZ, rearZ, floor, dashY, dashZ, width, seat
       const x=side*width*.27;
       cushion(x,frontZ,.458);seatBack(x,frontZ,.465);
       roundedBox(g,m.black,x,floor+.13,frontZ-.04,.36,.22,.37,.016);
-      for(const dx of [-.15,.15])roundedBox(g,m.dark,x+dx,floor+.032,frontZ-.025,.032,.026,.62,.003);
+      for(const dx of [-.15,.15])roundedBox(g,m.dark,x+dx,floor+.032,frontZ-(van?.084:.025),.032,.026,van?.511:.62,.003);
       const buckle=roundedBox(g,m.black,x-side*.238,seatY-.047,frontZ-.03,.030,.080,.049,.006);buckle.rotation.z=side*.15;
       roundedBox(g,m.redPaint,x-side*.238,seatY-.003,frontZ-.03,.022,.008,.031,.002);
     }
     // The Sport sedan has a continuous rear backrest and three head restraints.
-    roundedBox(g,cloth,0,rearSeatY-.13,rearZ,width*.92,.17,.47,.045);
+    const trail=style==='jeep'||style==='bronco';
+    if(trail){
+      roundedBox(g,cloth,0,rearSeatY-.103,rearZ+.037,width*.905,.133,.411,.060);
+    }else if(style==='g580'){
+      const pad=roundedBox(g,cloth,0,rearSeatY-.130,rearZ,width*.92,.17,.47,.045);
+      const p=pad.geometry.attributes.position;
+      for(let i=0;i<p.count;i++){
+        const taper=1-.063*(1-THREE.MathUtils.smoothstep(p.getZ(i),-.047,.174));
+        p.setX(i,p.getX(i)*taper);
+      }
+      pad.geometry.computeVertexNormals();
+    }else if(style==='hummer'){
+      // Narrow the underside of the rear bolster around the rear-steer
+      // tubs. Keep the original outer shoulder position at the seat back.
+      floorPressing(g,cloth,'3x-rear-squab',[
+        [rearZ-.230,.590,rearSeatY-.083],[rearZ-.193,.631,rearSeatY-.092],
+        [rearZ-.087,.802,rearSeatY-.117],[rearZ+.179,.854,rearSeatY-.131],
+        [rearZ+.214,.836,rearSeatY-.130]
+      ],.155,3);
+    }else roundedBox(g,cloth,0,rearSeatY-.13,rearZ,width*.92,.17,.47,.045);
     if(sedan)seatShell(0,rearZ,width*.94,rearSeatY-.035,rearBackHeight,true);
     for(const side of [-1,0,1])seatBack(side*width*.295,rearZ,width*.30,true,side===0);
     if(!van&&centerConsole) roundedBox(g,m.black,0,floor+.22,frontZ-.14,.235,.24,.66,.028);
-    box(g,m.interior,0,floor,(frontZ+rearZ)/2,floorWidth,.035,Math.abs(frontZ-rearZ)+.73);
+    if(trail){
+      const axle=-this.spec.wheelbase*.5,half=floorWidth/2;
+      floorPressing(g,m.interior,'trail-footwell',[
+        [rearZ-.365,.587,floor+.131],[axle+.425,.598,floor+.050],
+        [axle+.496,.622,floor+.011],[axle+.56,half,floor],[frontZ+.365,half,floor]
+      ],.035);
+    }else if(sedan){
+      floorPressing(g,m.interior,'civic-stamped-cabin-floor',[
+        [rearZ-.365,.590,floor+.072],[rearZ-.312,.600,floor+.046],
+        [rearZ-.209,.696,floor],[frontZ+.365,.702,floor]
+      ],.032);
+    }else if(van){
+      floorPressing(g,m.interior,'w906-cab-floor',[
+        [rearZ-.365,.834,floor],[1.329,.834,floor],[1.395,.593,floor],
+        [1.438,.457,floor],[frontZ+.365,.440,floor]
+      ],.035);
+    }else if(style==='hummer'){
+      floorPressing(g,m.interior,'3x-carpet',[
+        [rearZ-.365,.596,floor+.086],[rearZ-.163,.596,floor+.047],
+        [rearZ-.046,.857,floor+.003],[frontZ+.365,.882,floor]
+      ],.035);
+    }else box(g,m.interior,0,floor,(frontZ+rearZ)/2,floorWidth,.035,Math.abs(frontZ-rearZ)+.73);
     const cabinLength=dashZ-doorCardRearZ;
     for(const side of [-1,1]){
       if(doorCards){

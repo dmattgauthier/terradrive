@@ -80,7 +80,7 @@ export function buildCivic(view, geometry) {
       const side=sideIndex?1:-1,pos=[],uv=[],ids=[],normal=[],row=sideZ.length;
       for(const yLevel of sideY)for(const z of sideZ){
         const top=interpolate(stations,z,2)-.047;let low=.277;
-        for(const axle of [r,f]){const dz=z-axle;if(Math.abs(dz)<.365)low=Math.max(low,.334+Math.sqrt(Math.max(0,.365*.365-dz*dz)));}
+        for(const axle of [r,f]){const dz=z-axle;if(Math.abs(dz)<.375)low=Math.max(low,.370+Math.sqrt(Math.max(0,.375**2-dz**2)));}
         low=Math.min(top-.012,low);const y=clamp(yLevel,low,top);
         pos.push(side*interpolate(stations,z,1),y,z);normal.push(side,0,0);uv.push((z-tail)/(front-tail),(y-.277)/.663);
       }
@@ -314,18 +314,20 @@ export function buildCivic(view, geometry) {
       civicDoorMirror(g,m,side);
       for (const az of [f, r]) {
         surface(g,m.paint,48,5,(u,v)=>{
-          const a=Math.PI*u,radius=.365+.029*v,y=.334+Math.sin(a)*radius,z=az+Math.cos(a)*radius,p=sidePoint(side,y,z,.0005);
+          const a=Math.PI*u,radius=.374+.024*v,y=.361+.009*v+Math.sin(a)*radius,z=az+Math.cos(a)*radius,p=sidePoint(side,y,z,.0005);
           p[0]=THREE.MathUtils.lerp(side*.900,p[0],v);return p;
         },side<0);
         // The molded wheel tub has a roof and an inboard wall. A narrow
         // semicircular lip alone left daylight and the bright damper visible
         // through the arch, even when viewed from the side at normal height.
-        const tub=surface(g,m.black,52,10,(u,v)=>{
-          const a=THREE.MathUtils.lerp(-.175,Math.PI+.175,u),radius=.391-.026*v;
-          return [side*THREE.MathUtils.lerp(.572,.899,v),.334+Math.sin(a)*radius,az+Math.cos(a)*radius];
-        },side>0);
+        const inner=az>0?.423:.593;
+        const well=(u,v)=>{
+          const a=THREE.MathUtils.lerp(-.25,Math.PI+.25,u),r=.402-.028*v;
+          return [side*THREE.MathUtils.lerp(inner,.900,v),.372-.011*v+Math.sin(a)*r,az+Math.cos(a)*r];
+        };
+        const tub=surface(g,m.black,68,11,well,side>0);
         tub.name='civic-'+(az>0?'front':'rear')+'-'+(side>0?'left':'right')+'-wheel-tub';
-        const wall=Array.from({length:53},(_,i)=>{const a=THREE.MathUtils.lerp(-.175,Math.PI+.175,i/52);return [side*.573,.334+Math.sin(a)*.391,az+Math.cos(a)*.391];});
+        const wall=Array.from({length:69},(_,i)=>well(i/68,0));
         polygon(g,m.black,wall);
       }
       // Angular lamp housings wrap into the fender instead of forming a rectangular light bar.
@@ -571,7 +573,11 @@ export function buildCivic(view, geometry) {
     // armrest follow the Sport cabin instead of exposing exterior paint inside.
     for(const side of [-1,1])for(const rearDoor of [false,true]){
       const start=rearDoor?-1.428:-.274,end=rearDoor?-.338:.997,span=end-start;
-      const lowAt=z=>rearDoor?.324+.454*(1-THREE.MathUtils.smoothstep(z,-1.428,-.994)):.316+.087*THREE.MathUtils.smoothstep(z,.818,.997);
+      const lowAt=z=>{
+        const dz=Math.abs(z-(rearDoor?r:f));
+        const edge=.377+Math.sqrt(Math.max(0,.410**2-dz*dz));
+        return Math.max(.316,edge-.060*THREE.MathUtils.smoothstep(dz,.410,.443));
+      };
       const highAt=z=>interpolate(beltStations,z,2)-.009;
       const cardPoint=(y,z,offset=0)=>{
         const u=clamp((z-start)/span,0,1),armY=.676+.058*u;

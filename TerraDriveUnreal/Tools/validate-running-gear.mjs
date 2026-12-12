@@ -1,5 +1,6 @@
 // Source-only mechanical geometry checks. Does not export or invoke Unreal.
 import assert from 'node:assert/strict';
+import {mountedOn} from './mounted-wheel.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -34,12 +35,16 @@ function inspect(group,canonicalExportNormals=false){
   return {vertices,triangles,bounds:[box.min.toArray(),box.max.toArray()],canonicalExportNormals,rawNonunitNormals};
 }
 function compareCanonicalExportNormals(group,spec){
-  const file=path.join(root,'SourceAssets',spec.id.replaceAll('-','_')+'_rim.obj');
+  return [1,-1].map(side=>compareSide(group,spec,side));
+}
+function compareSide(group,spec,side){
+  const file=path.join(root,'SourceAssets',spec.id.replaceAll('-','_')+(side>0?'_rim.obj':'_rim_right.obj'));
+  if(process.argv.includes('--source-only'))return {available:false,reason:'pre-export'};
   if(!fs.existsSync(file))return {available:false};
   const actual=fs.readFileSync(file,'utf8').split('\n').filter(l=>l.startsWith('vn ')).map(l=>l.slice(3).split(' ').map(Number));
   let index=0,maximumError=0;
   group.updateMatrixWorld(true);
-  group.traverse(o=>{if(!o.isMesh)return;const n=o.geometry.attributes.normal,m=new THREE.Matrix3().getNormalMatrix(o.matrixWorld);
+  group.traverse(o=>{if(!o.isMesh||!mountedOn(o,side))return;const n=o.geometry.attributes.normal,m=new THREE.Matrix3().getNormalMatrix(o.matrixWorld);
     for(let i=0;i<n.count;i++){
       const normal=new THREE.Vector3().fromBufferAttribute(n,i).applyMatrix3(m).normalize(),exported=actual[index++];
       assert.ok(exported&&exported.length===3&&exported.every(Number.isFinite),'exported rim normal is finite');
@@ -50,6 +55,35 @@ function compareCanonicalExportNormals(group,spec){
   assert.equal(index,actual.length,spec.id+' exported normal stream covers every source vertex');
   assert.ok(maximumError<1e-5,spec.id+' source normals match the canonical OBJ normalization');
   return {available:true,normals:index,maximumError};
+}
+// Look between the bead seats, where the brake and knuckle must fit.
+// Evaluate the full radial sweep of the webs for each handed mesh.
+function wheelFaces(group,spec){
+  const r=Number(spec.tireSize.match(/R(\d+)/)[1])*.0127;
+  const p=new THREE.Vector3();
+  group.updateWorldMatrix(true,true);
+  return [1,-1].map(side=>{
+    let inner=Infinity,webs=0,front=0,back=0;
+    group.traverseVisible(o=>{
+      if(!o.isMesh||!mountedOn(o,side))return;
+      const a=o.geometry.attributes.position;
+      for(let j=0;j<a.count;j++){
+        p.fromBufferAttribute(a,j).applyMatrix4(o.matrixWorld);
+        const d=Math.hypot(p.y,p.z)/r;
+        if(d>.38&&d<.67){
+          inner=Math.min(inner,side*p.x);
+          webs++;
+        }
+        if(d>.8){
+          if(p.x>spec.tireWidth*.25)front++;
+          if(p.x<-spec.tireWidth*.25)back++;
+        }
+      }
+    });
+    assert.ok(webs>12&&inner>=-.00001&&front>0&&back>0,
+      spec.id+' brake-side opening '+JSON.stringify({side,webs,inner,front,back}));
+    return {side,webs,inboardWebMm:inner*1000};
+  });
 }
 import {prepareNativeVehicle} from './vehicle-realism.mjs';
 const rows=[];
@@ -76,6 +110,7 @@ for(const spec of VEHICLES){
   // exporter normalizes them exactly, including both end rings.
   const canonical=spec.bodyStyle==='monster';
   const row=inspect(parts.rim,canonical);
+  row.castings=wheelFaces(parts.rim,spec);
   if(canonical)row.canonicalNormals=compareCanonicalExportNormals(parts.rim,spec);
   const r=Number(spec.tireSize.match(/R(\d+)/)[1])*.0254*.5,barrels=[];
   parts.rim.traverse(o=>{if(o.name==='native-reference-closed-drop-centre-barrel')barrels.push(o);});assert.equal(barrels.length,1,'new model has an actual closed wheel barrel');
@@ -90,6 +125,7 @@ for(const spec of VEHICLES){
   else if(spec.bodyStyle==='earthcruiser')refineEarthCruiser(view,spec);
   else refineFactoryWheel(wheel,spec,{rubber,tread});
   const r=Number(spec.tireSize.match(/R(\d+)/)[1])*.0254*.5,row=inspect(wheel.rimSpin,spec.bodyStyle==='g63six'),barrels=[];
+  row.castings=wheelFaces(wheel.rimSpin,spec);
   wheel.rimSpin.traverse(o=>{if(o.name.includes('closed-drop-centre')||o.name==='earthcruiser-rim-with-closed-inner-barrel'||spec.bodyStyle==='g63six'&&o.isMesh&&o.geometry.type==='LatheGeometry')barrels.push(o);});
   assert.equal(barrels.length,1,'closed drop-centre barrel');
   assert.ok(row.bounds[1][1]<=r*1.02&&row.bounds[0][1]>=-r*1.02,spec.id+' fixed factory rim diameter');
@@ -115,5 +151,5 @@ for(const spec of VEHICLES){
 }
 assert.equal(VEHICLES.length,12,'all twelve actual factory rim designs');
 fs.mkdirSync(path.join(root,'Saved'),{recursive:true});
-fs.writeFileSync(path.join(root,'Saved/refinement24-runninggear-geometry.json'),JSON.stringify({revision:'gclass-sixwheel-fidelity-24',passed:true,vehicles:VEHICLES.length,checks:['finite nonzero source normals; canonical unit OBJ normals for the six rim','true rotor holes and hub bore','bounded rotor cost','fixed factory rim radius','closed actual custom barrel inner wall'],rows},null,2));
+fs.writeFileSync(path.join(root,'Saved/refinement24-runninggear-geometry.json'),JSON.stringify({revision:'handed-wheel-castings',passed:true,vehicles:VEHICLES.length,checks:['finite nonzero source normals; canonical unit OBJ normals for the six rim','one outboard casting per mounted wheel and both bead seats retained','true rotor holes and hub bore','bounded rotor cost','fixed factory rim radius','closed actual custom barrel inner wall'],rows},null,2));
 console.log(JSON.stringify({passed:true,models:rows.map(({name,triangles})=>({name,triangles}))}));

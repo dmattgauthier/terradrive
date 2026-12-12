@@ -5,6 +5,11 @@ import {hood} from './urus-bonnet.mjs';
 import {turned,relief,roundRect,oval,scaleLoop} from './formed-trim.mjs';
 import {inscription,casting} from './casting.mjs';
 
+// Shared ellipse for the door stamping, the carbon lip and both halves
+// of the tub. The rear axle needs room for a 325-section tire and its
+// small countersteer angle. The front tub is deeper at the footwell.
+export const urusOpening={radius:.463,height:.514,rearSill:-1.056,frontSill:1.052};
+
 export function extractor(g,materials,s,outline,inner){
   const {black,carbon,dark}=materials;
   const outer=outline.map(([x,z])=>hood(s*x,z,.0005));
@@ -114,7 +119,7 @@ export function performanteFlanks(g,m,s,skin,belt,pulls,rocker,round){
   },s>0).name='urus-lower-rocker-blade';
   const sill=(u,v,d)=>{
     const z=-.738-s*u,y=.323+v-.026*(z+.738);
-    const alpha=(z+1.092)/2.182;
+    const alpha=(z-urusOpening.rearSill)/(urusOpening.frontSill-urusOpening.rearSill);
     const low=rocker(alpha,0)[1],high=rocker(alpha,1)[1];
     const p=rocker(alpha,(y-low)/(high-low));
     p[0]+=s*(d+.001);return p;
@@ -306,18 +311,19 @@ export function performanteFloor(g,m,wy,rocker=null,s=0,splitter=null){
       return [lerp(p[0],s*.649,v),lerp(p[1],.194,v)-.019*Math.sin(Math.PI*v),p[2]];
     },s<0).name='urus-sill-return';
     for(const axle of [-1.503,1.503]){
-      const arc=(u,r)=>[s*.726,wy+r*Math.sin(u),axle+r*Math.cos(u)];
-      surface(g,m.rubber,44,7,(u,v)=>{
-        const t=lerp(-.29,Math.PI+.29,u),p=arc(t,.449);
-        p[0]+=v*s*.036;p[1]+=.006*Math.sin(v*Math.PI);
+      const innerX=axle>0?.402:.610;
+      const arc=(u,r)=>[s*innerX,wy+(urusOpening.height+r)*Math.sin(u),axle+(urusOpening.radius+r)*Math.cos(u)];
+      surface(g,m.rubber,64,7,(u,v)=>{
+        const t=lerp(-.29,Math.PI+.29,u),p=arc(t,.001);
+        p[0]=s*lerp(innerX,.762,v);p[1]+=.006*Math.sin(v*Math.PI);
         return p;
       },s<0).name='urus-inner-wheelhouse';
       // A small inboard hub opening remains for moving suspension parts.
-      const inner=Array.from({length:50},(_,j)=>arc(lerp(-.29,Math.PI+.29,j/49),.452));
+      const inner=Array.from({length:50},(_,j)=>arc(lerp(-.29,Math.PI+.29,j/49),.002));
       const well=inner.map(p=>[p[2],p[1]]);
       well.push([axle-.232,.254],[axle-.214,.527],[axle-.149,.613],
         [axle+.149,.613],[axle+.215,.527],[axle+.230,.254]);
-      mappedPolygon(g,m.rubber,well,(z,y)=>[s*.725,y,z],[],s>0,3)
+      mappedPolygon(g,m.rubber,well,(z,y)=>[s*innerX,y,z],[],s>0,3)
         .name='urus-wheelhouse-splash-shield';
     }
     return;
@@ -325,7 +331,9 @@ export function performanteFloor(g,m,wy,rocker=null,s=0,splitter=null){
   // Close the central floor and the bays ahead of the engine tray and
   // behind the axle. The runtime running gear remains free in the tunnel.
   const underside=(u,v)=>{
-    const z=lerp(-2.435,2.260,v),x=(2*u-1)*(.694-.101*smooth(Math.abs(z),1.001,1.11)+.133*smooth(Math.abs(z),1.98,2.30));
+    const z=lerp(-2.435,2.260,v);
+    const flank=smooth(Math.abs(z),.951,1.092)*(1-smooth(Math.abs(z),1.947,2.088));
+    const x=(2*u-1)*(.694-(z>0?.284:.10)*flank+.032*smooth(Math.abs(z),2.06,2.30));
     const ribs=.005*(1+Math.cos(x*44))*smooth(Math.abs(x),.30,.38);
     const y=.187+ribs+.069*(1-smooth(Math.abs(x),.113,.215))*(1-smooth(z,1.88,2.25))
       +.041*smooth(z,1.88,2.38)+.109*(1-smooth(z,-2.47,-1.92));

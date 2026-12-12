@@ -318,11 +318,27 @@ for(const v of data.vehicles){
  assert.equal(v.nativeModel.version,refined?4:3);
  assert.equal(v.nativeModel.splitTireAndRim,true);
  assert.equal(v.nativeModel.beveledTread,true);
- for(const part of ['tire','rim'])assert.ok(data.assets.some(a=>a.name===v.asset+'_'+part));
+ assert.equal(v.nativeModel.handedRims,true);
+ for(const part of ['tire','rim','rim_right'])assert.ok(data.assets.some(a=>a.name===v.asset+'_'+part));
  const rimRadius=Number(v.tireSize.match(/R(\d+)/)[1])*.0254*.5*100;
- const vertices=fs.readFileSync(path.join(root,'SourceAssets',v.asset+'_rim.obj'),'utf8').split('\n').filter(l=>l.startsWith('v ')).map(l=>l.slice(2).split(' ').map(Number));
- const maximum=vertices.reduce((maximum,p)=>Math.max(maximum,Math.hypot(p[0],p[2])),0);
- assert.ok(maximum>rimRadius*.97&&maximum<rimRadius*1.06,v.name+' rim matches its factory diameter');
+ for(const side of [-1,1]){
+  const file=v.asset+(side>0?'_rim.obj':'_rim_right.obj');
+  const vertices=fs.readFileSync(path.join(root,'SourceAssets',file),'utf8').split('\n')
+    .filter(l=>l.startsWith('v ')).map(l=>l.slice(2).split(' ').map(Number));
+  const maximum=vertices.reduce((maximum,p)=>Math.max(maximum,Math.hypot(p[0],p[2])),0);
+  assert.ok(maximum>rimRadius*.97&&maximum<rimRadius*1.06,file+' matches its factory diameter');
+  // OBJ Y is the axle and flips on import. Look between the hub and
+  // barrel for a second spoke or plate on the brake side.
+  const webs=vertices.filter(([x,y,z])=>{
+    const r=Math.hypot(x,z)/rimRadius;
+    return r>.38&&r<.67;
+  });
+  assert.ok(webs.length>12&&webs.every(p=>side*p[1]>=-.001),file+' outboard casting only');
+  for(const sign of [-1,1]){
+    assert.ok(vertices.some(([x,y,z])=>sign*y>v.tireWidth*25&&Math.hypot(x,z)>.80*rimRadius),
+      file+' continuous barrel to each bead');
+  }
+ }
  assert.equal(v.nativeModel.upgradeTireBeads,true);
  assert.ok(!data.assets.some(a=>[1,2,3].some(stage=>a.name===v.asset+'_tire_'+stage)),v.name+' compounds share factory size geometry');
 }

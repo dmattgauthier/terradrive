@@ -1,10 +1,15 @@
 // Authored cabin surfaces using the original Performante brochure interior.
 import {T,mesh,box,surface,mappedPolygon,curve,lerp,station} from './body-surface.mjs';
+import {floorPressing} from './formed-floor.mjs';
+import {urusOpening} from './performante-detail.mjs';
 import {instrumentDisplay} from './cabin-controls.mjs';
 export function urusCabin(g,m,carbon,{sidePoint,belt}){
  const stitch=new T.MeshStandardMaterial({color:'#b7a334',roughness:.86}),metal=new T.MeshStandardMaterial({color:'#687176',metalness:.8,roughness:.3});
  const screen=new T.MeshStandardMaterial({color:'#101e27',roughness:.23,emissive:'#163544',emissiveIntensity:.10});
- box(g,m.interior,[0,.645,-.55],[1.57,.08,2.18],.018);
+ floorPressing(g,m.interior,'urus-seat-support',[
+  [-1.640,.600,.645],[-1.195,.602,.645],[-1.126,.641,.645],
+  [-1.001,.785,.645],[.54,.785,.645]
+ ],.080);
  // Trim the cargo sill and tailgate below the genuine rear aperture. Opening
  // the hatch glazing revealed exterior-yellow panels behind the rear seats.
  box(g,m.interior,[0,.930,-2.135],[1.65,.630,.035],.012);
@@ -51,13 +56,13 @@ export function urusCabin(g,m,carbon,{sidePoint,belt}){
  for(const s of [-1,1])curve(steering,metal,[[s*.045,.010,.006],[s*.105,.018,.003],[s*.15,.043,0]],.010);
  curve(steering,carbon,[[0,-.031,0],[0,-.090,0],[-.055,-.126,0]],.012);box(steering,m.badge,[0,.003,-.034],[.022,.026,.003],.004);
  for(const s of [-1,1])for(const [z,rear]of [[-.40,false],[-1.30,true]]){
-  const sx=s*.43;
+  const sx=s*(rear?.378:.43);
   // Closed rear shell and cushion sides remove the floating sheet appearance
   // when inspecting the now transparent windshield and hatch.
   const rearShell=box(g,carbon,[sx,1.016,z-.270],[.421,.520,.105],.045);rearShell.rotation.x=-.22;
-  box(g,m.upholstery,[sx,.700,z],[.459,.099,.455],.032);
+  box(g,m.upholstery,[sx,.700,z],[rear?.446:.459,.099,.455],.032);
   // Cushions and backrests are smooth drawn surfaces with raised bolsters.
-  surface(g,m.upholstery,32,28,(u,v)=>{const x=(u*2-1)*.242,q=Math.abs(u*2-1);return[sx+x,.706+.052*Math.sin(v*Math.PI)+.049*q**5,lerp(z-.23,z+.24,v)];},true);
+  surface(g,m.upholstery,32,28,(u,v)=>{const x=(u*2-1)*(rear?.225:.242),q=Math.abs(u*2-1);return[sx+x,.706+.052*Math.sin(v*Math.PI)+.049*q**5,lerp(z-.23,z+.24,v)];},true);
   const back=[[-.02,.207,.032],[.18,.228,.045],[.38,.211,.040],[.52,.145,.025]];
   surface(g,m.upholstery,36,36,(u,v)=>{const h=v*.52,x=(u*2-1)*station(back,h,1),q=Math.abs(u*2-1);return[sx+x,.755+h,z-.19-h*.22+station(back,h,2)*(1-q*q)+.060*q**5];},true);
   if(rear){
@@ -85,7 +90,12 @@ export function urusCabin(g,m,carbon,{sidePoint,belt}){
  }
  // Inset door cards avoid the former solid black plate behind the glazing.
  for(const s of [-1,1]){
-  surface(g,m.interior,100,32,(u,v)=>{const z=lerp(-2.19,.61,u),top=belt(z);return[s*(.843+.028*Math.sin(v*Math.PI)),lerp(.70,top-.006,v),z];},s>0);
+  surface(g,m.interior,120,32,(u,v)=>{
+   const z=lerp(-2.19,.61,u),top=belt(z);
+   const radial=Math.min(1,Math.abs(z+1.503)/urusOpening.radius);
+   const low=Math.max(.70,.396+(urusOpening.height+.006)*Math.sqrt(1-radial**2));
+   return[s*(.843+.028*Math.sin(v*Math.PI)),lerp(low,top-.006,v),z];
+  },s>0);
   surface(g,m.interior,100,8,(u,v)=>{const z=lerp(-2.19,.61,u),y=belt(z)-.005,outer=sidePoint(s,z,y);return[lerp(s*.843,outer[0]-s*.009,v),y,z];},s>0);
   curve(g,carbon,[[s*.835,.92,.39],[s*.843,.96,-.50],[s*.844,1.00,-1.47]],.023);
   for(const z of [-.19,-1.1])box(g,metal,[s*.807,.99,z],[.025,.017,.126],.006);

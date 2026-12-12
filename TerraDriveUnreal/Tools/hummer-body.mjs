@@ -1,5 +1,6 @@
 // Native refinement fork; preserved browser source is unchanged.
 import {panelJoint} from './coachwork-craft.mjs';
+import {floorPressing} from './formed-floor.mjs';
 import {instrumentDisplay} from './cabin-controls.mjs';
 import {hummerSignature,hummerProjector,hummerGate,hummerSides,hummerMirror} from './hummer-trim.mjs';
 /**
@@ -32,9 +33,9 @@ export function buildNativeHummer(view, geometry) {
   const archHeight = dz => {
     const a = Math.abs(dz);
     if (a >= .647) return bottom;
-    if (a <= .347) return 1.001;
-    if (a <= .451) return THREE.MathUtils.lerp(1.001, .921, (a - .347) / .104);
-    return THREE.MathUtils.lerp(.921, .499, (a - .451) / .196);
+    if (a <= .347) return 1.078;
+    if (a <= .451) return THREE.MathUtils.lerp(1.078, .964, (a - .347) / .104);
+    return THREE.MathUtils.lerp(.964, .499, (a - .451) / .196);
   };
   const lowAt = z => Math.max(bottom, archHeight(z - frontAxle), archHeight(z - rearAxle),
     bottom + .199 * (1 - THREE.MathUtils.smoothstep(z,tail+.175,tail+.30)),
@@ -188,7 +189,7 @@ export function buildNativeHummer(view, geometry) {
   const bumperContour = denseXY(bumperOutline);
   surface(g, m.black, bumperContour.length, 10, (u, v) => {
     const [x, y] = bumperContour[Math.round(u * bumperContour.length) % bumperContour.length], p = bumperFace(x, y);
-    return [x * (1 - .024 * Math.sin(v * Math.PI / 2)), y + .010 * Math.sin(v * Math.PI), THREE.MathUtils.lerp(p[2], nose - .263, v)];
+    return [x * (1 - .024 * Math.sin(v * Math.PI / 2)), y + .010 * Math.sin(v * Math.PI), THREE.MathUtils.lerp(p[2],nose-.263+.066*THREE.MathUtils.smoothstep(Math.abs(x),.361,.675),v)];
   });
   insetOpening(lowerAir, bumperFace, .072, .065, m.grille, m.black);
   for (const y of [.851, .886, .921, .953]) surface(g, m.grille, 64, 3, (u, v) => {
@@ -310,8 +311,8 @@ export function buildNativeHummer(view, geometry) {
     // Angular arch trim has a matching inner reveal, flared outer shoulder and
     // actual open dark wheelhouse. Its outer face defines the published width.
     for(const axle of [frontAxle,rearAxle]){
-      const inner=[[-.647,.490],[-.451,.912],[-.347,.992],[.347,.992],[.451,.912],[.647,.490]];
-      const outerYZ=[[-.732,.466],[-.528,.980],[-.393,1.065],[.393,1.065],[.528,.980],[.732,.466]];
+      const inner=[[-.647,.490],[-.451,.954],[-.347,1.069],[.347,1.069],[.451,.954],[.647,.490]];
+      const outerYZ=[[-.732,.466],[-.528,1.022],[-.393,1.142],[.393,1.142],[.528,1.022],[.732,.466]];
       if (axle === frontAxle) {
         // The leading trim terminates in the bumper at its lower corner;
         // continuing the rearward rocker profile here creates a hanging fin.
@@ -347,16 +348,19 @@ export function buildNativeHummer(view, geometry) {
           return [side*THREE.MathUtils.lerp(outer-.010,sideX(b.y,z),v),b.y+.025*Math.sin(v*Math.PI),z];
         },side<0);
       }
+      // The 3X turns the rear wheels too. Allow for opposite steering
+      // angles and full jounce at the inboard edges of all four tubs.
+      const innerX=axle>0?.424:.611;
       surface(g,m.dark,72,8,(u,v)=>{
         const a=innerCurve.getPoint(u);
-        return [side*THREE.MathUtils.lerp(.685,outer-.043,v),a.y-.006,axle+a.x];
+        return [side*THREE.MathUtils.lerp(innerX,outer-.043,v),a.y-.006,axle+a.x];
       },side>0);
       // A continuous inner liner closes the arch toward the battery/frame.
       // The tire and steering sweep remain outside this shell, so the wheel
       // opening stays dimensional without exposing daylight through the car.
-      const liner=profile(g,m.black,[[-.402,.48],[-.627,.50],[-.438,.914],[-.310,.978],
-        [.310,.978],[.438,.914],[.627,.50],[.402,.48]],.016,.007);
-      liner.position.set(side*.646,0,axle);
+      const liner=profile(g,m.black,[[-.406,.48],[-.637,.49],[-.442,.960],[-.343,1.067],
+        [.343,1.067],[.442,.960],[.636,.49],[.406,.48]],.016,.007);
+      liner.position.set(side*innerX,0,axle);
       surface(g,m.dark,80,1,(u,v)=>{
         const p=outerCurve.getPoint(u),t=outerCurve.getTangent(u),d=(v-.5)*.0048;
         return [side*(outer-.008),p.y+t.x*d+.0015,axle+p.x-t.y*d];
@@ -471,31 +475,39 @@ export function buildNativeHummer(view, geometry) {
 
 }
 
-/** Underfloor battery and three motor housings, with no fictitious exhaust. */
+// The game supplies the three drive units, upper pack and moving control
+// arms. The stepped shields wrap the stationary body between those parts.
 export function buildHummerUnderbody(view, geometry) {
-  const { roundedBox, line, cylinder } = geometry, g=view.body,m=view.materials,spec=view.spec;
-  const axle=spec.wheelbase/2,base=spec.visualBase?.clearance??spec.clearance;
-  roundedBox(g,m.dark,0,base+.137,-.039,1.650,.264,2.690,.033);
-  roundedBox(g,m.satinMetal,0,base+.010,-.039,1.619,.025,2.663,.012);
-  for(const side of [-1,1]){
-    roundedBox(g,m.dark,side*.861,base+.130,-.060,.090,.203,3.011,.014);
-    for(const z of [-1.23,-.63,0,.64,1.21])cylinder(g,m.dark,side*.748,base-.007,z,.012,.016,'y',8);
-  }
-  for(const [front,z]of [[true,axle],[false,-axle]]){
-    const y=(spec.visualBase?.tireRadius??spec.tireRadius)+.030;
-    roundedBox(g,m.dark,0,y+.048,z,front?.559:.748,.214,.390,.037);
-    roundedBox(g,m.satinMetal,0,y-.077,z,front?.681:.838,.024,.422,.018);
-    if(front)cylinder(g,m.grille,.122,y+.026,z,.132,.414,'x',28);
-    else for(const side of [-1,1])cylinder(g,m.grille,side*.222,y+.033,z,.127,.291,'x',28);
-    for(const side of [-1,1]){
-      const index=(front?0:2)+(side>0?0:1);
-      view._driveLink([side*.245,y,z],{wheel:index},.032);
-      for(const dz of [-.187,.192])line(g,m.dark,[side*.409,y-.020,z+dz],[side*.701,y-.052,z],.027);
-      roundedBox(g,m.dark,side*.664,y+.179,z,.155,.047,.327,.018);
+  const {roundedBox,cylinder}=geometry,{body:g,materials:m,spec}=view;
+  const y=spec.visualBase?.clearance??spec.clearance;
+  floorPressing(g,m.black,'3x-cab-pressing',[
+    [-2.411,.804,.699],[-2.188,.818,.654],[-2.061,.609,.614],
+    [-1.205,.595,.547],[-1.083,.853,.528],[.995,.842,.512],
+    [1.138,.447,.544],[1.213,.426,.612],[1.974,.427,.674],[2.143,.631,.709]
+  ],.028,9);
+  floorPressing(g,m.dark,'3x-structural-battery-case',[
+    [-1.274,.559,y+.126],[-1.121,.666,y+.123],[-1.009,.820,y+.123],
+    [.957,.819,y+.123],[1.087,.592,y+.123],[1.169,.408,y+.126]
+  ],.231);
+  // Independent stamped pans, with lap joints and raised channels.
+  const plates=[
+    [[-2.063,.535,.412],[-1.839,.560,.346],[-1.441,.562,.335],[-1.181,.562,y+.026]],
+    [[-1.183,.575,y+.024],[-1.031,.721,y+.022],[-.958,.811,y+.019],[-.432,.81,y+.019]],
+    [[-.429,.81,y+.019],[.419,.81,y+.019]],
+    [[.422,.81,y+.019],[.925,.81,y+.019],[1.058,.615,y+.020],[1.162,.406,y+.028]],
+    [[1.165,.407,y+.029],[1.386,.406,.338],[1.719,.407,.376],[1.800,.407,.399]]
+  ];
+  for(const rows of plates)floorPressing(g,m.satinMetal,'3x-pack-protector',rows,.021,9);
+  for(const s of [-1,1]){
+    roundedBox(g,m.dark,s*.854,y+.137,-.028,.099,.204,2.021,.024);
+    roundedBox(g,m.dark,s*.797,y+.029,-.024,.092,.044,1.957,.010);
+    for(const z of [-.913,-.677,-.459,-.399,-.15,.158,.39,.45,.671,.889]){
+      cylinder(g,m.black,s*.744,y+.014,z,.020,.023,'y',16);
+      cylinder(g,m.satinMetal,s*.744,y+.003,z,.012,.010,'y',6);
     }
   }
   view.root.userData.visualModel.drivenAxles={front:true,rear:true};
-  view.root.userData.visualModel.underbody='structural underfloor battery, single front motor and twin rear motors, independent suspension';
+  view.root.userData.visualModel.underbody='shielded high-voltage pack, three drive units, independent suspension';
 }
 
 /** Normalized telescopic air strut; endpoints use the actual body/hub rig. */

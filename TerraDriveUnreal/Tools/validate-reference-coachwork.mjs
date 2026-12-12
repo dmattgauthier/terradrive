@@ -69,6 +69,14 @@ function inspect(spec,view,parts){
           mount?.material===m.paint&&catchFace.point.x*s>mount.point.x*s+.012);
       }
     }
+    const recovery=ford?'badlands-rear-recovery-loop':'wrangler-forged-rear-recovery-hook';
+    check('factory rear recovery points',countNamed(recovery)===(ford?2:1));
+    for(const x of ford?[-.461,.461]:[.504]){
+      const hit=solid(rear(x,ford?.390:.404));
+      check('exposed rear attachment '+x,hit?.name===recovery,{first:hit?.name});
+    }
+    const outlet=solid(rear(ford?-.579:-.532,.381));
+    check('open exhaust across from driver rail',outlet?.name==='trail-dark-bore',{first:outlet?.name});
     if(ford)check('raised gate mark',solid(rear(-.544,.983))?.material===m.satinMetal);
     check('appropriate wheel pockets on both faces',
       countNamed(ford?'badlands-machined-rail':'jl-machined-arc',parts.rim)===(ford?24:10));
@@ -105,6 +113,13 @@ function inspect(spec,view,parts){
       countNamed('flanged-lug',parts.rim)===10&&countNamed('honda-bridge',parts.rim)===2);
   }
   if(spec.bodyStyle==='van'){
+    const spare=solid(probe([0,-1,-2.803],[0,1,0]));
+    const dish=solid(probe([.102,-1,-2.512],[0,1,0]));
+    const pipe=solid(rear(-.557,.357));
+    check('R65 spare beneath load floor',spare?.name==='w906-spare-casing'&&dish?.name==='w906-spare-dish'&&
+      countNamed('w906-spare-holder')===2&&countNamed('w906-spare-lug-hole')===6,
+      {tire:spare?.name,dish:dish?.name});
+    check('straight K60 outlet behind rear wheel',pipe?.name==='w906-diesel-bore',{first:pipe?.name});
     check('rosette on the center glass divide',solid(rear(0,1.52))?.material===m.chrome);
     check('plate remains on the left door',solid(rear(.441,.715))?.material===m.badge&&solid(rear(-.441,.715))?.material===m.paint);
     for(const s of [-1,1]){

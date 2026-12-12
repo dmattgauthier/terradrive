@@ -133,6 +133,8 @@ public:
   int WheelCount()const;
   int AxleCount()const{return WheelCount()/2;}
   float AxleOffsetM(int Axle)const;
+  float SteeringSpanM()const;
+  float RearSteering(float FrontAngle,float SpeedMps)const;
   float AxleLoadFraction(int Axle)const;
   bool AxleLocked(int Axle)const{return Axle==0?FrontLocked:RearLocked;}
   bool TandemLockActive()const;

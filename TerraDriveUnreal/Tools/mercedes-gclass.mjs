@@ -1,6 +1,7 @@
 // Original, reference-built 2025 W465 / N465 coachwork. No manufacturer mesh.
 // Metres: Y up, nose +Z; contact plane Y=0; axle midpoint Z=0.
 // Sources, variant choices and estimated quantities: docs/mercedes-gclass-research.md.
+import {wheelFace} from './mounted-wheel.mjs';
 import {VehicleView} from '../../TerraDrive-v1.13/dist/src/vehicle-view.js';
 import {portalOpening,panamericana,portalBumper} from './g63-squared.mjs';
 import {classicProjector,classicRadiator,classicBumper} from './six-fascia.mjs';
@@ -698,12 +699,13 @@ export function gClassRim(spec){
   // inner/outer wall normal is unit length instead of the lathe endpoint sum.
   barrel.geometry.computeVertexNormals();
   for(const side of [-1,1]){
+    const casting=wheelFace(g,side);
     if(ev||portal){
-      gClassWheel(g,dark,bright,side,w,r,portal);
+      gClassWheel(casting,dark,bright,side,w,r,portal);
       continue;
     }
     const face=side*w*.43;
-    const faceRing=mesh(g,new T.TorusGeometry(r*.983,.0045,6,72),bright,[face,0,0]);faceRing.rotation.y=Math.PI/2;
+    const faceRing=mesh(casting,new T.TorusGeometry(r*.983,.0045,6,72),bright,[face,0,0]);faceRing.rotation.y=Math.PI/2;
     const count=10;
     for(let i=0;i<count;i++)for(const branch of [-1,1]){
       const angle=i*2*Math.PI/count,positions=[],indices=[],steps=8;
@@ -714,14 +716,14 @@ export function gClassRim(spec){
       for(let j=0;j<steps;j++)for(let k=0;k<4;k++){const a=j*4+k,b=j*4+(k+1)%4,c=a+4,d=b+4;indices.push(a,c,b,b,c,d);}
       indices.push(0,1,2,0,2,3,steps*4,steps*4+2,steps*4+1,steps*4,steps*4+3,steps*4+2);
       if(side<0)for(let n=0;n<indices.length;n+=3)[indices[n+1],indices[n+2]]=[indices[n+2],indices[n+1]];
-      const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));geo.setIndex(indices);geo.computeVertexNormals();named(mesh(g,geo,dark),'gclass-ten-twin-spoke');
+      const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));geo.setIndex(indices);geo.computeVertexNormals();named(mesh(casting,geo,dark),'gclass-ten-twin-spoke');
       // Thin machined leading edge is restrained, rather than a solid silver disc.
-      tube(g,bright,[face+side*.030,Math.cos(angle)*r*.36-Math.sin(angle)*(branch*r*.035-r*.020),Math.sin(angle)*r*.36+Math.cos(angle)*(branch*r*.035-r*.020)],[face+side*.028,Math.cos(angle)*r*.93-Math.sin(angle)*(branch*r*.097-r*.019),Math.sin(angle)*r*.93+Math.cos(angle)*(branch*r*.097-r*.019)],.0022,6);
+      tube(casting,bright,[face+side*.030,Math.cos(angle)*r*.36-Math.sin(angle)*(branch*r*.035-r*.020),Math.sin(angle)*r*.36+Math.cos(angle)*(branch*r*.035-r*.020)],[face+side*.028,Math.cos(angle)*r*.93-Math.sin(angle)*(branch*r*.097-r*.019),Math.sin(angle)*r*.93+Math.cos(angle)*(branch*r*.097-r*.019)],.0022,6);
     }
-    const cap=mesh(g,new T.CylinderGeometry(r*.225,r*.225,.021,48),dark,[face+side*.026,0,0]);cap.rotation.z=Math.PI/2;
-    const em=new T.Group();em.position.set(face+side*.039,0,0);em.rotation.y=side*Math.PI/2;g.add(em);badge(em,bright,[0,0,0],r*.135);
+    const cap=mesh(casting,new T.CylinderGeometry(r*.225,r*.225,.021,48),dark,[face+side*.026,0,0]);cap.rotation.z=Math.PI/2;
+    const em=new T.Group();em.position.set(face+side*.039,0,0);em.rotation.y=side*Math.PI/2;casting.add(em);badge(em,bright,[0,0,0],r*.135);
     for(let i=0;i<5;i++){
-      const a=i*2*Math.PI/5,bolt=mesh(g,new T.CylinderGeometry(.0075,.0085,.013,6),bright,[face+side*.035,Math.cos(a)*r*.276,Math.sin(a)*r*.276]);bolt.rotation.z=Math.PI/2;
+      const a=i*2*Math.PI/5,bolt=mesh(casting,new T.CylinderGeometry(.0075,.0085,.013,6),bright,[face+side*.035,Math.cos(a)*r*.276,Math.sin(a)*r*.276]);bolt.rotation.z=Math.PI/2;
     }
   }g.name=ev?'g580-amg20-ten-spoke-rim':portal?'g63-squared-portal-alloy':'g63-amg22-forged-multispoke-rim';return g;
 }

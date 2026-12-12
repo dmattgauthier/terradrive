@@ -174,7 +174,7 @@ export function hummerSides(g,m,{line,roundedBox,surface},side,sheetX,outer,axle
     return [side*(sheetX(y,z)+.003),y,z];
   },side<0);
   for(const axle of axles){
-    const face=(u,v,d)=>[side*(outer-.003+d),1.040+v,axle-side*u];
+    const face=(u,v,d)=>[side*(outer-.003+d),1.117+v,axle-side*u];
     const section=(w,h,d)=>roundRect(0,0,w,h,h*.31).map(([u,v])=>face(u,v,d));
     loft(g,m.glossBlack,'3x-flare-upper-laminate',[
       section(.761,.062,-.024),section(.757,.053,-.0035),

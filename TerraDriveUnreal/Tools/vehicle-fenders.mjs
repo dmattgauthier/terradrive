@@ -1,4 +1,5 @@
 // Native molded flares: flatter shelves and continuous surface normals.
+import {mappedPolygon} from './body-surface.mjs';
 import {loft,relief,roundRect,scaleLoop} from './formed-trim.mjs';
 import {nativeGeometry as geo} from './vehicle-geometry.mjs';
 const {THREE,v3,surface,polygon,curvedLine,roundedOutline,line}=geo;
@@ -35,9 +36,9 @@ export function nativeFender(side, axle, half, bronco) {
     // stopped below the square-topped lip, leaving a strip of body colour
     // visible above each tire and daylight at the shoulders of the arch.
     const liner=(u,v)=>{
-      const end=molding(u,1,true),dz=end[2]-axle,dy=end[1]-.437;
-      const distance=Math.hypot(dz,dy),k=THREE.MathUtils.lerp(.488/distance,1,v);
-      return [side*(half+.015+v*.034+.009*Math.sin(v*Math.PI)),.437+Math.max(dy,0)*k,axle+dz*k];
+      const end=molding(u,1,true),dz=end[2]-axle,dy=end[1]-.477;
+      const distance=Math.hypot(dz,dy),k=THREE.MathUtils.lerp(.499/distance,1,v);
+      return [side*(half+.015+v*.034+.009*Math.sin(v*Math.PI)),.477+Math.max(dy,0)*k,axle+dz*k];
     };
     surface(g,m.dark,128,5,liner,side>0).name='suv-inner-arch-apron';
     for(const v of [.29,.38,.82])curvedLine(g,m.black,
@@ -70,12 +71,20 @@ export function nativeFender(side, axle, half, bronco) {
       curvedLine(g,m.dark,[...vent,vent[0]].map(([z,y])=>[ventX+side*.003,y,z]),.0033);
       for(let i=0;i<6;i++)line(g,m.grille,[ventX+side*.002,1.046-i*.023,axle-.447-i*.012],[ventX+side*.002,1.035-i*.023,axle-.413-i*.012],.0025);
     }
-    surface(g, m.black, 40, 4, (u,v) => {
-      const a = Math.PI*u;
-      return [side*(half-.24+v*.255),.437+Math.sin(a)*.488,axle+Math.cos(a)*.488];
-    });
-    const innerWall=[[side*(half-.243),.435,axle-.489]];
-    for(let i=0;i<=40;i++){const a=Math.PI-i*Math.PI/40;innerWall.push([side*(half-.243),.437+Math.sin(a)*.488,axle+Math.cos(a)*.488]);}
-    innerWall.push([side*(half-.243),.435,axle+.489]);polygon(g,m.dark,innerWall);
+    // The steerable axle needs room inside both frame bends. The rear
+    // stays narrower. A return around each edge keeps the dash out of view.
+    const inboard=front?.374:.606;
+    const crown=t=>[.477+Math.sin(t)*.499,axle+Math.cos(t)*.499];
+    surface(g,m.black,72,8,(u,v)=>{
+      const [y,z]=crown(Math.PI*u);
+      return [side*THREE.MathUtils.lerp(inboard,half+.015,v),y,z];
+    },side>0).name='suv-front-and-rear-wheelhouse';
+    const innerWall=[];
+    for(let i=0;i<=72;i++)innerWall.push([side*inboard,...crown(Math.PI*(1-i/72))]);
+    innerWall.push([side*inboard,.403,axle+.499],[side*inboard,.403,axle+.159],
+      [side*inboard,.649,axle+.133],[side*inboard,.649,axle-.133],
+      [side*inboard,.403,axle-.159],[side*inboard,.403,axle-.499]);
+    mappedPolygon(g,m.dark,innerWall.map(([,y,z])=>[y,z]),(y,z)=>[side*inboard,y,z],[],side<0,1)
+      .name='suv-inboard-shield';
   }
 

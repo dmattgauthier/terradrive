@@ -2,13 +2,13 @@
 // Datum: tyre contact Y=0; axle midpoint Z=0; nose +Z. Units are metres.
 import {VehicleView} from '../../TerraDrive-v1.13/dist/src/vehicle-view.js';
 import {T,mesh,box,surface,mappedPolygon,line,curve,station,lerp,clamp,smooth} from './body-surface.mjs';
-import {extractor,shield,performanteFlanks,mirrorBand,rearHardware,performanteInlets,closeDeck,performanteFloor} from './performante-detail.mjs';
+import {urusOpening,extractor,shield,performanteFlanks,mirrorBand,rearHardware,performanteInlets,closeDeck,performanteFloor} from './performante-detail.mjs';
 import {urusCabin} from './urus-cabin.mjs';
 import {geometryText} from './vehicle-fidelity.mjs';
 import {cellularGrille,panelJoint} from './coachwork-craft.mjs';
 import {URUS_COWL,hoodRows,hood,carbonPanel,carbonNu,carbonNv,carbonBonnet} from './urus-bonnet.mjs';
 export const URUS_BODY_LANDMARKS={length:5.137,width:2.026,widthWithMirrors:2.181,height:1.618,wheelbase:3.006,
- roofFrontZ:.30,roofRearZ:-1.23,cowlZ:URUS_COWL,frontZ:2.5685,rearZ:-2.5685,beltFrontY:1.114,beltRearY:1.248,archRadius:.448};
+ roofFrontZ:.30,roofRearZ:-1.23,cowlZ:URUS_COWL,frontZ:2.5685,rearZ:-2.5685,beltFrontY:1.114,beltRearY:1.248,archRadius:urusOpening.radius,archHeight:urusOpening.height};
 const gauss=(x,c,w)=>Math.exp(-(((x-c)/w)**2));
 const bumperJoinY=x=>.548+.112*smooth(Math.abs(x),.47,.94);
 export function urusRearSurface(x,y){
@@ -43,7 +43,7 @@ export function urusView(spec){
  m.paint.color.set('#eeb000');m.paint.metalness=0;m.paint.roughness=.25;m.paint.clearcoat=1;
  for(const mat of [m.glass,m.windscreen,m.privacyGlass]){mat.color.set('#172329');mat.opacity=mat===m.privacyGlass?.91:.64;mat.roughness=.10;}
  m.interior.color.set('#141618');m.upholstery.color.set('#17191c');m.headliner.color.set('#16191c');
- const front=URUS_BODY_LANDMARKS.frontZ,wy=spec.tireRadius,arch=.448,axles=[-1.503,1.503];
+ const front=URUS_BODY_LANDMARKS.frontZ,wy=spec.tireRadius,arch=urusOpening.radius,axles=[-1.503,1.503];
  // The two end closures and their side returns share their longitudinal
  // contour. This keeps a more deeply formed fascia/hatch closed at oblique
  // angles, including seals, lamps, plate returns and the bumper corners.
@@ -68,7 +68,7 @@ export function urusView(spec){
  const doorWidths=[[-2.48,.873],[-2.20,.951],[-1.80,.993],[-1.50,.998],[-1.12,.977],[-.55,.958],[.05,.956],[.72,.966],[1.22,.982],[1.54,.994],[1.92,.975],[2.26,.934],[2.48,.868]];
  const width=z=>station(rows,z,1),belt=z=>station(rows,z,2);
  const tailEdge=y=>station([[.25,.88],[.53,.938],[.76,.971],[1.04,.947],[1.155,.881]],y,1);
- const low=z=>Math.max(.27+.26*(1-smooth(z,-2.48,-2.05)),...axles.map(a=>Math.abs(z-a)<arch?wy+Math.sqrt(arch*arch-(z-a)**2):.27));
+ const low=z=>Math.max(.27+.26*(1-smooth(z,-2.48,-2.05)),...axles.map(a=>Math.abs(z-a)<arch?wy+urusOpening.height*Math.sqrt(1-((z-a)/arch)**2):.27));
  // Fixed section stations run from the tucked rocker through the lower door
  // crown and the high shoulder, then turn back into the greenhouse. Keep
  // their order fixed as the belt rises from the nose into the rear haunch.
@@ -210,7 +210,7 @@ export function urusView(spec){
    const flareProfile=[[0,.978],[.16,1],[.44,.997],[.64,.940],[.84,.440],[1,0]];
    const flare=(u,v)=>{
     const a=lerp(-.26,Math.PI+.26,u),crown=Math.max(0,Math.sin(a)),width=.027+.032*crown;
-    const r=arch+.001+width*v,z=axle+r*Math.cos(a),y=wy+r*Math.sin(a)-.019*crown**5*v;
+    const r=arch+.001+width*v,z=axle+r*Math.cos(a),y=wy+(urusOpening.height+.001+width*v)*Math.sin(a)-.019*crown**5*v;
     const p=sidePoint(s,z,y),outer=1.013-.025*(1-crown)**1.8;
     p[0]=s*lerp(Math.abs(p[0])+.003,outer,station(flareProfile,v,1));return p;
    };
@@ -218,13 +218,13 @@ export function urusView(spec){
    surface(g,rubber,92,5,(u,v)=>{const p=flare(u,0);p[0]=lerp(p[0],s*.76,v);return p;},s>0);
   }
   // A slim shaped sill blade carries the rocker line to both carbon flares.
-  const sill=[[-1.092,.290,.425],[-.88,.274,.368],[-.25,.273,.320],[.50,.273,.329],[.87,.282,.363],[1.090,.304,.419]];
+  const sill=[[urusOpening.rearSill,.290,.425],[-.88,.274,.368],[-.25,.273,.320],[.50,.273,.329],[.87,.282,.363],[urusOpening.frontSill,.304,.419]];
   const rocker=(u,v)=>{const z=lerp(sill[0][0],sill.at(-1)[0],u),y=lerp(station(sill,z,1),station(sill,z,2),v);return sidePoint(s,z,y,.005+.017*Math.sin(Math.PI*v));};
   surface(g,carbon,86,10,rocker,s>0).name='urus-formed-carbon-sill';
   line(g,black,Array.from({length:33},(_,i)=>rocker(i/32,.04)),.0017);
   seam(s,[[.835,1.115],[.806,.927],[.774,.669],[.729,.443],[.645,.355]]);
   seam(s,[[-.228,1.172],[-.256,.947],[-.287,.626],[-.341,.365]]);
-  seam(s,[[-1.378,1.249],[-1.323,1.143],[-1.309,.945],[-1.197,.674],[-1.008,.471],[-.890,.369],[.645,.355]]);
+  seam(s,[[-1.378,1.249],[-1.323,1.143],[-1.238,.967],[-1.069,.725],[-.985,.471],[-.890,.369],[.645,.355]]);
   for(const z of pulls){
    const y=belt(z)-.077;
    surface(g,black,48,12,(u,v)=>{

@@ -41,34 +41,83 @@ function projectedDistance(vertices,axle,low,high){
   return crossings%2?0:Math.sqrt(best);
 }
 
-export function wheelClearance(view,{x,z,radius,width,low=radius,high=radius,yaw=0}){
-  if(!(radius>0&&width>0&&high>=low&&[x,z,yaw].every(Number.isFinite)))throw new RangeError('Bad wheel envelope');
-  const turn=new T.Matrix4().makeRotationY(-yaw);
-  const inverse=turn.multiply(new T.Matrix4().makeTranslation(-x,0,-z))
+// Cache in body space around one hub, so the one-degree sweep never
+// retraverses the complete scene. Reject only triangles outside the entire
+// yaw-independent cylinder (including the additional reporting distance).
+// The result is radial clearance within the padded tread's axial band.
+// Positive distances above the search radius are only a lower bound.
+export function prepareWheelSweep(view,{x,z,radius,width,low=radius,high=radius}){
+  if(!(radius>0&&width>0&&high>=low&&[x,z,low,high,radius,width].every(Number.isFinite)))
+    throw new RangeError('Bad wheel envelope');
+  const limit=.12,halfWidth=width*.5,radial=radius+limit;
+  const reach=Math.hypot(radial,halfWidth);
+  const origin=new T.Matrix4().makeTranslation(-x,0,-z)
     .multiply(view.body.matrixWorld.clone().invert());
-  const collisions=[],halfWidth=width*.5;
-  let triangles=0,clearance=Infinity;
-  view.body.traverseVisible(o=>{
-    if(!o.isMesh)return;
-    const g=o.geometry,rel=inverse.clone().multiply(o.matrixWorld);
+  const region=new T.Box3(new T.Vector3(-reach,low-radial,-reach),new T.Vector3(reach,high+radial,reach));
+  const sources=[];
+  function gather(o,rel){
+    const g=o.geometry,position=g.attributes.position,index=g.index;
     if(!g.boundingBox)g.computeBoundingBox();
     const b=g.boundingBox.clone().applyMatrix4(rel);
-    if(b.min.x>halfWidth||b.max.x< -halfWidth||b.max.y<low-radius-.12||
-      b.min.y>high+radius+.12||b.min.z>radius+.12||b.max.z< -radius-.12)return;
-    const a=g.attributes.position,idx=g.index;
-    const vertices=Array.from({length:a.count},(_,i)=>new T.Vector3().fromBufferAttribute(a,i).applyMatrix4(rel));
-    let gap=Infinity;
-    for(let i=0;i<(idx?.count??a.count);i+=3){
-      const tri=[0,1,2].map(j=>vertices[idx?idx.getX(i+j):i+j]);
-      if(tri.every(p=>p.x< -halfWidth)||tri.every(p=>p.x>halfWidth))continue;
-      const slab=half(half(tri,-halfWidth,1),halfWidth,-1);
-      if(!slab.length)continue;
-      triangles++;
-      gap=Math.min(gap,projectedDistance(slab,0,low,high)-radius);
+    if(!region.intersectsBox(b))return;
+    const points=new Array(position.count);
+    function vertex(i){
+      const j=index?index.getX(i):i;
+      return points[j]??=new T.Vector3().fromBufferAttribute(position,j).applyMatrix4(rel);
     }
-    clearance=Math.min(clearance,gap);
-    if(gap<-.0001)collisions.push({name:o.name||Object.keys(view.materials).find(k=>view.materials[k]===o.material)||
-      o.material?.type,gapMm:Math.round(gap*10000)/10,center:b.getCenter(new T.Vector3()).toArray().map(x=>Math.round(x*1000))});
+    const triangles=[],bounds=new T.Box3();
+    for(let i=0;i<(index?.count??position.count);i+=3){
+      const a=vertex(i),b=vertex(i+1),c=vertex(i+2);
+      if(!bounds.makeEmpty().expandByPoint(a).expandByPoint(b).expandByPoint(c).intersectsBox(region))continue;
+      triangles.push([a,b,c]);
+    }
+    if(!triangles.length)return;
+    const positions=[...new Set(triangles.flat())].map(p=>[p,p.x,p.z]);
+    const name=o.name||Object.keys(view.materials).find(k=>view.materials[k]===o.material)||o.material?.type;
+    const center=b.getCenter(new T.Vector3()).toArray().map(n=>Math.round(n*1000));
+    sources.push({positions,triangles,name,center});
+  }
+  view.body.traverseVisible(o=>{
+    if(!o.isMesh)return;
+    const rel=origin.clone().multiply(o.matrixWorld);
+    if(o.isInstancedMesh){
+      const instance=new T.Matrix4();
+      for(let i=0;i<o.count;i++){
+        o.getMatrixAt(i,instance);
+        gather(o,rel.clone().multiply(instance));
+      }
+    }else gather(o,rel);
   });
-  return {triangles,clearance,collisions:collisions.sort((a,b)=>a.gapMm-b.gapMm)};
+  return (yaw=0)=>{
+    if(!Number.isFinite(yaw))throw new RangeError('Bad steering angle');
+    const sin=Math.sin(yaw),cos=Math.cos(yaw),collisions=[];
+    let clearance=Infinity,triangles=0;
+    for(const source of sources){
+      for(const [p,x0,z0] of source.positions){
+        p.x=cos*x0-sin*z0;
+        p.z=sin*x0+cos*z0;
+      }
+      let gap=Infinity;
+      for(const tri of source.triangles){
+        const [a,b,c]=tri;
+        if(Math.min(a.x,b.x,c.x)>halfWidth||Math.max(a.x,b.x,c.x)<-halfWidth)continue;
+        triangles++;
+        const clipLimit=radius+Math.min(gap,limit);
+        const dz=Math.max(Math.min(a.z,b.z,c.z),-Math.max(a.z,b.z,c.z),0);
+        const dy=Math.max(Math.min(a.y,b.y,c.y)-high,low-Math.max(a.y,b.y,c.y),0);
+        if(dy*dy+dz*dz>clipLimit*clipLimit)continue;
+        let slab=tri;
+        if(Math.min(a.x,b.x,c.x)<-halfWidth)slab=half(slab,-halfWidth,1);
+        if(Math.max(a.x,b.x,c.x)>halfWidth)slab=half(slab,halfWidth,-1);
+        if(slab.length)gap=Math.min(gap,projectedDistance(slab,0,low,high)-radius);
+      }
+      clearance=Math.min(clearance,gap);
+      if(gap<-.0001)collisions.push({name:source.name,gapMm:Math.round(gap*10000)/10,center:source.center});
+    }
+    return {triangles,clearance:Math.min(limit,clearance),collisions:collisions.sort((a,b)=>a.gapMm-b.gapMm)};
+  };
+}
+
+export function wheelClearance(view,pose){
+  return prepareWheelSweep(view,pose)(pose.yaw);
 }

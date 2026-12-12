@@ -1,5 +1,6 @@
 // The 20-inch electric and 22-inch portal wheels have different centres,
 // pitch circles, spoke patterns and lathe profiles.
+import {wheelFace} from './mounted-wheel.mjs';
 import {wheelPolar,wheelArm,wheelHub,piercedDish} from './alloy-faces.mjs';
 import {T,mesh} from './body-surface.mjs';
 import {turned,relief,oval,roundRect} from './formed-trim.mjs';
@@ -70,7 +71,9 @@ export function sixRim(spec){
     [.962,.363],[1,.398],[.95,.425],[.892,.391],[.872,.305],[.872,-.305],[.892,-.391],[.95,-.425]];
   const barrel=mesh(g,new T.LatheGeometry(lathe.map(([u,v])=>new T.Vector2(u*r,v*w)),96),black);
   barrel.rotation.z=Math.PI/2;
+  const assembly=g;
   for(const side of [-1,1]){
+    const g=wheelFace(assembly,side);
     const map=wheelPolar(side,w,r,0),holes=[];
     for(let j=0;j<6;j++){
       const angle=Math.PI*j/3,c=Math.cos(angle),s=Math.sin(angle);

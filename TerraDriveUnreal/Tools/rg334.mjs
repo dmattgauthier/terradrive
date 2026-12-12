@@ -1,5 +1,6 @@
 // Forged BBS RG334, 17 x 8.5 JJ. Wheel centerline is at the middle of
 // the tread. The rotor mount is 48 mm outboard from that plane.
+import {wheelFace} from './mounted-wheel.mjs';
 import {T,surface,finishMaterial,rod} from './reference-vehicle-kit.mjs';
 import {turned,oval,relief} from './formed-trim.mjs';
 import {inscription} from './casting.mjs';
@@ -17,7 +18,9 @@ export function forgedBBS(spec,m){
   ];
   turned(wheel,gold,'native-reference-closed-drop-centre-barrel',(u,v,d)=>[d,v,-u],0,0,
     [...wall,...wall.slice(1,-1).reverse().map(([a,b])=>[a,-b]),wall[0]].map(([a,b])=>[a*r,b]),{n:92});
+  const assembly=wheel;
   for(const side of [-1,1]){
+    const wheel=wheelFace(assembly,side);
     const axial=(u,v,d)=>[side*d,v,-side*u];
     turned(wheel,light,'22b-gold-outer-lip',axial,0,0,[
       [.211,.109],[.210,.111],[.209,.1113],[.208,.1109],[.207,.109]

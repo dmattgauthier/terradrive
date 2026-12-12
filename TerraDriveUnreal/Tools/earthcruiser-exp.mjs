@@ -3,6 +3,8 @@
 // No downloaded vehicle mesh, image texture, manufacturer CAD or browser edit.
 // Source axes: X width, Y up from the ground, +Z forward; axle midpoint Z=0.
 import * as T from '../../TerraDrive-v1.13/dist/vendor/three.module.js';
+import {wheelFace} from './mounted-wheel.mjs';
+import {floorPressing} from './formed-floor.mjs';
 import {instrumentDial,instrumentDisplay} from './cabin-controls.mjs';
 import {VEHICLES as BrowserVehicles} from '../../TerraDrive-v1.13/dist/src/vehicles.js';
 import {VehicleView} from '../../TerraDrive-v1.13/dist/src/vehicle-view.js';
@@ -80,8 +82,11 @@ export function earthCruiserRim(spec=EARTHCRUISER_EXP_SPEC){
   barrel.geometry.normalizeNormals();
   barrel.name='earthcruiser-rim-with-closed-inner-barrel';
   barrel.userData.innerBarrelProfile=true;
-  for(const s of [-1,1])expeditionWheel(g,m,s,w,r);
-  mergeStaticMeshes(g,o=>o!==barrel);
+  for(const s of [-1,1]){
+    const face=wheelFace(g,s);
+    expeditionWheel(face,m,s,w,r);
+    mergeStaticMeshes(face);
+  }
   g.userData.runningGearRevision=14;
   g.userData.wheelDesign='17in black twelve-port Method-style truck rim';return g;
 }
@@ -122,7 +127,7 @@ function cab(view){
     const sideMap=(z,y,off=0)=>[sx(z,y)+side*off,y,z];
     const lower=Array.from({length:73},(_,i)=>{
       const z=lerp(.96,roll[0][2],i/72),d=z-frontAxle;
-      return [z,Math.max(.70,Math.abs(d)<.555?wy+Math.sqrt(.555**2-d*d):.70)];
+      return [z,Math.max(.70,Math.abs(d)<.603?wy+.623*Math.sqrt(1-(d/.603)**2):.70)];
     });
     const outline=[...lower,...edge.slice(1).map(([,y,z])=>[z,y]),[.96,2.505]];
     const window=round([[1.107,1.836],[1.107,2.363],[1.178,2.419],[1.861,2.420],
@@ -143,8 +148,8 @@ function cab(view){
     },side>0);
     aperture(g,m,window,(z,y)=>sideMap(z,y,.002),{flip:side>0,glass:m.glass,frame:.058});
     const seam=round([[1.035,1.119],[1.035,2.389],[1.115,2.467],[1.91,2.465],
-      [1.991,2.369],[2.222,1.714],[2.268,1.570],[2.27,.714],[2.192,.714],
-      [2.099,.877],[1.947,1.021],[1.796,1.097],[1.539,1.111]],.017,4);
+      [1.991,2.369],[2.222,1.714],[2.268,1.570],[2.282,.792],[2.240,.796],
+      [2.121,.975],[1.959,1.091],[1.796,1.156],[1.539,1.159]],.017,4);
     line(g,m.dark,[...seam,seam[0]].map(([z,y])=>sideMap(z,y,.002)),.0025);
     nprDoor(g,m,sideMap,side,window,pull,lower);
     // Scrub bars protect the front corners and cross over the cab roof.
@@ -218,7 +223,11 @@ function cab(view){
     seat.geometry.computeVertexNormals();seat.name='exp98-formed-scheel-mann-seat-'+s;
     box(g,m.upholstery,[s*.507,1.928,1.115],[.268,.190,.136],.044);
     for(const dx of [-.073,.073])cylinder(g,m.satinMetal,[s*.507+dx,1.833,1.119],.005,.085,'y',12);
-    box(g,m.dark,[s*.507,.942,1.45],[.32,.30,.39],.030);
+    // The cab sits over the front wheels. The outer seat rail bears on
+    // the arched pressing and the inner one on the engine tunnel.
+    box(g,m.dark,[s*.298,.959,1.449],[.124,.334,.392],.021);
+    box(g,m.dark,[s*.501,1.120,1.456],[.486,.052,.407],.019);
+    for(const x of [.323,.687])box(g,m.satinMetal,[s*x,1.149,1.455],[.028,.021,.403],.005);
     box(g,m.interior,[s*.926,1.455,1.58],[.049,.299,.77],.020);
     box(g,m.dark,[s*.873,1.570,1.44],[.07,.055,.30],.018);
     for(const y of [1.36,1.48,1.60])line(g,m.interior,[[s*.507-.135,y,1.258-(y-1.195)*.11],[s*.507+.135,y,1.258-(y-1.195)*.11]],.0008);
@@ -260,7 +269,7 @@ function house(view){
     };
     const bottom=Array.from({length:105},(_,i)=>{
       const z=lerp(rear,front,i/104),d=z-axle;
-      const arch=Math.abs(d)<.545?wy+Math.sqrt(.545**2-d*d):0;
+      const arch=Math.abs(d)<.612?wy+Math.sqrt(.612**2-d*d):0;
       return [z,Math.max(shellLower(z),arch)];
     });
     const outline=[...bottom,[front,2.555],[front-.04,2.615],[rear+.06,2.615],
@@ -276,7 +285,7 @@ function house(view){
     // an open arch and a flexible mudflap, never an opaque rectangular cover.
     const skirtBottom=Array.from({length:105},(_,i)=>{
       const z=lerp(rear,front,i/104),d=z-axle;
-      return [z,Math.max(skirtLower(z),Math.abs(d)<.565?wy+Math.sqrt(.565**2-d*d):0)];
+      return [z,Math.max(skirtLower(z),Math.abs(d)<.588?wy+Math.sqrt(.588**2-d*d):0)];
     });
     const skirtTop=[...bottom].reverse().map(([z,y])=>[z,y+.005]);
     const skirtOutline=[...skirtBottom,...skirtTop,...rearSkirtEdge.slice(1,-1).reverse().map(y=>[rear,y])];
@@ -312,7 +321,24 @@ function house(view){
   const pass=round([[-.51,1.18],[-.51,1.92],[.51,1.92],[.51,1.18]],.055,6);
   mappedPolygon(g,m.whiteShell,[[-1.03,.985],[-1.03,2.555],[1.03,2.555],[1.03,.985]],(x,y)=>[x,y,front-.012],[pass],false,4);
   trimRing(g,m.dark,pass,inset(pass,.08),(x,y)=>[x,y,front-.028]);
-  box(g,m.interior,[0,.888,-1.10],[1.98,.056,4.07],.012);
+  // Floor beams turn inboard either side of the rear axle. A pressed
+  // housing rises under the kitchen and the opposite wall, allowing the
+  // solid axle to articulate below the living quarters.
+  floorPressing(g,m.interior,'exp98-house-floor',[
+    [-3.135,.990,.888],[axle-.472,.987,.888],[axle-.405,.636,.888],
+    [axle+.405,.636,.888],[axle+.472,.987,.888],[.935,.990,.888]
+  ],.056);
+  for(const s of [-1,1]){
+    const tub=Array.from({length:43},(_,i)=>{
+      const t=i*Math.PI/42;
+      return [.468*Math.cos(t),.857+.240*Math.sin(t)**.76];
+    });
+    surface(g,m.interior,tub.length-1,8,(u,v)=>{
+      const [z,y]=tub[Math.round(u*(tub.length-1))];
+      return [s*lerp(.631,1.018,v),y+.018*Math.sin(v*Math.PI),axle+z];
+    },s<0);
+    mappedPolygon(g,m.interior,tub,(z,y)=>[s*.631,y,axle+z],[],s<0,2);
+  }
   // The closed pop-top has an inset seam/gasket and a softly cambered cap,
   // not the tall fixed roof or raised fabric canopy of the FX/camping view.
   box(g,m.black,[0,2.625,-1.15],[2.084,.020,4.30],.035);
@@ -333,7 +359,11 @@ function house(view){
   // Camper fittings seen through the genuine side apertures. No raised-roof
   // headroom is invented while the vehicle is in its driving configuration.
   box(g,m.headliner,[0,2.555,-1.15],[1.93,.028,4.13],.012);
-  box(g,m.whiteShell,[.72,1.237,-1.955],[.47,.62,1.94],.026);
+  box(g,m.whiteShell,[.72,1.338,-1.955],[.47,.418,1.94],.024);
+  box(g,m.whiteShell,[.547,1.022,-1.955],[.124,.222,1.940],.011);
+  for(const [z,length] of [[-2.548,.745],[-1.091,.211]]){
+    box(g,m.whiteShell,[.776,1.022,z],[.348,.217,length],.010);
+  }
   box(g,m.wood,[.72,1.565,-1.955],[.54,.040,1.96],.017);
   box(g,m.glossBlack,[.72,1.590,-1.78],[.44,.012,.45],.011);
   for(const z of [-1.65,-1.90])cylinder(g,m.grille,[.72,1.600,z],.068,.005,'y',32);
@@ -346,14 +376,30 @@ function house(view){
 
 function underbody(view){
   const g=view.body,m=view.materials;
-  for(const x of [-.43,.43]){box(g,m.dark,[x,.545,-.25],[.105,.21,5.63],.006);for(const z of [-2.9,-1.8,-.7,.4,1.5,2.2])box(g,m.satinMetal,[x,.445,z],[.14,.013,.048],.002);}
-  for(const z of [-2.95,-2.15,-1.01,.1,1.12,2.16])box(g,m.dark,[0,.553,z],[.86,.077,.078],.005);
+  for(const s of [-1,1]){
+    const path=[[-3.065,.430],[-1.557,.43],[.660,.430],[1.09,.315],[2.239,.315],[2.565,.375]];
+    for(let i=1;i<path.length;i++){
+      const [z,x]=path[i-1],[end,outer]=path[i];
+      const rail=box(g,m.dark,[s*(x+outer)/2,.545,(z+end)/2],[.105,.21,Math.hypot(end-z,outer-x)+.008],.006);
+      rail.rotation.y=s*Math.atan2(outer-x,end-z);
+    }
+    for(const z of [-2.9,-1.8,-.7,.4,1.5,2.2]){
+      box(g,m.satinMetal,[s*(z>1?.315:.43),.445,z],[.126,.013,.048],.002);
+    }
+  }
+  for(const z of [-2.95,-2.15,-1.01,.1,1.12,2.16])box(g,m.dark,[0,.553,z],[z>1?.712:.86,.077,.078],.005);
   box(g,m.satinMetal,[-.70,.575,-.25],[.48,.343,1.15],.065);box(g,m.dark,[.70,.585,-.25],[.45,.36,1.04],.035);
   for(const z of [-.66,.15])box(g,m.dark,[-.70,.574,z],[.49,.358,.032],.008);
   box(g,m.dark,[0,.644,1.61],[.63,.34,.65],.050);
   for(const x of [-.58,.58])cylinder(g,m.black,[x,.612,.70],.09,.37,'z',24);
   // Cab/house isolation blocks expose the kinetic mounting interface.
-  for(const x of [-.63,.63])for(const z of [-2.9,-1.6,-.22,.78]){box(g,m.dark,[x,.765,z],[.15,.095,.23],.008);box(g,m.rubber,[x,.831,z],[.16,.036,.24],.008);}
+  for(const z of [-2.9,-2.264,-1.096,-.22,.78]){
+    box(g,m.dark,[0,.695,z],[1.384,.090,.177],.014);
+    for(const x of [-.599,.599]){
+      box(g,m.dark,[x,.765,z],[.15,.095,.23],.008);
+      box(g,m.rubber,[x,.837,z],[.16,.051,.24],.008);
+    }
+  }
 }
 
 /** Export adapter. Do not run generic bodyRefinement on this new style. */

@@ -1,7 +1,8 @@
 // Rebuild native coachwork with curved-surface normals and rounded solid parts.
 // Mechanical hardpoints and the preserved browser implementation are untouched.
 import {VehicleView} from '../../TerraDrive-v1.13/dist/src/vehicle-view.js';
-import {buildNativeHummer} from './hummer-body.mjs';
+import {trailFloor,sportFloor,vanFloor} from './formed-floor.mjs';
+import {buildNativeHummer,buildHummerUnderbody} from './hummer-body.mjs';
 import {buildCivic} from './civic-body.mjs';
 import {buildSprinter} from './sprinter-body.mjs';
 import {buildSUV} from './suv-body.mjs';
@@ -36,7 +37,15 @@ export function nativeVehicle(spec){
   else if(spec.bodyStyle==='sedan')buildCivic(view,geo);
   else if(spec.bodyStyle==='van')buildSprinter(view,geo);
   else buildSUV(view,geo,spec.bodyStyle==='bronco');
-  view._underbody();mergeStaticMeshes(view.body,o=>o.name!=='sprinter-rear-door-aperture-return');
+  if(spec.bodyStyle==='jeep'||spec.bodyStyle==='bronco')trailFloor(view,spec.bodyStyle==='bronco');
+  else if(spec.bodyStyle==='sedan')sportFloor(view);
+  else if(spec.bodyStyle==='van')vanFloor(view);
+  else if(spec.bodyStyle==='hummer')buildHummerUnderbody(view,geo);
+  else throw new RangeError('No native floor for '+spec.bodyStyle);
+  const inspected=new Set(['sprinter-rear-door-aperture-return','wrangler-forged-rear-recovery-hook',
+    'badlands-rear-recovery-loop','trail-dark-bore','trail-stainless-tailpipe','sport-silencer','sport-tip-inlet',
+    'w906-diesel-bore','w906-spare-holder','w906-spare-casing','w906-spare-dish','w906-spare-lug-hole']);
+  mergeStaticMeshes(view.body,o=>!inspected.has(o.name));
   geo.roundBodyEnds(view.body,spec.bodyStyle);geo.roundRoofShoulders(view.body,spec.bodyStyle);
   view.root.userData.nativeConstruction={version:3,bodySurfaceRevision:12,ceramicGlazingBorders:true,analyticSurfaceNormals:true,roundedSolidParts:true,thinnerWindowSeals:true,glazingReturns:true,continuousUpholsteryNormals:true,nativeFenders:['jeep','bronco'].includes(spec.bodyStyle),formedCowls:['jeep','bronco'].includes(spec.bodyStyle),formedCabSheets:['sedan','van'].includes(spec.bodyStyle),recessedMeshGrilles:spec.bodyStyle==='sedan',recessedBonnetVents:spec.bodyStyle==='hummer'};
   if(spec.bodyStyle==='sedan')Object.assign(view.root.userData.nativeConstruction,{bodySurfaceRevision:12,straightAPillarEdges:true,formedBonnetAndTrunk:true});
