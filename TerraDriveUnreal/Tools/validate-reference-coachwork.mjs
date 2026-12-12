@@ -9,6 +9,9 @@ import {VEHICLES} from './native-vehicles.mjs';
 function inspect(spec,view,parts){
   const {body,materials:m}=view;
   view.root.updateMatrixWorld(true);
+  // Wheels are detached in the export view. Propagate the actual barrel
+  // orientation before checking spokes and the lug circles.
+  parts.rim.updateWorldMatrix(true,true);
   const inverse=body.matrixWorld.clone().invert(),checks=[];
   const label=o=>o?.name||Object.keys(m).find(k=>m[k]===o?.material)||o?.material?.color?.getHexString();
   const check=(caseName,pass,observed={})=>{
@@ -287,6 +290,79 @@ function inspect(spec,view,parts){
       }
       check('12 open ports, 12 lands and 24 rim fasteners '+s,open===12&&web===12&&fasteners===24,
         {open,web,fasteners});
+    }
+  }
+  if(spec.bodyStyle==='g580'||spec.gClassVariant==='squared'){
+    const ev=spec.bodyStyle==='g580',rise=ev?0:.271;
+    const emblem=solid(roof(0,2.126));
+    check('bonnet medallion sits above the pressing',emblem?.name==='gclass-bonnet-star-facets',{first:emblem?.name});
+    const face=solid(front(0,.650+rise));
+    check('plate sits ahead of the central bumper',face?.name.startsWith('gclass-front-plate-lettering')||
+      face?.name==='gclass-number-plate',{first:face?.name});
+    for(const s of [-1,1]){
+      const left=s*.635;
+      optic('projector within its glass '+s,front(left+s*.022,.918+rise),[.004,.017],m.optic);
+      optic('split light guide '+s,front(left,1.003+rise),[.002,.016],m.drl);
+      optic('inner LED cup '+s,front(left-s*.053,.917+rise),[.004,.021],m.drl);
+      optic('open tail guide '+s,rear(s*.746,.795+rise),[.0015,.009],m.red);
+      optic('white bar nested inside guide '+s,rear(s*.746,.756+rise),[.0015,.009],m.reverse);
+      const outer=solid(rear(s*.866,.756+rise)),inner=solid(rear(s*.629,.756+rise));
+      check('red light guide wraps outboard and stays open inboard '+s,outer?.material===m.red&&
+        inner?.material!==m.red,{inside:inner?.name,outside:outer?.name});
+      for(const z of [-.101,-.986]){
+        const hits=side(s,z,.995+rise),floor=hits.find(h=>h.material===m.paint);
+        const space=floor?.distance-hits[0]?.distance;
+        check('drawn door grip '+s+' / '+z,hits[0]?.name==='gclass-raised-grip'&&space>.054&&space<.084,
+          {depthMm:space*1000,first:hits[0]?.name});
+      }
+      const rim=parts.rim,bolts=ev?5:8,pitch=ev?.130:.1651;
+      const test=(r,a)=>new T.Raycaster(new T.Vector3(.31*s,r*Math.cos(a),s*r*Math.sin(a)),
+        new T.Vector3(-s,0,0),0,.307).intersectObject(rim,true)[0]?.object.name;
+      let nuts=0,rails=0,gaps=0;
+      for(let j=0;j<bolts;j++){
+        if(test(pitch*.5,(j+(ev?.25:0))*Math.PI*2/bolts)==='hex-end')nuts++;
+      }
+      for(let j=0;j<(ev?10:8);j++){
+        const theta=Math.PI*2/(ev?10:8),a=theta*(j+(ev?0:.5)),r=(ev?.254:.2794)*.816;
+        if(ev){
+          if(test(r,a)==='gclass-ten-spoke')rails++;
+        }else{
+          for(const branch of [-1,1])if(test(r,a+branch*.18)==='g63-polished-fork')rails++;
+          if(!test(r,a))gaps++;
+        }
+        if(!test(r,a+theta*.5))gaps++;
+      }
+      check('alloy lug pattern and daylight between spokes '+s,nuts===bolts&&
+        rails===(ev?10:16)&&gaps===rails,{nuts,rails,gaps});
+    }
+    if(ev){
+      for(const s of [-1,1]){
+        const sensor=solid(front(s*.732,.586));
+        check('bumper sensor '+s,sensor?.name==='gclass-radar-eye',{first:sensor?.name});
+        const bar=solid(front(s*.734,.549)),cell=solid(front(s*.71475,.505));
+        check('open rectangular radiator cell '+s,bar?.name.startsWith('gclass-recessed-lower')&&
+          cell?.material===m.gTrim&&bar.point.z-cell.point.z>.039,{web:bar?.name,cavity:cell?.name});
+        check('twin bars terminate next to the emblem '+s,[.843,.917].every(y=>
+          solid(front(s*.360,y))?.name==='g580-black-panel-louver'&&
+          solid(front(s*.134,y))?.name!=='g580-black-panel-louver'));
+        const pad=solid(rear(s*.461,.532)),reflect=solid(rear(s*.738,.554));
+        check('two step pads and passive reflectors '+s,pad?.name==='g580-step-pad'&&
+          reflect?.material===m.gReflector);
+        for(const axle of [-1.445,1.445]){
+          const flat=solid(side(s,axle,.945)),liner=solid(side(s,axle,.857));
+          check('square arch and dark recessed tub '+s+' / '+axle,flat?.material===m.paint&&s*flat.point.x>.946&&
+            liner?.material===m.rubber&&s*liner.point.x<.702,{crown:flat?.name,tub:liner?.name});
+        }
+      }
+      const port=solid(side(-1,-1.445,1.133)),opposite=solid(side(1,-1.445,1.133));
+      check('closed charging door on passenger side only',port?.name==='g580-body-color-charge-door'&&
+        opposite?.name!=='g580-body-color-charge-door');
+      const star=solid(rear(.067,1.185)),top=solid(rear(.067,1.44));
+      check('offset crowned box and separate lid',star?.name==='g580-box-star-facets'&&
+        top?.name==='g580-design-box-compound-lid'&&star.point.z<top.point.z-.009);
+      const hand=solid(rear(-.458,.995)),dish=solid(rear(-.458,1.025));
+      check('tailgate grasp and finger bowl',hand?.name==='gclass-boot-grip-highlight'&&
+        dish?.name==='gclass-tailgate-finger-bowl'&&dish.point.z-hand.point.z>.050);
     }
   }
   return {vehicle:spec.id,count:checks.length,checks};
