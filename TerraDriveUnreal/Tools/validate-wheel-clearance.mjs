@@ -40,22 +40,44 @@ checkAlgorithm();
 const matrix=[
   [7,.075,[0,20,-20,32,-32]],
   [8,.100,[0,20,-20,32,-32]],
-  [9,.100,[0,20,-20,32,-32]]
+  [9,.100,[0,20,-20,32,-32]],
+  [11,null,null]
 ];
 let checks=0;
 for(const [index,bump,angles] of matrix){
-  const spec=VEHICLES[index],{view}=prepareNativeVehicle(spec),results=[];
+  const spec=VEHICLES[index],{view,parts}=prepareNativeVehicle(spec),results=[];
   try{
     view.root.updateMatrixWorld(true);
     const axles=spec.axleOffsetsM??[spec.wheelbase*.5,-spec.wheelbase*.5];
+    const bound=new T.Box3().setFromObject(parts.tire);
+    const extent=bound.min.clone().multiplyScalar(-1).max(bound.max);
+    const radian=Math.PI/180;
     for(const [axle,z] of axles.entries())for(const side of [-1,1]){
       const poses=[];
-      for(const angle of axle===0?angles:[0]){
-        // The native rigid body uses one center-to-center track.
-        const x=side*spec.track*.5,radius=spec.tireRadius;
-        const width=axle===0?spec.tireWidth:(spec.rearTireWidth??spec.tireWidth);
+      const x=side*spec.track*.5,base=spec.tireRadius;
+      let width=axle===0?spec.tireWidth:(spec.rearTireWidth??spec.tireWidth);
+      let radius=base,low=base,high=base+bump;
+      let samples=axle===0?angles:[0];
+      if(spec.suspension.strokeFromUnloaded){
+        // Full stroke, including spring extension. Enclose a rotating tire,
+        // 5 mm of air and the maximum motion between any two sampled yaws.
+        // Use the tighter inner wheel on both locks, on both sides.
+        const fraction=axle?1-spec.frontWeightFraction:spec.frontWeightFraction;
+        low-=spec.mass*9.81*fraction*.5/spec.suspension.springRate;
+        high=low+spec.suspension.travel;
+        assert.ok(high-base>.055&&low<base);
+        const steer=Math.tan(34*radian);
+        const lock=axle?0:Math.atan(steer/(1-Math.abs(x)*steer/spec.wheelbase))/radian;
+        const steps=Math.ceil(lock);
+        samples=steps?Array.from({length:steps*2+1},(_,i)=>lock*(i-steps)/steps):[0];
+        const r=Math.max(base,extent.y,extent.z),w=Math.max(width*.5,extent.x);
+        const margin=.005+2*Math.hypot(r,w)*Math.sin(radian*(steps?lock/steps:0)/4);
+        radius=(r+margin)/Math.cos(Math.PI/32);
+        width=2*(w+margin);
+      }
+      for(const angle of samples){
         const {triangles,clearance,collisions}=wheelClearance(view,{
-          x,z,radius,width,high:radius+bump,yaw:angle*Math.PI/180
+          x,z,radius,width,low,high,yaw:angle*radian
         });
         const label=[spec.id,axle,side,angle].join('/');
         assert.ok(triangles>0&&Number.isFinite(clearance)&&!collisions.length,
@@ -63,7 +85,7 @@ for(const [index,bump,angles] of matrix){
         poses.push({angle,triangles,minRadialGapMm:Math.round(clearance*10000)/10});
         checks++;
       }
-      results.push({axle,side,poses});
+      results.push({axle,side,radius,width,low,high,poses});
     }
     console.log(JSON.stringify({vehicle:spec.id,bump,results}));
   }finally{view.dispose();}

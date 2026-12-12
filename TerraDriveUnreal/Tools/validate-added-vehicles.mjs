@@ -110,7 +110,7 @@ export function inspectAddedReference(view,spec,parts){
   test('1998 factory spec anchors',spec.wheelbase===2.52&&spec.width===1.77&&spec.height===1.39&&spec.mass===1270&&spec.tireSize==='235/40R17');
   const paint=meshes.filter(o=>o.material===view.materials.paint);
   for(const z of [-1.26,1.26])for(const side of [-1,1])test('real wheel opening '+z+'/'+side,cast([side*1.1,.48,z],[-side,0,0],paint,.28).length===0);
-  for(const name of ['22b-crowned-bonnet','22b-open-scoop-roof','22b-adjustable-rear-wing','22b-gold-ten-paired-spoke-17in-wheel'])test(name+' present',!!view.body.getObjectByName(name)||!!parts.rim.getObjectByName(name));
+  for(const name of ['22b-crowned-bonnet','22b-open-scoop-roof','22b-adjustable-rear-wing','22b-eight-fork-17in-wheel'])test(name+' present',!!view.body.getObjectByName(name)||!!parts.rim.getObjectByName(name));
   const roofPanel=view.body.getObjectByName('22b-crowned-short-coupe-roof');
   const roofHalfWidth=new T.Box3().setFromObject(roofPanel).max.x;
   const roof=cast([0,2,-.3],[0,-1,0],[roofPanel])[0];

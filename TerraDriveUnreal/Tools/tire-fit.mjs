@@ -59,7 +59,10 @@ export function deriveTireFits(spec){
 
 export function bumpTravel(spec,fit,axle,stage){
  const travel=spec.suspension[axle?'travelRear':'travelFront']??spec.suspension.travel;
- return Math.min(axle?fit.maximumBumpRearM:fit.maximumBumpFrontM,Math.max(.055,travel*.58+stage*.07*.45));
+ const fraction=axle?1-spec.frontWeightFraction:spec.frontWeightFraction;
+ const stock=spec.suspension.strokeFromUnloaded?
+  travel-spec.mass*9.81*fraction*.5/spec.suspension.springRate:travel*.58;
+ return Math.min(axle?fit.maximumBumpRearM:fit.maximumBumpFrontM,Math.max(.055,stock+stage*.07*.45));
 }
 
 export function outerHalfWidth(spec,fit,axle){

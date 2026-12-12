@@ -535,6 +535,39 @@ function inspect(spec,view,parts){
     check('four ribs on long and short shoulder supports',countNamed('monster-shoulder-pad',parts.tire)===384);
     check('white lettering in opposed pairs',countNamed('monster-white-bkt',parts.tire)===4);
   }
+  if(spec.bodyStyle==='subaru22b'){
+    const first=(location,hits,expected)=>{
+      const hit=solid(hits);
+      check(location,hit?.name==='22b-'+expected,{visible:hit?.name});
+    };
+    for(const s of [-1,1]){
+      first('headlight filament '+s,front(s*.530,.614),'headlight-bulb');
+      first('outboard parabolic reflector '+s,front(s*.720,.616),'parabolic-reflector');
+      first('formed blanking plate '+s,front(s*.520,.337),'contoured-sti-fog-cover');
+      first('stop chamber '+s,rear(s*.570,.718),'period-incandescent-stop-cell');
+      first('inboard reverse reflector '+s,rear(s*.459,.646),'period-clear-reverse-cell');
+      first('side lamp return '+s,side(s,-1.920,.714),'red-corner-return');
+      first('clear lower return '+s,side(s,-1.977,.636),'clear-corner-return');
+      first('paddle above grip '+s,side(s,-.331,.761),'painted-paddle');
+      first('fender emblem '+s,side(s,.885,.475),'titanium-oval');
+      first('side rubbing strip '+s,side(s,.522,.538),'body-side-molding');
+      const tub=solid(side(s,-.983,.487));
+      check('bench behind inner wheel well '+s,tub?.name==='22b-wheelhouse-inner-wall'&&
+        Math.abs(s*tub.point.x-.590)<.001,{first:tub?.name,x:tub?.point.x});
+      const slot=front(s*.36,1.071);
+      check('harness aperture '+s,slot.filter(h=>h.name==='reference-open-window').length===2&&!solid(slot));
+      first('closed headrest above aperture '+s,front(s*.36,1.155),'headrest');
+    }
+    first('intercooler opening',front(0,.864),'recessed-intercooler-mouth');
+    first('thin upper wing',roof(.063,-1.972),'adjustable-rear-wing');
+    first('lamp in lower bridge',rear(0,.985),'bridge-stop-light');
+    first('left side badge',rear(.292,.645),'badge-field');
+    first('uncapped left pipe',rear(.389,.262),'exhaust-bore');
+    first('right rear fuel door',side(-1,-1.455,.793),'fuel-door');
+    check('single right fill port',countNamed('22b-fuel-door')===1);
+    check('eight split forks per side',countNamed('22b-bbs-web',parts.rim)===32);
+    check('three fixed wipers',countNamed('22b-wiper-spindle')===3);
+  }
   return {vehicle:spec.id,count:checks.length,checks};
 }
 

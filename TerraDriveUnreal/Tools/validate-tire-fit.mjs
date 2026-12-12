@@ -64,7 +64,9 @@ function measureClearance(spec,fit,tire,body){
   const steer=axle?rear:front,other=axle?front:rear;
   const baseTravel=spec.suspension[axle?'travelRear':'travelFront']??spec.suspension.travel;
   const stop=axle?fit.maximumBumpRearM:fit.maximumBumpFrontM;
-  const compression=Math.min(stop,Math.max(.055,.58*baseTravel+.0315*stage));
+  const weight=spec.mass*9.81*(axle?1-spec.frontWeightFraction:spec.frontWeightFraction)/2;
+  const jounce=spec.suspension.strokeFromUnloaded?baseTravel-weight/spec.suspension.springRate:.58*baseTravel;
+  const compression=Math.min(stop,Math.max(.055,jounce+.0315*stage));
   const y=spec.tireRadius+compression-.035*stage;
   const halfWidth=tire.maxAxialHalfWidthM*ratio*(axle?(spec.rearTireWidth??spec.tireWidth)/spec.tireWidth:1);
   const reach=r+halfWidth+.08;

@@ -180,11 +180,14 @@ void CheckStockTireClearance(ATerraVehicle* V,const FJsonObject& Spec,const FSto
     (TargetSlots.Num()==Target.SlotCount&&MatchedSlots.Num()==Target.SlotCount&&Envelope.RadiusCM>0&&Envelope.HalfWidthCM>0));
   for(int I=RearOnly?2:0;I<4;++I){
     const double BumpCM=V->BumpTravel(I<2)*100;
-    const double ReboundCM=RearOnly?V->ReboundTravel(I/2)*100:0;
-    const bool Pass=FactoryTires&&CookedTargetReady&&BumpCM>0&&(!RearOnly||ReboundCM>0)&&
+    const double ReboundCM=V->ReboundTravel(I/2)*100;
+    // The coupe's travel is measured between the unloaded and compressed
+    // limits. Check the installed suspension as well as the body clearance.
+    const bool Stroke=RearOnly||FMath::IsNearlyEqual(ReboundCM+BumpCM,18.,.01);
+    const bool Pass=FactoryTires&&CookedTargetReady&&BumpCM>0&&ReboundCM>0&&Stroke&&
       StockWheelClears(V,I,Triangles,Envelope,BumpCM,ReboundCM,Target);
     const FString Label=RearOnly?FString::Printf(TEXT("stock Grave Digger rear tire %d clears cooked %s by 5 mm through full travel and steering"),I,Target.Name):
-      FString::Printf(TEXT("stock 22B tire %d clears cooked body by 5 mm through full compression and steering"),I);
+      FString::Printf(TEXT("stock 22B tire %d clears cooked body by 5 mm over 180 mm total travel and full steering"),I);
     Check(Label,Pass,(BumpCM+ReboundCM)*10);
   }
 }

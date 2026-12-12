@@ -729,6 +729,21 @@ int main(){
         TerraSim::SolveSuspensionBumpContacts(resting,response,4);
         check(resting[0].Impulse==0&&resting[1].Impulse==0&&resting[2].Impulse==0&&resting[3].Impulse==0,"unsupported wheels never receive a synthetic bump reaction");
     }
+    for(float fraction:{.58f,.42f}){
+        constexpr float stroke=.180f,rate=29000.f;
+        const float cornerMass=1270.f*.5f*fraction,sag=cornerMass*9.81f/rate;
+        const float bump=TerraSim::SuspensionBumpTravel(stroke,0,sag);
+        check(std::abs(sag+bump-stroke)<1.e-6f&&std::abs(bump-(fraction>.5f?.05541f:.08978f))<.0001f,
+            "22B laden position partitions the estimated stroke between compression and rebound");
+        check(std::abs(TerraSim::SuspensionBumpTravel(stroke,.07f,sag)-bump-.0315f)<1.e-6f,
+            "taller strut adds compression to the stock jounce limit");
+        for(float dt:{1.f/120,1.f/60,1.f/30,1.f/20}){
+            const float steady=TerraSim::ProgressiveSuspensionForce(sag,0,rate,3200,cornerMass,1,dt,bump);
+            const float compressed=TerraSim::ProgressiveSuspensionForce(stroke,-.10f,rate,3200,cornerMass,1,dt,bump);
+            check(std::abs(steady-cornerMass*9.81f)<.01f&&compressed>steady&&std::isfinite(compressed),
+                "22B strut supports its corner without jounce stop force at rest and resists further compression");
+        }
+    }
     check(TerraSim::SuspensionBumpTravel(.16f,0)<TerraSim::SuspensionBumpTravel(.3302f,0),
         "a sedan has less physical bump travel than the Hummer");
     check(TerraSim::SuspensionBumpTravel(.24f,.21f)>TerraSim::SuspensionBumpTravel(.24f,0)+.09f,

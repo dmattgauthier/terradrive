@@ -1299,7 +1299,13 @@ float ATerraVehicle::BumpTravel(bool Front) const {
   const auto S=Spec->GetObjectField(TEXT("suspension"));
   double Travel=S->GetNumberField(TEXT("travel"));
   S->TryGetNumberField(Front?TEXT("travelFront"):TEXT("travelRear"),Travel);
-  return FMath::Min(TerraSim::SuspensionBumpTravel(float(Travel),Tuning.Travel),Front?TireKitBumpFront:TireKitBumpRear);
+  bool FromUnloaded=false;
+  S->TryGetBoolField(TEXT("strokeFromUnloaded"),FromUnloaded);
+  // Derive the nominal hard stop from the stock corner weight. The garage
+  // adds damper travel independently of upgraded spring and payload mass.
+  const float StockSag=FromUnloaded ? Number(TEXT("mass"),Mass)*9.81f*.5f*AxleLoadFraction(Front?0:1)/
+    FMath::Max(1.f,float(S->GetNumberField(TEXT("springRate")))) : -1.f;
+  return FMath::Min(TerraSim::SuspensionBumpTravel(float(Travel),Tuning.Travel,StockSag),Front?TireKitBumpFront:TireKitBumpRear);
 }
 float ATerraVehicle::ReboundTravel(int Axle) const {
   // Ride height already compresses the spring by its static preload.

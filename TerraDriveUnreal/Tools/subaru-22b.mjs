@@ -1,15 +1,20 @@
 // Original 1998 JDM 22B STI. Published anchors: STI heritage spec; photo-fitted panels.
-import {T,mesh,box,surface,mappedPolygon,line,lerp,station,roundedContour,panelReturn,G,newReferenceView,finishMaterial,rod,cylinder,ring,label,pane,rimBarrel,refineReferenceWheel} from './reference-vehicle-kit.mjs';
+import {T,mesh,box,surface,mappedPolygon,line,lerp,station,roundedContour,panelReturn,G,newReferenceView,finishMaterial,rod,cylinder,ring,label,pane,refineReferenceWheel} from './reference-vehicle-kit.mjs';
+import {diamondMesh} from './formed-grilles.mjs';
+import {loft,roundRect,relief,turned} from './formed-trim.mjs';
+import {inscription} from './casting.mjs';
+import {stiDashboard,stiBuckets} from './gc8-interior.mjs';
+import {forgedBBS} from './rg334.mjs';
 import {instrumentDial} from './cabin-controls.mjs';
 import {moldedOptic,opticFace} from './vehicle-optics.mjs';
-export const SUBARU_22B_SPEC={id:'subaru-22b-sti',name:'Subaru Impreza 22B STI',brand:'Subaru',year:1998,trim:'2.2 turbo boxer / 5-speed / DCCD AWD',bodyStyle:'subaru22b',color:'#075da8',powertrain:'combustion',fuelCapacityGallons:60/3.785411784,powerHP:206000/745.699872,torqueNm:363,torqueLbFt:363/1.3558179483,mass:1270,curbMass:1270,length:4.365,width:1.770,height:1.390,wheelbase:2.520,track:1.49,trackFront:1.48,trackRear:1.50,frontWeightFraction:.58,cgHeight:.50,clearance:.14,tireSize:'235/40R17',tireRadius:.3099,tireWidth:.235,rearTireWidth:.235,tireType:'road-performance',rimDiameterInches:17,stockPSI:32,stockPSIFront:32,stockPSIRear:30,transmissionType:'manual',transmissionName:'5-speed close-ratio manual (automatic shifting in simulator)',gears:[3.083,2.062,1.545,1.151,.825],reverseRatio:3.416,finalDrive:4.444,lowRatio:1,defaultMode:'AWD',driveModes:['AWD'],frontTorqueFraction:.35,dragCoefficient:.36,features:{frontLocker:false,rearLocker:false,centerLocker:true,swayDisconnect:false,tractionControl:false,abs:false,hillDescent:false},engine:{idleRPM:850,redlineRPM:7900,peakTorqueRPM:3200,peakPowerRPM:6000,curve:[[850,90],[1800,190],[2800,350],[3200,363],[5200,350],[6000,327.86],[7200,252],[7900,205]],curveStatus:'Estimated interpolation through manufacturer output peaks'},suspension:{travel:.18,restLength:.30,springRate:29000,damping:3200,antiRoll:16000,frontType:'independent inverted MacPherson struts',rearType:'independent MacPherson struts',parameterStatus:'Simulation rates, damping, rest and travel; not measured Bilstein/Eibach data'},notes:['Original two-door 1998 JDM 22B, distinct from later WRX STI sedans. Driver-adjustable centre coupling is simplified as a centre-lock control.','Factory dimensions, 17-inch BBS wheel/tire designation, rated output and curb mass. Panel coordinates, CG, pressure, torque interpolation and suspension coefficients are photo/simulation estimates.'],sources:['https://www.subaru.co.jp/news/archives/98_1_3/3_16_1.html','https://www.sti.jp/brand/heritage/1998/impreza-22b/','https://collectingcars.com/for-sale/1998-subaru-impreza-sti-22b-5']};
+export const SUBARU_22B_SPEC={id:'subaru-22b-sti',name:'Subaru Impreza 22B STI',brand:'Subaru',year:1998,trim:'2.2 turbo boxer / 5-speed / DCCD AWD',bodyStyle:'subaru22b',color:'#075da8',powertrain:'combustion',fuelCapacityGallons:60/3.785411784,powerHP:206000/745.699872,torqueNm:363,torqueLbFt:363/1.3558179483,mass:1270,curbMass:1270,length:4.365,width:1.770,height:1.390,wheelbase:2.520,track:1.49,trackFront:1.48,trackRear:1.50,frontWeightFraction:.58,cgHeight:.50,clearance:.14,tireSize:'235/40R17',tireRadius:.3099,tireWidth:.235,rearTireWidth:.235,tireType:'road-performance',rimDiameterInches:17,stockPSI:32,stockPSIFront:32,stockPSIRear:30,transmissionType:'manual',transmissionName:'5-speed close-ratio manual (automatic shifting in simulator)',gears:[3.083,2.062,1.545,1.151,.825],reverseRatio:3.416,finalDrive:4.444,lowRatio:1,defaultMode:'AWD',driveModes:['AWD'],frontTorqueFraction:.35,dragCoefficient:.36,features:{frontLocker:false,rearLocker:false,centerLocker:true,swayDisconnect:false,tractionControl:false,abs:false,hillDescent:false},engine:{idleRPM:850,redlineRPM:7900,peakTorqueRPM:3200,peakPowerRPM:6000,curve:[[850,90],[1800,190],[2800,350],[3200,363],[5200,350],[6000,327.86],[7200,252],[7900,205]],curveStatus:'Estimated interpolation through manufacturer output peaks'},droopTravel:0,suspension:{strokeFromUnloaded:true,travel:.18,restLength:.30,springRate:29000,damping:3200,antiRoll:16000,frontType:'independent inverted MacPherson struts',rearType:'independent MacPherson struts',parameterStatus:'Estimated 180 mm unloaded-to-stop stroke. Static spring deflection sets rebound with no free droop. Rates, damping and stroke are estimates.'},notes:['Original two-door 1998 JDM 22B, distinct from later WRX STI sedans. Driver-adjustable centre coupling is simplified as a centre-lock control.','Factory dimensions, 17-inch BBS wheel/tire designation, rated output and curb mass. Panel coordinates, CG, pressure, torque interpolation and suspension coefficients are photo/simulation estimates.'],sources:['https://www.subaru.co.jp/news/archives/98_1_3/3_16_1.html','https://www.sti.jp/brand/heritage/1998/impreza-22b/','https://collectingcars.com/for-sale/1998-subaru-impreza-sti-22b-5']};
 const frontZ=2.1825;
 const rearZ=-frontZ;
 const frontAxle=1.26;
 const rearAxle=-frontAxle;
-const archRadius=.355;
-const frontArchRadius=.390;
-const innerWheelhouse=.390;
+const archRadius=.361;
+const frontArchRadius=.373;
+const innerWheelhouse=.390,rearTub=.590;
 const shoulderRadius=.053;
 const frontGlass={baseZ:.895,baseY:.895,roofZ:.17};
 const rearGlass={baseZ:-1.462,baseY:.952,roofZ:-.745};
@@ -24,7 +29,7 @@ export const SUBARU_22B_LANDMARKS={
 
 const gauss=(x,center,width)=>Math.exp(-(((x-center)/width)**2));
 const blend=(a,b,t)=>a.map((value,axis)=>lerp(value,b[axis],t));
-const oval=(cx,cy,rx,ry,steps=40)=>Array.from({length:steps},(_,i)=>{
+const oval=(cx,cy,rx,ry=rx,steps=40)=>Array.from({length:steps},(_,i)=>{
   const a=i*Math.PI*2/steps;
   return [cx+rx*Math.cos(a),cy+ry*Math.sin(a)];
 });
@@ -41,15 +46,15 @@ const beltStations=[
 ];
 // The molded skirts sit low between the axles. The bumper rolls up behind
 // the rear wheel and the front lip turns back toward the intake.
-const sillStations=[[rearZ,.184],[-1.91,.174],[-1.30,.160],[-.83,.142],
+const sillStations=[[rearZ,.225],[-1.91,.204],[-1.60,.193],[-1.30,.160],[-.83,.142],
   [.82,.143],[1.73,.147],[frontZ,.154]];
 const frontReturns=[
-  [.153,.075],[.184,.010],[.223,.006],[.269,.031],[.328,.055],[.430,.038],
+  [.153,.075],[.184,.010],[.223,.006],[.269,.045],[.328,.069],[.430,.049],
   [.499,0],[.532,.007],[.550,.028],[.562,.018],[.650,.039],[.710,.084]
 ];
 const rearReturns=[
-  [.18,.158],[.236,.108],[.275,.058],[.36,.013],[.49,0],[.55,.014],
-  [.583,.029],[.609,.012],[.69,.021],[.81,.036],[.93,.073]
+  [.18,.142],[.236,.067],[.275,.042],[.36,.021],[.49,0],[.55,.014],
+  [.582,.042],[.609,.033],[.69,.034],[.81,.050],[.93,.087]
 ];
 const belt=z=>station(beltStations,z,1);
 const sill=z=>station(sillStations,z,1);
@@ -75,8 +80,19 @@ function halfWidth(z,y) {
   const fullness=.66+.34*gauss(y,blisterHeight,.138);
   const pressing=.012*Math.sin(Math.PI*section)-.037*(1-section)**2;
   const crease=-door*.007*gauss(y,.535,.017)-door*.014*gauss(y,.382,.081);
-  return Math.min(.8848,.803+.083*frontFlare*fullness+.093*rearFlare*fullness+
+  // A broad blister runs over the rear tire. Its rolled outside edge
+  // stays outboard as the tread rises inside the wheelhouse.
+  const delta=Math.abs(z-rearAxle);
+  const bulge=(1-T.MathUtils.smoothstep(delta,.307,.551))*T.MathUtils.smoothstep(y,.21,.365)*
+    (1-T.MathUtils.smoothstep(y,.687,.847));
+  const flank=Math.min(.881,.803+.083*frontFlare*fullness+.093*rearFlare*fullness+
     .020*gauss(Math.abs(z),2.05,.34)+pressing+crease);
+  // Convex returns bring the side into the end sheet at a shallow angle.
+  // Keep the fender shoulder full above the horizontal bumper part line.
+  const end=T.MathUtils.smoothstep(Math.abs(z),1.66,2.06);
+  const shoulder=end*(.016+.010*gauss(y,z>0?.506:.511,.063))-
+    .014*T.MathUtils.smoothstep(Math.abs(z),2.084,frontZ);
+  return lerp(flank+shoulder,.8815-.0022*(delta/.318)**2,bulge);
 }
 
 const sidePoint=(side,z,y,lift=0)=>contourEnd([side*(halfWidth(z,y)+lift),y,z]);
@@ -119,8 +135,8 @@ function roofPoint(u,t) {
   const width=.568+.020*Math.sin(t*Math.PI)+.006*(1-t);
   return [
     edge*width,
-    1.354+.036*crown-.019*(2*t-1)**4,
-    z+crown*lerp(-.024,.027,t)
+    1.354+.036*crown-.029*(2*t-1)**4,
+    z+crown*lerp(.015,-.018,t)
   ];
 }
 
@@ -150,58 +166,16 @@ function screenPoint(front,u,t) {
   ];
 }
 
-function alloy(spec,m) {
-  const group=new T.Group();
-  const radius=17*.0254/2;
-  const gold=finishMaterial('#bfa061','wheel',.30,.76);
-  rimBarrel(group,gold,radius,spec.tireWidth);
-  for(const side of [-1,1]) {
-    const lip=side*spec.tireWidth*.425;
-    const dish=lip-side*.032;
-    ring(group,gold,[lip,0,0],radius*.958,.0055);
-    // Ten forked forged spokes. Their roots are broad and dished inward,
-    // with a rounded rectangular section across the two outer branches.
-    for(let spoke=0;spoke<10;spoke++) {
-      const angle=spoke*Math.PI/5;
-      for(const branch of [-1,1]) {
-        surface(group,gold,15,12,(u,t)=>{
-          const rho=lerp(.255,.957,u);
-          const a=angle+branch*(.026+.133*u**1.3);
-          const around=t*Math.PI*2;
-          const width=lerp(.0105,.0059,u);
-          const sidewall=Math.cos(around)*width;
-          const x=lerp(dish,lip-.004*side,u**.82)+side*.0064*Math.sin(around);
-          return [x,Math.cos(a)*radius*rho-Math.sin(a)*sidewall,
-            Math.sin(a)*radius*rho+Math.cos(a)*sidewall];
-        },side<0);
-      }
-    }
-    cylinder(group,gold,[dish,0,0],radius*.272,.025,'x',48);
-    cylinder(group,m.glossBlack,[dish+side*.014,0,0],radius*.135,.006,'x',40);
-    for(let lug=0;lug<5;lug++) {
-      const a=lug*Math.PI*2/5;
-      const p=[dish+side*.012,Math.cos(a)*radius*.204,Math.sin(a)*radius*.204];
-      cylinder(group,m.dark,p,.010,.008,'x',16);
-      p[0]+=side*.006;
-      cylinder(group,m.satinMetal,p,.0064,.014,'x',6);
-    }
-    label(group,m.satinMetal,'BBS',.040,.013,[dish+side*.020,-.006,0],side*Math.PI/2);
-  }
-  group.name='22b-gold-ten-paired-spoke-17in-wheel';
-  return group;
-}
-
 function addSidePanels(g,m,spec,side) {
-  const bump=Math.max(.055,spec.suspension.travel*.58);
   const archRun=axle=>axle===frontAxle?frontArchRadius:archRadius;
   const arch=(axle,u,lip=0)=>{
     const angle=u*Math.PI;
     const end=Math.cos(angle);
-    // Clearance over the compressed tread, with the arch ends rolled down
-    // past its reach. The front opening also clears the steered shoulders.
-    const rise=axle===frontAxle?.339:.335;
+    // Span the wheel with a low visible lip. The return behind the lip
+    // goes up into a deeper tub to make room for compression.
+    const rise=axle===frontAxle?.377:.350;
     return [axle-(archRun(axle)+lip)*end,
-      spec.tireRadius+bump*(1-end**8)+(rise+lip)*Math.sin(angle)];
+      spec.tireRadius+(rise+lip)*Math.sin(angle)];
   };
   const flat=(a,b,u)=>{
     const z=lerp(a,b,u);
@@ -209,9 +183,9 @@ function addSidePanels(g,m,spec,side) {
   };
   const spans=[
     [rearZ,rearAxle-archRadius,null,40],
-    [0,0,rearAxle,60],
+    [0,0,rearAxle,72],
     [rearAxle+archRadius,frontAxle-frontArchRadius,null,86],
-    [0,0,frontAxle,60],
+    [0,0,frontAxle,72],
     [frontAxle+frontArchRadius,frontZ,null,40]
   ];
   for(const [a,b,axle,segments] of spans) {
@@ -227,38 +201,98 @@ function addSidePanels(g,m,spec,side) {
       const [z,y]=arch(axle,lerp(1+.09/Math.PI,-.09/Math.PI,u),lerp(0,.015,t));
       return sidePoint(side,z,y,.0038*Math.sin(t*Math.PI)+.0007);
     },side<0).name='22b-rolled-open-arch';
-    const innerWheelhouseX=side*innerWheelhouse;
-    surface(g,m.dark,64,8,(u,t)=>{
+    const innerWheelhouseX=side*(axle===rearAxle?rearTub:innerWheelhouse);
+    const inside=(u,t)=>{
       const [z,y]=arch(axle,u);
-      return blend(sidePoint(side,z,y,-.003),[innerWheelhouseX,y-.004,z],t);
-    },side<0).name='22b-wheelhouse-return';
-    surface(g,m.dark,64,8,(u,t)=>{
+      const cornerMass=.5*spec.mass*(axle===frontAxle?spec.frontWeightFraction:1-spec.frontWeightFraction);
+      const bump=spec.suspension.travel-9.81*cornerMass/spec.suspension.springRate;
+      const shoulder=spec.tireRadius+bump+.349*Math.sin(Math.PI*u);
+      const p=sidePoint(side,z,y);
+      const height=Math.max(y,shoulder);
+      const recessedX=side*(Math.min(Math.abs(p[0]),halfWidth(z,height))-.0026);
+      return blend([recessedX,height,z],[innerWheelhouseX,height,z],t);
+    };
+    surface(g,m.dark,72,7,(u,t)=>{
       const [z,y]=arch(axle,u);
-      return [innerWheelhouseX,lerp(sill(z),y-.004,t),z];
+      const p=blend(sidePoint(side,z,y),inside(u,0),t);
+      p[0]=side*Math.min(Math.abs(p[0]),halfWidth(z,p[1])-.0026*t);
+      return p;
+    },side<0).name='22b-arch-lip-return';
+    surface(g,m.dark,72,6,inside,side<0).name='22b-wheelhouse-return';
+    surface(g,m.dark,72,6,(u,t)=>{
+      const [,y,z]=inside(u,1);
+      return [innerWheelhouseX,lerp(sill(z),y,t),z];
     },side>0).name='22b-wheelhouse-inner-wall';
+    for(const u of [0,1]){
+      const [z]=arch(axle,u),y=inside(u,0)[1];
+      surface(g,m.dark,6,6,(v,t)=>{
+        const h=lerp(sill(z),y,v);
+        return blend(sidePoint(side,z,h),[innerWheelhouseX,h,z],t);
+      },(side>0)!==!!u).name='22b-wheelhouse-hem';
+    }
   }
-  surface(g,m.paint,60,12,(u,t)=>{
-    const z=lerp(-.903,.903,u);
-    const y=sill(z)+.072*t-.013*Math.sin(t*Math.PI);
-    return sidePoint(side,z,y,.024*Math.sin(t*Math.PI)*Math.sin(u*Math.PI)**.30);
+  // Rounded sills follow the lower press line to the edge of each well.
+  const from=rearAxle+archRadius,to=frontAxle-frontArchRadius;
+  surface(g,m.paint,68,12,(u,t)=>{
+    const z=lerp(from,to,u);
+    const y=sill(z)+.112*t-.014*Math.sin(t*Math.PI);
+    const roll=.008+.022*Math.sin(t*Math.PI)**.63+.010*gauss(t,.71,.22);
+    return sidePoint(side,z,y,roll*(1-.39*(2*u-1)**10));
   },side>0).name='22b-molded-side-skirt';
+  const flank=(u,v,d)=>sidePoint(side,-side*u,v,d);
+  const part=(z,y)=>(u,v,d)=>flank(-side*z+u,v+y,d);
+  const lineOnPanel=(name,path,r=.00138,depth=.001)=>{
+    const points=[];
+    for(let i=0;i<path.length-1;i++){
+      const a=path[i],b=path[i+1],n=Math.ceil(Math.hypot(a[0]-b[0],a[1]-b[1])/.027);
+      for(let j=0;j<n;j++)points.push(sidePoint(side,...blend(a,b,j/n),depth));
+    }
+    points.push(sidePoint(side,...path.at(-1),depth));
+    line(g,m.glossBlack,points,r).name=name;
+  };
+  // The bumper cuts meet the ends of their respective wheel openings.
+  lineOnPanel('22b-bumper-join',[[frontZ,.550],[1.566,.550]],.00186,.0012);
+  const door=roundedContour([[-.477,.890],[-.514,.761],[-.507,.337],[-.474,.266],
+    [-.433,.249],[.735,.248],[.792,.294],[.819,.613],[.789,.781],[.742,.873]],.046,5);
+  lineOnPanel('22b-long-door-reveal',[...door,door[0]]);
+  // Three breaks in the rubbing strip, at the shut lines and front wing.
+  for(const [a,b,n] of [[from+.025,-.514,24],[-.507,.806,64],[.813,to-.016,10]]){
+    surface(g,m.paint,n,7,(u,t)=>{
+      const z=lerp(a,b,u);
+      const y=.537-.010*z;
+      const end=Math.min(z-from-.025,to-.016-z);
+      const ease=.20+.80*T.MathUtils.smoothstep(end,0,.027);
+      return sidePoint(side,z,y+(t-.5)*.026*ease,.0004+.009*ease*Math.sin(Math.PI*t)**.6);
+    },side>0).name='22b-body-side-molding';
+  }
+  // Painted pull above the recess. The key cylinder faces the rear of the car.
+  const handle=part(-.333,.748);
+  const outline=roundRect(0,0,.181,.066,.030,4);
+  const pull=roundRect(-side*.014,.012,.120,.025,.010,3);
+  relief(g,m.glossBlack,'22b-handle-seal',handle,outline,-.002,.003,.035);
+  turned(g,m.paint,'22b-handle-cup',handle,0,0,[[.091,.001],[.087,.007],[.078,.010],[.066,.007],[.054,.004]],
+    {aspect:.36,n:48});
+  relief(g,m.glossBlack,'22b-grip-pocket',handle,roundRect(-side*.011,-.004,.121,.039,.016),.002,.007,.047);
+  relief(g,m.paint,'22b-painted-paddle',handle,pull,.006,.019,.118);
+  relief(g,m.satinMetal,'22b-key-barrel',handle,oval(side*.064,.005,.010,.010,20),.003,.012,.12);
+  relief(g,m.dark,'22b-key-slot',handle,roundRect(side*.064,.005,.0025,.010,.001,2),.012,.0129,.09);
 
-  const door=roundedContour([
-    [-.489,.886],[-.515,.752],[-.510,.301],[-.463,.243],
-    [.687,.241],[.775,.294],[.785,.736],[.747,.873]
-  ],.034,6);
-  line(g,m.black,[...door,door[0]].map(([z,y])=>sidePoint(side,z,y,.0008)),.00145)
-    .name='22b-long-door-reveal';
-  const moldingRear=rearAxle+archRadius+.012,moldingFront=frontAxle-frontArchRadius-.012;
-  const rubbing=roundedContour([[moldingRear,.525],[moldingFront,.525],[moldingFront,.540],[moldingRear,.540]],.010);
-  mappedPolygon(g,m.paint,rubbing,(z,y)=>sidePoint(side,z,y,.005),[],side>0,5);
-  const handle=roundedContour([[-.425,.726],[-.238,.724],[-.228,.768],[-.407,.773]],.017);
-  mappedPolygon(g,m.glossBlack,handle,(z,y)=>sidePoint(side,z,y,.005),[],side>0,5);
-  const pull=roundedContour([[-.407,.755],[-.244,.754],[-.241,.770],[-.404,.772]],.011);
-  mappedPolygon(g,m.paint,pull,(z,y)=>sidePoint(side,z,y,.011),[],side>0,4);
-  const marker=roundedContour([[.878,.693],[.993,.694],[1.006,.713],[.983,.728],[.890,.727]],.012);
-  mappedPolygon(g,m.glossBlack,inset(marker,1.06),(z,y)=>sidePoint(side,z,y,.0032),[],side>0,4);
-  mappedPolygon(g,m.amber,marker,(z,y)=>sidePoint(side,z,y,.0068),[],side>0,4);
+  const repeater=part(.925,.691);
+  relief(g,m.glossBlack,'22b-repeater-seal',repeater,roundRect(0,0,.106,.049,.022),-.001,.004,.072);
+  relief(g,m.amber,'22b-repeater',repeater,roundRect(0,0,.096,.041,.018),.003,.010,.087);
+  for(let i=-7;i<=7;i++){
+    const u=i*.0052,h=.015-.004*(i/7)**8;
+    rod(g,m.amber,repeater(u,-h,.010),repeater(u,h,.010),.00165,5).name='22b-marker-prism';
+  }
+  const badge=part(.882,.475);
+  relief(g,m.dark,'22b-fender-emblem-seat',badge,oval(0,0,.032,.020,28),-.001,.003,.095);
+  relief(g,m.badge,'22b-titanium-oval',badge,oval(0,0,.030,.018,28),.002,.006,.096);
+  inscription(g,m.satinMetal,'22b-side-script',(u,v,d)=>badge(u,v,.006+d),'STI',.039,.010,
+    {slant:.26,bevel:0,depth:.0009,gap:.141});
+  if(side<0){
+    const lid=roundRect(-1.455,.731,.167,.124,.028,5);
+    lineOnPanel('22b-fuel-door',[...lid,lid[0]],.00174,.0007);
+  }
 }
 
 function addCoupeCabin(g,m,side) {
@@ -341,13 +375,29 @@ function addCoupeCabin(g,m,side) {
     return blend(shoulderPoint(side,z),sideCabin(side,z,cabinBase(z)),t);
   },side>0).name='22b-greenhouse-belt-return-'+side;
 
+  // A gloss black B pillar fills the gap between the two gasket lips.
+  surface(g,m.glossBlack,6,14,(u,v)=>{
+    const z=lerp(-.527,-.467,u)+.012*(v-1);
+    const y=lerp(cabinBase(z)+.004,1.331,v);
+    const p=sideCabin(side,z,y);
+    p[0]+=side*.0024;
+    return p;
+  },side>0).name='22b-black-pillar';
+  const gutter=Array.from({length:36},(_,i)=>{
+    const p=roofPoint(.5+side*.464,i/35);p[1]+=.002;return p;
+  });
+  line(g,m.glossBlack,gutter,.005).name='22b-roof-channel';
   const mirrorX=side*.871;
-  const mirrorY=.956;
+  const mirrorY=.987;
   const mirrorZ=.738;
-  rod(g,m.glossBlack,[side*.729,.928,.772],[side*.832,.941,.755],.023,16);
+  rod(g,m.glossBlack,[side*.718,.926,.758],[side*.835,.955,.741],.024,16);
+  const sail=roundedContour([[.548,.935],[.747,.912],[.567,1.036]],.014);
+  mappedPolygon(g,m.glossBlack,sail,(z,y)=>{
+    const p=sideCabin(side,z,y);p[0]+=side*.004;return p;
+  },[],side>0,5).name='22b-mirror-sail';
   const mirrorOutline=roundedContour([
-    [-.084,-.031],[.057,-.041],[.087,-.019],[.087,.018],
-    [.059,.042],[-.062,.037],[-.090,.014]
+    [-.085,-.043],[.064,-.051],[.090,-.024],[.086,.021],
+    [.052,.061],[-.057,.057],[-.089,.019]
   ],.023,7);
   const mirrorBack=(u,v,depth=0)=>[mirrorX+side*u,mirrorY+v,mirrorZ-.065+.20*u+depth];
   const surround=inset(mirrorOutline,1.08);
@@ -361,7 +411,7 @@ function addCoupeCabin(g,m,side) {
   const sampleRim=outline=>outline.flatMap((p,i)=>Array.from({length:edgeSteps[i]},(_,j)=>
     blend(p,outline[(i+1)%outline.length],j/edgeSteps[i])));
   const rim=sampleRim(mirrorNose);
-  const mirrorDepth=.119;
+  const mirrorDepth=.136;
   const crown=(u,v,depth)=>mirrorBack(u,v,depth+.012*(depth/mirrorDepth)**2*(1-(u/.09)**2));
   panelReturn(g,m.paint,sampleRim(surround),rim,crown,mirrorDepth,side>0).name='22b-rounded-mirror-shell-'+side;
   mappedPolygon(g,m.paint,rim,(u,v)=>crown(u,v,mirrorDepth),[],side<0,6).name='22b-crowned-mirror-cap-'+side;
@@ -372,7 +422,7 @@ function addCoupeCabin(g,m,side) {
 function addUpperPanels(g,m) {
   surface(g,m.paint,80,68,bonnet,true).name='22b-crowned-bonnet';
   surface(g,m.paint,64,36,deck,true).name='22b-rounded-trunk-deck';
-  surface(g,m.paint,60,54,roofPoint,true).name='22b-crowned-short-coupe-roof';
+  surface(g,m.paint,56,48,roofPoint,true).name='22b-crowned-short-coupe-roof';
   for(const front of [true,false]) {
     const outline=[[-1,0],[1,0],[1,1],[-1,1]];
     const window=roundedContour([[-.955,.033],[.955,.033],[.964,.95],[-.964,.95]],.054,8);
@@ -420,58 +470,74 @@ function addUpperPanels(g,m) {
       return p;
     });
     line(g,m.black,blade,.0034);
-    const pivot=screenPoint(front,a+.09,.022);
+    const pivot=screenPoint(front,front?a+.09:b,.022);
     const tip=blade[8];
-    rod(g,m.glossBlack,pivot,tip,.0044,8);
+    rod(g,m.glossBlack,pivot,tip,.0057,8);
+    cylinder(g,m.black,pivot,.016,.027,'z',16).name='22b-wiper-spindle';
+    for(const index of [3,13])rod(g,m.glossBlack,tip,blade[index],.003,6);
   }
 }
 
 function addBonnetDetails(g,m) {
+  // Nearly flat across the top with rounded shoulders. The mouth is
+  // wider than the heel. Turn the rolled front skin back inside the duct.
   const scoop=(u,t)=>{
     const s=2*u-1;
-    const x=s*lerp(.252,.293,t);
-    const z=lerp(.974,1.410,t)-.018*s*s*t;
-    const rise=.068*t**1.36*(.10+.90*Math.max(0,1-s*s)**.46);
-    return [x,bonnetHeight(x,z)+rise+.002,z];
+    const x=s*lerp(.254,.304,t);
+    const z=lerp(.997,1.425,t)-.019*s*s*t;
+    const roll=Math.max(0,(Math.abs(s)-.810)/.19);
+    const rise=.065*(.05+.95*t**1.29)*(.134+.866*Math.sqrt(Math.max(0,1-roll**2)));
+    return [x,bonnetHeight(x,z)+rise+.0019,z];
   };
-  surface(g,m.paint,48,28,scoop,true).name='22b-open-scoop-roof';
-  for(const side of [-1,1]) {
-    surface(g,m.paint,28,6,(u,t)=>{
-      const p=scoop((side+1)/2,u);
-      p[1]=lerp(bonnetHeight(p[0],p[2])+.0007,p[1],t);
+  surface(g,m.paint,66,26,scoop,true).name='22b-open-scoop-roof';
+  for(const edge of [0,1]){
+    surface(g,m.paint,26,3,(u,t)=>{
+      const p=scoop(edge,u);
+      p[1]=lerp(bonnetHeight(p[0],p[2])-.0004,p[1],t);
       return p;
-    },side>0);
+    },edge===1);
   }
-  surface(g,m.glossBlack,48,9,(u,t)=>{
-    const p=scoop(u,1);
-    p[2]-=.023;
-    p[1]=lerp(bonnetHeight(p[0],p[2])+.002,p[1]-.005,t);
+  const lip=(u,t)=>{
+    const p=scoop(u,1),k=2*u-1;
+    return [p[0]-.022*k*t,p[1]-.0096*t,p[2]+.003*Math.sin(t*Math.PI)-.009*t];
+  };
+  surface(g,m.paint,66,7,lip,true).name='22b-intercooler-rolled-inlet';
+  const throat=(u,t)=>{
+    const p=lip(u,1);
+    return [p[0],p[1]-.004*t,p[2]-.050*t];
+  };
+  surface(g,m.black,66,4,throat,true).name='22b-mouth-liner';
+  surface(g,m.glossBlack,66,6,(u,t)=>{
+    const p=throat(u,1);
+    p[1]=lerp(bonnetHeight(p[0],p[2])+.001,p[1],t);
     return p;
   }).name='22b-recessed-intercooler-mouth';
-  surface(g,m.paint,48,5,(u,t)=>{
-    const p=scoop(u,1);
-    p[2]-=.019*t;
-    p[1]-=.005*t;
-    return p;
-  },true);
-  for(const x of [-.205,-.102,0,.102,.205]) {
-    const top=scoop((x/.293+1)/2,1);
-    rod(g,m.dark,[x,bonnetHeight(x,1.39)+.003,1.389],[x,top[1]-.004,1.389],.0028,8);
+  surface(g,m.glossBlack,40,4,(u,v)=>{
+    const x=(2*u-1)*.281,z=lerp(1.364,1.411,v)-.014*(2*u-1)**2;
+    return [x,bonnetHeight(x,z)+.0022,z];
+  },true).name='22b-intake-floor';
+  for(const x of [-.203,-.067,.067,.203]){
+    const [,y,z]=throat((x/.282+1)/2,.266);
+    const h=bonnetHeight(x,z);
+    box(g,m.dark,[x,(y+h)*.5,z], [.004,y-h,.020]).name='22b-inlet-guide';
   }
+  const y=bonnetHeight(0,1.411);
+  relief(g,m.paint,'22b-lower-tab',(u,v,d)=>[u,y+v,1.396+d],oval(0,.003,.013,.014,18),0,.021,.13);
   for(const side of [-1,1]) {
-    const outline=roundedContour([[.437,1.179],[.642,1.194],[.630,1.413],[.460,1.428]],.027,7);
-    const aperture=inset(outline,.84);
-    const map=(x,z)=>[side*x,bonnetHeight(x,z)+.005,z];
-    mappedPolygon(g,m.paint,outline,map,[aperture],side>0,6);
-    mappedPolygon(g,m.grille,aperture,(x,z)=>[side*x,bonnetHeight(x,z)+.0018,z],[],side>0,6);
-    for(let rib=0;rib<4;rib++) {
-      const z=1.222+rib*.043;
-      surface(g,m.paint,12,4,(u,t)=>{
-        const x=lerp(.463,.612,u);
-        const z1=z+lerp(-.006,.007,t)+.009*u;
-        return [side*x,bonnetHeight(x,z1)+.006+.008*Math.sin(t*Math.PI),z1];
-      },side>0);
-    }
+    // Two banks of screened slits under one painted bridge per opening.
+    const outline=roundedContour([[.413,1.180],[.629,1.196],[.606,1.372],[.433,1.380]],.034,4);
+    const aperture=inset(outline,.846);
+    const hood=(x,z,d=0)=>[side*x,bonnetHeight(x,z)+d,z];
+    loft(g,m.paint,'22b-vent-frame',[[.997,-.0007],[1,.004],[.954,.010],[.878,.011],[.846,.005]]
+      .map(([size,d])=>inset(outline,size).map(([x,z])=>hood(x,z,d))),side>0);
+    mappedPolygon(g,m.black,aperture,(x,z)=>hood(x,z,.002),[],side>0,4);
+    diamondMesh(g,m.satinMetal,'22b-vent-mesh',(x,z,d)=>hood(x,z,.0047+d),aperture,.010,.0015,1.24);
+    surface(g,m.paint,12,7,(u,t)=>{
+      const x=lerp(.429,.612,u),z=1.257+.027*t+.007*u;
+      return hood(x,z,.008+.008*Math.sin(t*Math.PI));
+    },side>0).name='22b-vent-bridge';
+    const jet=(u,v,d)=>hood(.259+side*u,1.061-v,d);
+    relief(g,m.glossBlack,'22b-washer-jet',jet,oval(0,0,.009,.014,14),-.002,.010,.14);
   }
 }
 
@@ -501,28 +567,33 @@ function recessed(g,m,hole,map,depth,flip=false) {
   panelReturn(g,m.black,inside,inset(hole,.91),(x,y,d)=>map(x,y,depth*.39+d),depth*.61,flip);
 }
 
-// The fog cover graphic is laid onto the cap surface with a small paint offset.
+// Hand-drawn connected stencil on the blue caps and on the embroidery.
 const fogCoverSti=[
-  [[.284,.97],[.048,.97],[.014,.85],[.014,.54],[.048,.42],[.191,.42],
-    [.191,.21],[.013,.21],[.013,.04],[.250,.04],[.290,.16],[.290,.48],
-    [.250,.60],[.105,.60],[.105,.80],[.284,.80]],
-  [[.345,.97],[.683,.97],[.683,.80],[.562,.80],[.562,.04],[.465,.04],
-    [.465,.80],[.345,.80]],
-  [[.759,.67],[.857,.67],[.857,.04],[.759,.04]],
-  [[.759,.91],[.857,.91],[.857,.77],[.759,.77]]
+  [[.037,.139],[.399,.139],[.454,.205],[.454,.510],[.425,.577],[.174,.577],[.158,.613],
+    [.158,.695],[.184,.745],[.889,.745],[.889,.857],[.145,.857],[.078,.750],[.078,.548],
+    [.134,.460],[.374,.460],[.384,.421],[.384,.308],[.359,.263],[.037,.263]],
+  [[.269,.640],[.777,.640],[.777,.521],[.664,.521],[.664,.139],[.592,.139],[.592,.521],[.555,.521],[.555,.139],[.479,.139],[.479,.521],[.269,.521]],
+  [[.747,.136],[.819,.136],[1,.975],[.926,.975]]
 ];
+
+function stiScript(g,ink,map,w,h,name){
+  for(const glyph of fogCoverSti){
+    const path=glyph.map(([u,v])=>[(u-.45+.081*(v-.5))*w,(v-.5)*h]);
+    mappedPolygon(g,ink,path,(u,v)=>map(u,v,.00055),[],false,3).name=name;
+  }
+}
 
 function addFront(g,m) {
   const outline=fasciaOutline(frontZ,bonnetHeight);
-  const grille=roundedContour([[-.347,.655],[.347,.655],[.303,.568],[-.303,.568]],.025,8);
+  const grille=roundedContour([[-.353,.661],[.353,.661],[.308,.558],[-.308,.558]],.028,7);
   const lower=roundedContour([[-.444,.469],[.444,.469],[.378,.254],[-.378,.254]],.043,8);
   const lenses=[-1,1].map(side=>roundedContour([
-    [side*.365,.565],[side*.802,.565],[side*.822,.634],
-    [side*.786,.663],[side*.420,.669],[side*.387,.644]
+    [side*.366,.562],[side*.801,.562],[side*.811,.626],
+    [side*.786,.658],[side*.701,.670],[side*.524,.664],[side*.412,.647]
   ],.022,7));
   const corners=[-1,1].map(side=>roundedContour([
-    [side*.645,.455],[side*.817,.455],[side*.815,.411],
-    [side*.773,.304],[side*.687,.298],[side*.655,.342]
+    [side*.625,.455],[side*.822,.455],[side*.815,.403],
+    [side*.755,.298],[side*.657,.283],[side*.631,.359]
   ],.025,7));
   const openings=[grille,lower,...lenses,...corners];
   const fascia=mappedPolygon(g,m.paint,outline.contour,nose,openings,false,6);
@@ -531,62 +602,85 @@ function addFront(g,m) {
   recessed(g,m,grille,nose,.042);
   recessed(g,m,lower,nose,.067);
   for(const hole of corners)recessed(g,m,hole,nose,.051);
-  for(let i=0;i<23;i++) {
-    const x=lerp(-.343,.343,i/22);
-    const y=lerp(.278,.444,Math.abs(x)/.343*.21);
-    rod(g,m.dark,nose(x,y,.053),nose(x,.448,.053),.0022,6);
+  // Black diamond screens, a recessed horn, and the two stepped returns
+  // of the number plate bracket sit behind the paint at the aperture edge.
+  diamondMesh(g,m.dark,'22b-upper-diamond-screen',(x,y,d)=>nose(x,y,.023-d),inset(grille,.952),.019,.0026,1.05);
+  diamondMesh(g,m.grille,'22b-lower-diamond-screen',(x,y,d)=>nose(x,y,.032-d),inset(lower,.928),.025,.0024,.874);
+  for(const x of [-.344,0,.344]){
+    rod(g,m.glossBlack,nose(x,.281,.046),nose(x,.445,.046),.009,8);
   }
-  for(const y of [.306,.349,.395,.432])rod(g,m.grille,nose(-.364,y,.051),nose(.364,y,.051),.0028,6);
-  for(let i=0;i<13;i++) {
-    const x=lerp(-.272,.272,i/12);
-    for(const dir of [-1,1])rod(g,m.grille,nose(x-.020*dir,.583,.028),nose(x+.020*dir,.644,.028),.002,6);
+  const horn=(u,v,d)=>nose(.233+u,.603+v,.038-d);
+  turned(g,m.glossBlack,'22b-horn-ring',horn,0,0,[[.034,0],[.034,.007],[.031,.011],[.026,.011],[.022,.006],[.011,.002]],{n:32});
+  relief(g,m.black,'22b-radiator-horn',horn,oval(0,0,.014,.014,20),-.002,.006,.07);
+  const bracket=(u,v,d)=>nose(u,v,-d);
+  relief(g,m.black,'22b-number-plinth',bracket,roundRect(0,.437,.264,.034,.005,2),-.030,-.005,.04);
+  for(const s of [-1,1]){
+    relief(g,m.dark,'22b-plate-bolt',bracket,oval(.101*s,.440,.005,.005,8),-.006,-.002);
   }
-
+  const amberGlass=finishMaterial('#ae460f','paint',.22);
   for(const [i,side] of [-1,1].entries()) {
-    const rim=lenses[i];
-    const face=inset(rim,.974);
-    panelReturn(g,m.glossBlack,rim,face,nose,.007);
-    // Distinct main reflector, sidelight and fluted cover.
-    mappedPolygon(g,m.satinMetal,face,(x,y)=>nose(x,y,.027+.010*gauss(x,side*.55,.11)),[],false,8);
-    for(const [x,rx] of [[.522,.103],[.674,.047],[.781,.029]]) {
-      const p=oval(side*x,.620,rx,.036);
-      mappedPolygon(g,m.chrome,p,(a,b)=>{
-        const v=((a-side*x)/rx)**2+((b-.620)/.036)**2;
-        return nose(a,b,.011+.023*Math.max(0,1-v));
-      },[],false,5);
-      cylinder(g,m.white,nose(side*x,.619,.020),.012,.013,'z',16);
+    // One fluted main reflector and a separate wraparound sidelight.
+    // Keep the flutes behind a clear cover. The fine trim follows the
+    // sloping lower seam without creeping into the body opening.
+    const rim=lenses[i],face=inset(rim,.974);
+    panelReturn(g,m.glossBlack,rim,face,nose,.008);
+    mappedPolygon(g,m.dark,face,(x,y)=>nose(x,y,.044),[],false,6);
+    const bright=roundedContour([[.383,.569],[.673,.570],[.677,.661],
+      [.521,.656],[.415,.638]],.016,5);
+    const corner=roundedContour([[.690,.571],[.791,.574],[.798,.625],
+      [.775,.654],[.688,.660]],.019,5);
+    for(const [field,x,w,h] of [[bright,.539,.158,.049],[corner,.741,.061,.048]]){
+      mappedPolygon(g,m.chrome,field,(a,b)=>{
+        const dist=((a-x)/w)**2+((b-.615)/h)**2;
+        return nose(side*a,b,.009+.032*Math.max(0,1-dist));
+      },[],side<0,5).name='22b-parabolic-reflector';
+      cylinder(g,m.white,nose(side*x,.613,.025),.013,.012,'z',20).name='22b-headlight-bulb';
     }
-    for(let rib=0;rib<17;rib++) {
-      const x=side*lerp(.407,.782,rib/16);
-      rod(g,m.satinMetal,nose(x,.574,.006),nose(x,.646+.010*(rib/16),.006),.0009,5);
+    for(let j=0;j<41;j++){
+      const u=j/40,x=side*(.415+.364*u),height=.062+.025*Math.sin(u*2.55);
+      rod(g,j%4?m.satinMetal:m.badge,nose(x,.576,.005),nose(x,.576+height,.005),.00105,5).name='22b-glass-prism';
     }
-    rod(g,m.glossBlack,nose(side*.748,.567,.002),nose(side*.748,.658,.002),.0025,8);
-    mappedPolygon(g,m.lens,face,(x,y)=>nose(x,y,-.0018),[],false,5).name='22b-clear-fluted-headlamp-cover';
+    for(const y of [.582,.615,.649]){
+      const start=side*(y<.630?.401:.512);
+      line(g,m.satinMetal,Array.from({length:20},(_,j)=>nose(lerp(start,side*.765,j/19),y,.004)),.00095);
+    }
+    for(const [x,paint,w] of [[.679,m.glossBlack,.0031],[.684,m.satinMetal,.0019]]){
+      rod(g,paint,nose(side*x,.567,.002),nose(side*x,.665,.002),w,8).name='22b-corner-seal';
+    }
+    mappedPolygon(g,m.lens,face,(x,y)=>nose(x,y,-.0021),[],false,5).name='22b-clear-fluted-headlamp-cover';
+    const amber=roundedContour([[side*.656,.395],[side*.804,.391],[side*.818,.443],[side*.638,.443]],.009);
+    mappedPolygon(g,amberGlass,amber,(x,y)=>nose(x,y,.007),[],false,6).name='22b-amber-chamber';
+    for(let rib=0;rib<21;rib++){
+      const x=side*lerp(.663,.797,rib/20);
+      rod(g,m.amber,nose(x,.401,.006),nose(x,.437,.006),.00144,5);
+    }
+    mappedPolygon(g,m.lens,amber,(x,y)=>nose(x,y,.003),[],false,5).name='22b-indicator-lens';
+    const divider=Array.from({length:16},(_,j)=>nose(side*lerp(.654,.8,j/15),.389,.010));
+    line(g,m.paint,divider,.006);
 
-    const amber=roundedContour([[side*.652,.397],[side*.806,.398],[side*.813,.442],[side*.651,.442]],.009);
-    mappedPolygon(g,m.amber,amber,(x,y)=>nose(x,y,.011),[],false,6);
-    for(let rib=0;rib<13;rib++) {
-      const x=side*lerp(.664,.798,rib/12);
-      rod(g,m.satinMetal,nose(x,.403,.011),nose(x,.438,.011),.0008,6);
-    }
-
-    const centerX=side*.533;
-    const centerY=.348;
-    const cap=oval(centerX,centerY,.106,.105,48).map(([x,y],j)=>{
-      const factor=1+.027*Math.cos(j*Math.PI/4);
-      return [lerp(centerX,x,factor),lerp(centerY,y,factor)];
-    });
-    mappedPolygon(g,m.glossBlack,inset(cap,1.045),(x,y)=>nose(x,y,-.002),[],false,4);
-    const capFace=(x,y,paintOffset=0)=>nose(x,y,-.006-.013*(1-((x-centerX)/.11)**2)-paintOffset);
+    const centerX=side*.534,centerY=.345;
+    const cap=roundedContour([
+      [-.101,-.047],[-.084,-.084],[-.068,-.082],[-.038,-.102],[.040,-.102],
+      [.067,-.082],[.084,-.084],[.102,-.047],[.092,-.028],[.092,.023],
+      [.064,.069],[.032,.086],[.021,.106],[-.021,.106],[-.033,.086],
+      [-.064,.069],[-.092,.023],[-.092,-.028]
+    ].map(([u,v])=>[centerX+u,centerY+v]),.011,2);
+    mappedPolygon(g,m.glossBlack,inset(cap,1.071),(x,y)=>nose(x,y,-.003),[],false,4);
+    const capFace=(x,y,d=0)=>nose(x,y,-.006-.014*(1-((x-centerX)/.111)**2)-d);
     mappedPolygon(g,m.paint,cap,capFace,[],false,6).name='22b-contoured-sti-fog-cover';
-    for(const letter of fogCoverSti) {
-      const mark=letter.map(([u,v])=>[centerX+(u-.46)*.132+.009*v,centerY+(v-.54)*.043]);
-      mappedPolygon(g,m.white,mark,(x,y)=>capFace(x,y,.0011),[],false,5).name='22b-fog-cover-sti-inlay';
-    }
-    cylinder(g,m.satinMetal,nose(centerX,centerY+.084,-.016),.0038,.0025,'z',10);
+    stiScript(g,m.white,(a,b,d)=>capFace(centerX+a,centerY+.005+b,.001+d),.149,.070,'22b-fog-cover-sti-inlay');
+    relief(g,m.satinMetal,'22b-fog-cover-stud',capFace,oval(centerX,centerY+.095,.004,.004,12),0,.003,.114);
   }
-
-  const pink=finishMaterial('#a53762','paint',.36);
+  const edge=halfWidth(frontZ,.550);
+  const belt=Array.from({length:75},(_,i)=>nose(lerp(-edge,edge,i/74),.550,-.0028));
+  line(g,m.glossBlack,belt,.00186).name='22b-upper-bumper-join';
+  // The rolled lip follows the lower intake first and then curls back.
+  surface(g,m.paint,56,8,(u,v)=>{
+    const x=1.565*(u-.5),c=1-(2*u-1)**2;
+    return nose(x,.171+.024*c+v*.016,-.002-.007*Math.sin(v*Math.PI));
+  }).name='22b-lower-spoiler-edge';
+  const pink=finishMaterial('#bf3765','paint',.27);
+  rod(g,m.paint,nose(0,.550,.011),nose(0,.600,.017),.013,16);
   mappedPolygon(g,m.chrome,oval(0,.612,.044,.028),(x,y)=>nose(x,y,-.004),[],false,5);
   mappedPolygon(g,pink,oval(0,.612,.039,.024),(x,y)=>nose(x,y,-.006),[],false,5);
   for(const [x,y,size] of [[-.012,.613,.012],[.009,.620,.006],[.020,.612,.006],[.004,.607,.005],[.019,.602,.004],[.010,.600,.003]]) {
@@ -597,41 +691,62 @@ function addFront(g,m) {
 }
 
 function addWing(g,m) {
+  // Fixed at the standard of the two factory settings. At the mounting
+  // face the chord grows forward into the thick foot of each support.
   const support=roundedContour([
-    [-1.545,.952],[-1.685,.924],[-2.007,.926],[-2.111,1.261],
-    [-1.901,1.275],[-1.800,1.216],[-1.675,1.074]
-  ],.046,8);
-  const upright=(side,z,y,d=0)=>{
-    const t=T.MathUtils.smoothstep(y,.931,1.27);
-    return [side*(lerp(.695,.615,t)+d),y,z];
-  };
-  for(const side of [-1,1]) {
-    const outside=(z,y,d=0)=>upright(side,z,y,.021-d);
-    const inside=inset(support,.94);
-    mappedPolygon(g,m.paint,support,outside,[],side>0,8).name='22b-wing-endplate';
-    mappedPolygon(g,m.paint,inside,(z,y)=>upright(side,z,y,-.017),[],side<0,8);
-    panelReturn(g,m.paint,support,inside,outside,.038,side>0);
+    [-1.601,.990],[-1.614,.949],[-1.951,.938],[-1.962,.993],
+    [-2.042,1.112],[-2.087,1.242],[-2.085,1.263],[-1.921,1.255],
+    [-1.838,1.226],[-1.713,1.119]
+  ],.026,5);
+  for(const side of [-1,1]){
+    const point=(z,y,d=0)=>{
+      const k=T.MathUtils.clamp((y-.977)/.288,0,1);
+      const x=.666-.040*k-.078*k*k+.007*Math.cos((z+1.86)*15);
+      return [side*(x+d),y,z];
+    };
+    const outer=inset(support,.924),inner=inset(support,.905);
+    mappedPolygon(g,m.paint,outer,(z,y)=>point(z,y,.020),[],side>0,6).name='22b-wing-endplate';
+    mappedPolygon(g,m.paint,inner,(z,y)=>point(z,y,-.020),[],side<0,6);
+    loft(g,m.paint,'22b-wing-rolled-edge',[[.905,-.020],[.980,-.016],[1,-.009],
+      [1,.008],[.982,.016],[.924,.020]].map(([s,d])=>inset(support,s).map(([z,y])=>point(z,y,d))),side>0);
+    for(const [z,y] of [[-1.923,1.221],[-1.986,1.229]]){
+      const map=(u,v,d)=>point(z+side*u,y+v,-.018-d);
+      relief(g,m.dark,'22b-foil-pivot',map,oval(0,0,.012,.012,18),-.003,.006,.138);
+      relief(g,m.satinMetal,'22b-foil-lock',map,oval(0,0,.007,.007,6),.005,.010,.136);
+    }
   }
   const foil=(u,t,under=false)=>{
-    const x=(2*u-1)*.634;
-    // The production wing has a radiused leading edge, maximum thickness
-    // ahead of mid-chord and a thin kicked-up trailing edge.
+    const edge=2*u-1;
     const angle=Math.PI*t,chord=(1-Math.cos(angle))*.5;
-    const thickness=.019*Math.sin(angle)*(1-.64*chord)+.0024*chord;
-    const z=lerp(-1.842,-2.064,chord)+.023*(1-(2*u-1)**2);
-    const camber=1.252+.010*Math.sin(angle)+.016*chord**2-.006*(2*u-1)**2;
-    return[x,camber+(under?-thickness:thickness),z];
+    const thickness=.018*Math.sin(angle)*(1-.64*chord)+.0024*chord;
+    const z=lerp(-1.875,-2.055,chord)+.019*(1-edge**2);
+    const camber=1.224+.009*Math.sin(angle)+.012*chord**2-.005*edge**2;
+    return[edge*.574,camber+(under?-thickness:thickness),z];
   };
-  surface(g,m.paint,66,22,foil).name='22b-adjustable-rear-wing';
-  surface(g,m.paint,66,22,(u,t)=>foil(u,t,true),true);
-  surface(g,m.paint,66,2,(u,d)=>blend(foil(u,1),foil(u,1,true),d));
-  for(const edge of [0,1])surface(g,m.paint,22,3,(t,d)=>blend(foil(edge,t),foil(edge,t,true),d),edge===1);
-  surface(g,m.paint,56,12,(u,t)=>{
-    const x=(2*u-1)*.689;
-    return [x,.965+.014*Math.sin(t*Math.PI)-.012*(2*u-1)**2,lerp(-1.885,-2.035,t)];
-  }).name='22b-wing-lower-bridge';
-  box(g,m.glossBlack,[0,.966,-2.040],[.324,.028,.017],.009);
-  box(g,m.red,[0,.967,-2.050],[.288,.010,.008],.004);
+  surface(g,m.paint,56,20,foil).name='22b-adjustable-rear-wing';
+  surface(g,m.paint,56,20,(u,t)=>foil(u,t,true),true);
+  surface(g,m.paint,56,2,(u,d)=>blend(foil(u,1),foil(u,1,true),d));
+  for(const edge of [0,1])surface(g,m.paint,20,3,(t,d)=>blend(foil(edge,t),foil(edge,t,true),d),edge===1);
+  // The high stop lamp is part of the lower moulding above the deck.
+  const rear=(x,y,d=0)=>[-x,.990+y-.020*(x/.660)**2,-1.991-d+.025*(x/.660)**2];
+  const trough=roundRect(0,0,1.329,.064,.022,5);
+  const perimeter=trough.flatMap(([x,y],i)=>{
+    const [a,b]=trough[(i+1)%trough.length];
+    const n=Math.ceil(Math.hypot(a-x,b-y)/.037);
+    return Array.from({length:n},(_,j)=>[lerp(x,a,j/n),lerp(y,b,j/n)]);
+  });
+  loft(g,m.paint,'22b-wing-lower-bridge',[[.928,-.286],[.988,-.267],[1,-.181],
+    [1,-.005],[.984,.001]].map(([s,d])=>inset(perimeter,s).map(([u,v])=>rear(u,v,d))));
+  for(const d of [-.286,.001]){
+    mappedPolygon(g,m.paint,inset(trough,d===.001?.984:.928),(u,v)=>rear(u,v,d),[],d<0,6);
+  }
+  const edge=roundRect(0,0,.451,.057,.020,4);
+  relief(g,m.glossBlack,'22b-bridge-lamp-seal',rear,edge,0,.005,.041);
+  relief(g,m.paint,'22b-bridge-lamp-panel',rear,inset(edge,.972),.004,.007,.028);
+  const light=roundRect(0,-.005,.385,.021,.008);
+  relief(g,m.glossBlack,'22b-bridge-stop-seat',rear,light,.005,.010,.04);
+  moldedOptic(g,m.red,'22b-bridge-stop-light',(u,v,d)=>rear(.371*(u-.5),-.005+.014*(v-.5),.011+d),
+    {cells:34,rows:3,relief:.0008});
 }
 
 function addRear(g,m) {
@@ -642,7 +757,8 @@ function addRear(g,m) {
     [side*.791,.748],[side*.728,.773],[side*.441,.771],[side*.395,.746]
   ],.024,8);
   const lamps=[-1,1].map(lampShape);
-  mappedPolygon(g,m.paint,outline.contour,tail,[plate,...lamps],true,6)
+  const outlet=oval(.390,.277,.064,.049,32);
+  mappedPolygon(g,m.paint,outline.contour,tail,[plate,...lamps,outlet],true,6)
     .name='22b-formed-rear-closure';
   recessed(g,m,plate,tail,.065,true);
   const plateInset=roundedContour([[-.213,.433],[.213,.433],[.213,.315],[-.213,.315]],.011);
@@ -653,49 +769,121 @@ function addRear(g,m) {
   label(g,m.black,'22B STI',.285,.045,[0,.339,plateZ-.0018],Math.PI).name='22b-rear-plate-characters';
   for(const x of [-.18,.18])cylinder(g,m.satinMetal,[x,.415,plateZ-.0008],.004,.004,'z',12);
 
-  const unlitRed=finishMaterial('#72101c','paint',.38);
+  const unlitRed=finishMaterial('#8d0813','paint',.27);
   const tailCover=m.lens.clone();
-  tailCover.color.set('#9f2227');
-  tailCover.opacity=.40;
+  tailCover.color.set('#af1628');
+  tailCover.opacity=.39;
+  const band=finishMaterial('#b6a699','satinMetal',.289,.56);
   for(const [i,side] of [-1,1].entries()) {
-    const rim=lamps[i],lens=inset(rim,.965);
+    const rim=lamps[i],lens=inset(rim,.967);
     panelReturn(g,m.glossBlack,rim,lens,tail,.008,true);
-    mappedPolygon(g,unlitRed,lens,(x,y)=>tail(x,y,.012),[],true,7);
+    mappedPolygon(g,unlitRed,lens,(x,y)=>tail(x,y,.011),[],true,6);
     const clear=roundedContour([
-      [side*.402,.618],[side*.804,.616],[side*.803,.658],[side*.404,.661]
-    ],.008,5);
-    mappedPolygon(g,m.satinMetal,clear,(x,y)=>tail(x,y,.004),[],true,6);
-    // Period incandescent lamps have a shallow fluted reflector behind
-    // the clear inboard reversing window and wide upper stop-light chamber.
-    const reverse=opticFace([side*.457,.6395,0],.098,.031,.006,.0018,1);
+      [side*.402,.618],[side*.804,.616],[side*.794,.649],
+      [side*.772,.667],[side*.706,.676],[side*.411,.676]
+    ],.013,4);
+    mappedPolygon(g,band,clear,(x,y)=>tail(x,y,.005),[],true,5);
+    // The red chamber follows the shoulder across the top of the white
+    // strip. Only the short clear inboard lens lights up in reverse.
+    const reverse=opticFace([side*.46,.6465,0],.107,.045,.007,.0018,1);
     moldedOptic(g,m.reverse,'22b-period-clear-reverse-cell',(u,v,depth)=>{
       const [x,y,convex]=reverse(u,v,depth);
-      return tail(x,y,.002-convex);
-    },{cells:8,rows:6,relief:.0012});
-    const stop=opticFace([side*.599,.704,0],.317,.033,.010,.0019,1);
+      return tail(x,y,.003-convex);
+    },{cells:10,rows:6,relief:.0013});
+    const stop=opticFace([side*.588,.714,0],.349,.074,.028,.0024,1);
     moldedOptic(g,m.red,'22b-period-incandescent-stop-cell',(u,v,depth)=>{
       const [x,y,convex]=stop(u,v,depth);
-      return tail(x,y-.005*(Math.abs(x)-.44)/.32,.007-convex);
-    },{cells:20,rows:7,relief:.0014});
-    mappedPolygon(g,tailCover,lens,(x,y)=>tail(x,y,-.0015),[clear],true,6);
-    mappedPolygon(g,m.lens,clear,(x,y)=>tail(x,y,-.0015),[],true,6).name='22b-colorless-reverse-and-indicator-cover';
-    const reveal=Array.from({length:24},(_,j)=>{
-      const t=j/23;
-      return tail(side*lerp(.384,.590,t*t),lerp(.583,.904,t),-.0006);
-    });
-    line(g,m.glossBlack,reveal,.00125);
+      return tail(x,y-.002*(Math.abs(x)-.44)/.32,.007-convex);
+    },{cells:27,rows:7,relief:.0013});
+    for(const h of [.625,.636,.648,.661,.695,.731]){
+      const first=h>.679?.420:.522,last=h>.658?.756:.779;
+      const points=Array.from({length:14},(_,j)=>tail(side*lerp(first,last,j/13),h,.002));
+      line(g,h>.679?unlitRed:m.satinMetal,points,.00081);
+    }
+    line(g,m.glossBlack,[tail(side*.519,.618,.001),tail(side*.519,.674,.001)],.0017);
+    mappedPolygon(g,tailCover,lens,(x,y)=>tail(x,y,-.0023),[clear],true,5);
+    mappedPolygon(g,m.lens,clear,(x,y)=>tail(x,y,-.0023),[],true,6).name='22b-colorless-reverse-and-indicator-cover';
+    // The lens wraps around the quarter and tapers into a rounded point
+    // ahead of the boot shut line. Carry both rows around the corner.
+    const wrap=(u,t,d=0)=>{
+      const z=lerp(rearZ,-1.789,u);
+      const h=.609+.036*u**5+(.153-.021*u)*Math.sqrt(1-.997*u**3)*t;
+      const p=sidePoint(side,z,h,.003+d);
+      p[2]-=.006*(1-u)**6;
+      return p;
+    };
+    surface(g,m.glossBlack,36,14,wrap,side>0).name='22b-tail-return-seal';
+    // Pressed metal trunk recess hides the reverse faces of the optics.
+    surface(g,m.interior,18,7,(u,t)=>{
+      const q=wrap(u,t,-.017);
+      q[1]=.586+.196*t;
+      return q;
+    },side<0).name='22b-tail-pocket';
+    surface(g,unlitRed,36,14,(u,t)=>wrap(u*.988,.024+.953*t,.0027),side>0)
+      .name='22b-red-corner-return';
+    surface(g,band,30,7,(u,t)=>wrap(.592*u,.046+t*.315*Math.sqrt(1-.993*u**3),.0036),side>0)
+      .name='22b-clear-corner-return';
+    surface(g,m.lens,32,8,(u,t)=>wrap(u*.993,t,.0049),side>0)
+      .name='22b-lens-on-quarter';
+    // Carry the optical surfaces over the rounded bumper corner.
+    const cornerEdge=[[.609,.791],[.642,.795],[.678,.802],[.720,.784],[.747,.766],[.762,.723]];
+    const corner=(u,t,d)=>{
+      const p=wrap(0,t,d),x=station(cornerEdge,p[1],1);
+      const q=tail(side*x,p[1],-.002-d);
+      const r=blend(q,p,u);
+      r[0]+=side*.002*Math.sin(u*Math.PI);
+      r[2]-=.004*Math.sin(u*Math.PI);
+      return r;
+    };
+    surface(g,unlitRed,6,18,(u,t)=>corner(u,t,.003),side<0).name='22b-turn-red';
+    surface(g,band,6,6,(u,t)=>corner(u,.045+t*.315,.004),side<0).name='22b-turn-clear';
+    surface(g,m.lens,6,14,(u,t)=>corner(u,t,.0056),side<0).name='22b-turn-optic';
+    line(g,m.glossBlack,Array.from({length:25},(_,j)=>sidePoint(side,lerp(rearZ,-1.568,j/24),.574,.001)),.0022);
+    const reveal=[[.376,.573],[.385,.609],[.390,.725],[.397,.753],
+      [.421,.774],[.455,.778],[.616,.778],[.617,.919]];
+    for(let j=0;j<reveal.length-1;j++){
+      const points=Array.from({length:13},(_,k)=>{
+        const [a,b]=blend(reveal[j],reveal[j+1],k/12);
+        return tail(a*side,b,-.0008);
+      });
+      line(g,m.glossBlack,points,.00165).name='22b-boot-edge';
+    }
   }
-  const trim=roundedContour([[-.487,.225],[.489,.225],[.463,.277],[-.462,.277]],.023,7);
-  mappedPolygon(g,m.dark,trim,(x,y)=>tail(x,y,-.003),[],true,5);
-  box(g,m.glossBlack,tail(.313,.670,-.002),[.111,.037,.006],.005);
-  label(g,m.badge,'22B',.076,.022,tail(.313,.661,-.008),Math.PI);
-  cylinder(g,m.satinMetal,tail(-.277,.667,-.004),.008,.004,'z',18);
-
-  const exit=tail(.390,.244,-.043);
-  const pipe=cylinder(g,m.satinMetal,[exit[0],exit[1],exit[2]+.108],.046,.217,'z',40);
-  pipe.name='22b-left-side-tailpipe';
-  ring(g,m.satinMetal,exit,.044,.004,'z');
-  cylinder(g,m.glossBlack,[exit[0],exit[1],exit[2]+.008],.039,.004,'z',32);
+  const rear=(x,y,d)=>tail(-x,y,-d);
+  const trim=roundedContour([[-.477,.222],[.489,.222],[.463,.281],[.430,.285],
+    [.411,.307],[.389,.312],[.368,.307],[.345,.285],[-.455,.285]],.013,4);
+  mappedPolygon(g,m.dark,trim,(x,y)=>tail(x,y,-.003),[oval(.390,.263,.044,.036,24)],true,4);
+  for(const side of [-1,1]){
+    const path=Array.from({length:24},(_,j)=>tail(side*lerp(.293,.811,j/23),.45,-.001));
+    line(g,m.glossBlack,path,.00138).name='22b-lower-bumper-channel';
+    surface(g,m.paint,22,4,(u,v)=>{
+      const x=side*lerp(.583,.793,u),y=.263+.028*u+.021*v;
+      return tail(x,y,-.001-.004*Math.sin(Math.PI*u)*Math.sin(Math.PI*v));
+    },side>0).name='22b-rear-bumper-corner-ridge';
+  }
+  const half=halfWidth(rearZ,.574);
+  line(g,m.glossBlack,Array.from({length:81},(_,j)=>rear(lerp(-half,half,j/80),.574,.004)),.0023);
+  surface(g,m.paint,44,5,(u,v)=>{
+    const x=lerp(-.389,.389,u);
+    return rear(x,.774+.013*v,.001+.005*Math.sin(v*Math.PI)*Math.sin(u*Math.PI)**.22);
+  }).name='22b-boot-pressed-line';
+  const mount=(u,v,d)=>rear(-.274+u,.644+v,d);
+  relief(g,m.badge,'22b-badge-rim',mount,roundRect(0,0,.103,.054,.004,2),-.002,.003,.031);
+  relief(g,m.glossBlack,'22b-badge-field',mount,roundRect(0,0,.099,.050,.003,2),.002,.005,.029);
+  inscription(g,m.badge,'22b-boot-lettering',(u,v,d)=>mount(u,v+.008,d+.005),'22B',.083,.019,
+    {gap:.112,slant:.364,depth:.0015,bevel:.00014});
+  stiScript(g,m.thread,(u,v,d)=>mount(u-.025,v-.014,d+.005),.032,.010,'22b-badge-ink');
+  inscription(g,m.badge,'22b-boot-credit',(u,v,d)=>mount(u+.018,v-.014,d+.005),'SUBARU',.054,.0068,
+    {depth:.0009,bevel:0});
+  relief(g,m.badge,'22b-boot-lock',rear,oval(.276,.646,.014,.014,22),-.001,.006,.09);
+  relief(g,m.dark,'22b-boot-lock-slot',rear,roundRect(.276,.646,.003,.015,.001,2),.005,.0069);
+  const pipe=(u,v,d)=>[.390-u,.262+v,-2.162-d];
+  turned(g,m.satinMetal,'22b-left-side-tailpipe',pipe,0,0,[
+    [.046,-.240],[.046,-.019],[.047,-.002],[.046,0],[.043,.001],[.041,-.002],[.041,-.013]
+  ]);
+  turned(g,m.glossBlack,'22b-exhaust-socket',pipe,0,0,[[.041,-.011],[.040,-.038],[.037,-.059]]);
+  relief(g,m.glossBlack,'22b-exhaust-bore',pipe,oval(0,0,.040),-.068,-.056);
+  rod(g,m.satinMetal,[.348,.254,-1.806],[.348,.254,-2.040],.079,24).name='22b-muffler';
   addWing(g,m);
   return {front:false,side:outline.side.map(([x,y])=>tail(x,y)),upper:outline.upper.map(([x,y])=>tail(x,y))};
 }
@@ -710,40 +898,37 @@ function floorPanel(g,material,y,thickness,side) {
 
 function addInterior(g,m) {
   floorPanel(g,m.interior,.2595,.061,[
-    [innerWheelhouse,-1.250],[innerWheelhouse,rearAxle+archRadius],[.695,rearAxle+archRadius],[.695,.650]
+    [rearTub,-1.250],[rearTub,rearAxle+archRadius],[.695,rearAxle+archRadius],[.695,.650]
   ]);
   box(g,m.interior,[0,.824,.635],[1.42,.135,.415],.060).name='22b-curved-dash';
-  box(g,m.interior,[0,.787,-1.283],[1.45,.039,.398],.014).name='22b-rear-parcel-shelf';
-  box(g,m.upholstery,[0,.435,-.91],[1.23,.144,.429],.053);
-  box(g,m.upholstery,[0,.655,-1.092],[1.23,.355,.139],.065);
-  for(const x of [-.354,.354]) {
-    box(g,m.interior,[x,.490,-.181],[.490,.138,.529],.062);
-    box(g,m.upholstery,[x,.531,-.162],[.321,.101,.435],.052);
-    const shell=box(g,m.interior,[x,.735,-.359],[.488,.588,.161],.073);
-    shell.rotation.x=-.19;
-    const pad=box(g,m.upholstery,[x,.742,-.279],[.313,.484,.089],.053);
-    pad.rotation.x=-.19;
-    for(const side of [-1,1]) {
-      const bolster=box(g,m.interior,[x+side*.199,.750,-.279],[.104,.470,.145],.045);
-      bolster.rotation.x=-.19;
-    }
-    box(g,m.interior,[x,1.087,-.403],[.253,.235,.137],.062);
-    box(g,m.upholstery,[x,1.068,-.329],[.164,.111,.021],.025);
-  }
+  surface(g,m.interior,24,8,(u,v)=>[
+    (2*u-1)*.763,.825+.102*v,-1.074-.415*v
+  ]).name='22b-rear-parcel-shelf';
+  surface(g,m.interior,16,8,(u,v)=>[
+    (2*u-1)*.773,.756+.175*v,-1.490
+  ]).name='22b-luggage-divider';
+  box(g,m.upholstery,[0,.435,-.91],[1.15,.144,.429],.053);
+  box(g,m.upholstery,[0,.655,-1.092],[1.15,.355,.139],.065);
+  surface(g,m.interior,18,8,(u,v)=>[(2*u-1)*.578,.202+.587*v,-1.167-.134*v])
+    .name='22b-boot-bulkhead';
+  for(const side of [-1,1])surface(g,m.interior,16,6,(u,v)=>[
+    side*(.723-.044*u),.739+.167*v,-1.492+.995*u
+  ],side<0).name='22b-quarter-trim';
+  stiBuckets(g,m,stiScript);
   const driver=-.342;
   box(g,m.black,[driver,.893,.566],[.312,.145,.189],.054);
   for(const [x,angle] of [[driver-.070,-1.58],[driver+.069,-.99]]){
-    instrumentDial(g,{face:m.black,bezel:m.dark,marks:m.white,center:[x,.901,.468],radius:.043,angle});
+    instrumentDial(g,{face:m.white,bezel:m.dark,marks:m.black,needle:m.thread,center:[x,.901,.468],radius:.043,angle});
   }
   const center=[driver,.894,.348];
   ring(g,m.glossBlack,center,.155,.015,'z').rotation.x=-.26;
   cylinder(g,m.black,center,.068,.032,'z',32).name='22b-steering-hub';
   rod(g,m.dark,center,[driver,.848,.503],.036,24).name='22b-steering-column';
-  for(const angle of [.32,Math.PI-.32,-Math.PI/2])rod(g,m.satinMetal,center,
-    [driver+.146*Math.cos(angle),.894+.146*Math.sin(angle),.348],.012,8);
+  stiDashboard(g,m,driver,stiScript);
   box(g,m.interior,[0,.580,.058],[.204,.224,.558],.041);
   rod(g,m.satinMetal,[0,.677,.211],[0,.814,.197],.010,10);
   cylinder(g,m.glossBlack,[0,.828,.197],.028,.036,'y',24);
+  rod(g,m.dark,[0,1.243,.307],screenPoint(true,0,.862),.012,10).name='22b-mirror-stem';
   box(g,m.dark,[0,1.234,.298],[.172,.047,.026],.015);
   box(g,m.satinMetal,[0,1.234,.282],[.148,.031,.006],.009);
 }
@@ -751,8 +936,10 @@ function addInterior(g,m) {
 export function subaru22bView(spec=SUBARU_22B_SPEC) {
   const view=newReferenceView(spec);
   const g=view.body,m=view.materials;
-  m.paint.color.set('#124878');
+  m.paint.color.set('#15548b');
   m.paint.metalness=.34;
+  m.upholstery.color.set('#1f528f');
+  m.thread=finishMaterial('#c22d49','alcantara',.78);
   m.glass.color.set('#263844');
   m.glass.opacity=.45;
   m.windscreen.color.set('#33434e');
@@ -770,7 +957,7 @@ export function subaru22bView(spec=SUBARU_22B_SPEC) {
   const front=addFront(g,m),rear=addRear(g,m);
   addInterior(g,m);
   floorPanel(g,m.dark,.1505,.037,[
-    [innerWheelhouse,-1.775],[innerWheelhouse,rearAxle+archRadius],[.690,rearAxle+archRadius],
+    [rearTub,-1.775],[rearTub,rearAxle+archRadius],[.690,rearAxle+archRadius],
     [.690,frontAxle-frontArchRadius],[innerWheelhouse,frontAxle-frontArchRadius],[innerWheelhouse,1.775]
   ]);
   Object.assign(view.root.userData,{
@@ -790,4 +977,4 @@ export function subaru22bView(spec=SUBARU_22B_SPEC) {
   return view;
 }
 
-export const refineSubaru22b=(view,spec=view.spec)=>refineReferenceWheel(view,spec,alloy);
+export const refineSubaru22b=(view,spec=view.spec)=>refineReferenceWheel(view,spec,forgedBBS);
