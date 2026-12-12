@@ -97,7 +97,7 @@ try{
  if(!(Test-Path -LiteralPath $taskReport) -or (Get-Item -LiteralPath $taskReport).LastWriteTime -lt $taskStart){throw 'No fresh native result'}
  $taskResult=Get-Content -LiteralPath $taskReport -Raw|ConvertFrom-Json;$taskFailed=@($taskResult.tests|Where-Object {!$_.pass})
  $taskReceipt.checks=@($taskResult.tests).Count;$taskReceipt.failed=$taskFailed
- $taskExpected=@{SixWheel=35;Garden=10;Art=132;UrusArt=7;Quarry=16;Interface=166;Mechanical=708;ElectricPressure=288;Rollover=685;Ruts=119;Transitions=53;Detail=19;Movement=145;RutTransitions=64;Perimeter=5;Challenges=27;RockCrawl=22;Carcass=21;Expanded=292;Recovery=48;GraveRecovery=34;RolloverPerformance=59}[$Mode]
+ $taskExpected=@{SixWheel=35;Garden=10;Art=132;UrusArt=7;Quarry=16;Interface=166;Mechanical=708;ElectricPressure=288;Rollover=685;Ruts=117;Transitions=53;Detail=15;Movement=145;RutTransitions=64;Perimeter=5;Challenges=27;RockCrawl=22;Carcass=21;Expanded=292;Recovery=48;GraveRecovery=34;RolloverPerformance=59}[$Mode]
  if($GraniteLedgeLocks){$taskExpected=4}
  elseif($Mode -eq 'GraniteFit'){
   $fitCount=[int]$taskResult.tests[0].value
@@ -105,6 +105,8 @@ try{
   if($fitCount -lt 1 -or $fitLogs.Count -ne $fitCount -or ($GraniteVehicle -lt 0 -and $fitCount -ne 40)){throw 'Granite test did not complete its tire catalog'}
   $taskExpected=1+5*$fitCount
  }
+ if($Mode -eq 'Ruts'){$taskExpected=119}
+ if($Mode -eq 'Detail'){$taskExpected=19}
  if($SavedBuild){$taskExpected+=9} # One saved-profile check per real-time pose.
  if($QuarrySurvey){$taskExpected+=9}
  if($ArtVehicle -ge 0){$taskExpected=11}

@@ -106,8 +106,14 @@ export function factoryTire(spec,materials,letters){
   group.add(carcass,blocks);
 
   // Seat the raised letters on the sloping sidewall. A constant axial offset
-  // leaves them suspended on narrow sections. Avoid a stock diameter stamp
-  // since this same mold also supplies the garage's oversized tire options.
+  // leaves them suspended on narrow sections. Keep OE size strokes last so a taller
+  // replacement can retain the ribs and compound legends without the size.
+  const size=spec.bodyStyle==='urus'?spec.tireSize.replace('R','ZR'):spec.tireSize.toUpperCase();
+  const legends=[['TERRA DRIVE',0],[type.toUpperCase().replace('-',' '),Math.PI]];
+  // Stamping is opt-in. Some molds are shared across diameters or axles.
+  if(spec.stampStockSize)legends.push([size,Math.PI/2]);
+  const dimensions=new THREE.Group();
+  dimensions.name='factory-size-'+size;
   const [innerX,innerR]=section[7],[outerX,outerR]=section[6];
   const at=r=>lerp(innerX,outerX,(r-innerR)/(outerR-innerR))*W;
   const center=(innerR+outerR)*.5,height=Math.min(.028,(outerR-innerR)*.46);
@@ -118,7 +124,7 @@ export function factoryTire(spec,materials,letters){
       rib.position.x=side*at(r);rib.rotation.y=Math.PI/2;
       rib.name='native-molded-rib';group.add(rib);
     }
-    for(const [label,angle] of [['TERRA DRIVE',0],[type.toUpperCase().replace('-',' '),Math.PI]]){
+    for(const [label,angle] of legends){
       const step=height*.86;
       for(const [i,ch] of [...label].entries()){
         let previous=null;
@@ -129,15 +135,18 @@ export function factoryTire(spec,materials,letters){
           const point=new THREE.Vector3(side*(at(r)+.00025),Math.cos(a)*r,Math.sin(a)*r);
           if(previous){
             const axis=point.clone().sub(previous),stroke=height*.064;
-            const mark=new THREE.Mesh(new THREE.CylinderGeometry(stroke,stroke,axis.length(),6),materials.tread);
+            const mark=new THREE.Mesh(new THREE.CylinderGeometry(stroke,stroke,axis.length(),5),materials.tread);
             mark.position.lerpVectors(previous,point,.5);
             mark.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),axis.normalize());
-            mark.name='native-molded-letter';group.add(mark);
+            mark.name='native-molded-letter';
+            if(label===size){mark.userData.factorySize=true;dimensions.add(mark);}
+            else group.add(mark);
           }
           previous=point;
         }
       }
     }
   }
+  if(dimensions.children.length)group.add(dimensions);
   return group;
 }

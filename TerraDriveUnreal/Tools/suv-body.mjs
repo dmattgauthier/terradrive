@@ -2,7 +2,7 @@
 import {panelJoint,roundSUVLamp,cellularGrille} from './coachwork-craft.mjs';
 import {instrumentDisplay} from './cabin-controls.mjs';
 import {moldedOptic,opticFace,passiveRuby} from './vehicle-optics.mjs';
-export function buildSUV(view, geometry, bronco) {
+export function buildSUV(view, geometry, bronco, mirrorFinish) {
   const { THREE, UP, X_AXIS, clamp, v3, finish, box, roundedBox, roofCap, cylinder, panel, polygon, surface, interpolate, lowerShell, perforatedFace, recessedOpening, sweptBumper, subdivideBendRegions, roundBodyEnds, roundRoofShoulders, frontSkinProjector, curvedLine, roundedOutline, windowPanel, ellipseRing, profile, line, archPoints, sideText, frontText } = geometry;
 
     // Original block-letter outlines keep the grille badge actual geometry at
@@ -366,22 +366,25 @@ export function buildSUV(view, geometry, bronco) {
       // The two molded mirror shells have different silhouettes. A swept cap
       // rounds into the outer rim and leaves the convex glass inside its reveal.
       // Normalizing the outline retains Ford's 2.189 m standard-mirror width.
-      const mirrorX=bronco?2.189/2-.105:half+.188,mirrorY=bronco?1.412:1.414;
+      // The JL cap stands taller than it is wide, with only a small
+      // overhang beyond the black flares. The Ford retains a wide cap.
+      const mirrorHalf=bronco?.105:.083;
+      const mirrorX=(bronco?2.189:2.004)/2-mirrorHalf,mirrorY=bronco?1.412:1.451;
       const mirrorOutline=roundedOutline((bronco?
         [[-1,-.62],[-.69,-1],[.69,-.96],[1,-.69],[1,.75],[.74,1],[-.72,1],[-1,.72]]:
         [[-1,-.61],[-.68,-1],[.68,-.91],[1,-.63],[.97,.71],[.64,1],[-.75,.94],[-1,.56]]
       ).map(([x,y])=>[x,y,0]),.19,6);
-      const extent=Math.max(...mirrorOutline.map(p=>Math.abs(p[0]))),mirrorH=bronco?.090:.103;
+      const extent=Math.max(...mirrorOutline.map(p=>Math.abs(p[0]))),mirrorH=bronco?.090:.100;
       const mirrorPoint=(i,r,depth)=>{
         const [x,y]=mirrorOutline[i%mirrorOutline.length];
-        return [side*(mirrorX+x/extent*.105*r),mirrorY+y*mirrorH*r,.421+depth+.010*x*r];
+        return [side*(mirrorX+x/extent*mirrorHalf*r),mirrorY+y*mirrorH*r,.421+depth+.010*x*r];
       };
       // Flat cast foot, rounded pivot and a short wide support replace the
       // previous single round rod, while keeping the factory door mounting.
       const mirrorFoot=new THREE.Group();mirrorFoot.position.x=side*(half+.020);g.add(mirrorFoot);
       profile(mirrorFoot,m.black,[[.485,1.318],[.615,1.319],[.603,1.357],[.515,1.373]],.064,.007);
-      const arm=new THREE.Mesh(new THREE.SphereGeometry(1,24,12),m.black);arm.scale.set(.100,.031,.055);finish(arm,g,side*(mirrorX-.064),1.351,.532);
-      cylinder(g,m.dark,side*(mirrorX-.013),1.358,.530,.032,.044,'y',20);
+      const arm=new THREE.Mesh(new THREE.SphereGeometry(1,24,12),m.black);arm.scale.set(bronco?.100:.053,.031,.055);finish(arm,g,side*(mirrorX-(bronco?.064:.032)),1.351,.532);
+      cylinder(g,m.dark,side*(mirrorX-.013),bronco?1.358:1.374,.530,.032,bronco?.044:.080,'y',20);
       // Continuous curved shoulder and a rolled rear flange. The old glass
       // ended short of the shell, leaving a gap around the reflective pane.
       const mirrorSurface=(material,steps,section)=>surface(g,material,mirrorOutline.length,steps,(u,v)=>{
@@ -392,7 +395,7 @@ export function buildSUV(view, geometry, bronco) {
       mirrorSurface(m.black,24,v=>[Math.cos(v*Math.PI/2),.011+.170*Math.sin(v*Math.PI/2)]);
       mirrorSurface(m.dark,8,v=>[.80+.20*v,.011-.016*Math.sin(v*Math.PI)-.008*(1-v)]);
       const mirrorGlass=mirrorOutline.map((_,i)=>mirrorPoint(i,.84,.003));
-      windowPanel(g,{black:m.black,glass:m.chrome},mirrorGlass,.005,.003,{bow:.004});
+      windowPanel(g,{black:m.black,glass:mirrorFinish?mirrorFinish(side):m.chrome},mirrorGlass,.005,.003,{bow:.004,outward:[0,0,-1]});
       const seamAngle=.38;
       const seam=i=>mirrorPoint(i,Math.cos(seamAngle),.011+.170*Math.sin(seamAngle));
       curvedLine(g,m.dark,[...mirrorOutline.map((_,i)=>seam(i)),seam(0)],.0019);

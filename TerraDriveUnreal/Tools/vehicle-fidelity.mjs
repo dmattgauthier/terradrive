@@ -1,8 +1,8 @@
 // Native-only factory detail pass. The supplied browser rig remains untouched.
 // References, trim exclusions and measured envelopes: docs/vehicle-model-research.md.
+import {factoryTire} from './tire-mold.mjs';
 import * as THREE from '../../TerraDrive-v1.13/dist/vendor/three.module.js';
 import {nativeGeometry} from './vehicle-geometry.mjs';
-import {factoryTire} from './tire-mold.mjs';
 
 const alloy=new THREE.MeshPhysicalMaterial({color:'#9ba2a5',metalness:.86,roughness:.29,clearcoat:.35,clearcoatRoughness:.18});
 const graphite=new THREE.MeshPhysicalMaterial({color:'#252c30',metalness:.70,roughness:.31,clearcoat:.45,clearcoatRoughness:.16});
@@ -37,6 +37,7 @@ function spoke(g,material,side,face,r,angle,branch,kind,polished=false){
   const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));geo.setIndex(indices);geo.computeVertexNormals();mesh(g,geo,material);
 }
 const letters={
+ '.':[[.5,0],[.5,.06]],
  A:[[0,0],[.5,1],[1,0],null,[.23,.43],[.77,.43]],B:[[0,0],[0,1],[.65,1],[.9,.8],[.65,.53],[0,.53],null,[.65,.53],[1,.28],[.7,0],[0,0]],
  C:[[1,.87],[.75,1],[.18,1],[0,.78],[0,.22],[.18,0],[.75,0],[1,.13]],D:[[0,0],[0,1],[.6,1],[1,.7],[1,.3],[.6,0],[0,0]],
  E:[[1,1],[0,1],[0,0],[1,0],null,[0,.52],[.78,.52]],F:[[0,0],[0,1],[1,1],null,[0,.52],[.8,.52]],
@@ -131,9 +132,21 @@ function factoryRim(spec){
   }g.userData.runningGearRevision=13;return g;
 }
 
-export function refineFactoryWheel(wheel,spec,materials){
+export function staggeredRearRim(spec){
+  return spec.bodyStyle==='urus'?factoryRim(spec,false,false):null;
+}
+
+export function staggeredRearTire(spec,materials){
+  if(!spec.rearTireSize)return null;
+  return factoryTire({...spec,tireSize:spec.rearTireSize,tireWidth:spec.rearTireWidth},materials,letters);
+}
+
+export function refineFactoryTire(wheel,spec,materials){
   wheel.tireSpin.clear();wheel.tireSpin.add(factoryTire(spec,materials,letters));
-  wheel.rimSpin.clear();wheel.rimSpin.add(factoryRim(spec));
+}
+export function refineFactoryWheel(wheel,spec,materials,spare=false){
+  refineFactoryTire(wheel,spec,materials);
+  wheel.rimSpin.clear();wheel.rimSpin.add(factoryRim(spec,spare));
   wheel.root.userData.factoryWheelRevision=3;
 }
 

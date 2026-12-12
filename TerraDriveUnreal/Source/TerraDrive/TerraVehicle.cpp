@@ -1118,13 +1118,13 @@ void ATerraVehicle::Simulate(float Dt) {
       if (Water>.01f) Chassis->AddForceAtLocation((-W.PointVelocity*Water*260+FVector::UpVector*Water*350)*100,W.Contact);
     }
     if(!W.ContactValid||W.Load<50||W.Constructed)W.SoilConnected=false;
-    Terrain->TireMark(I,W.Contact,W.ForceForward,Tracks?.48f:(I<2?Width:Number(TEXT("rearTireWidth"),Number(TEXT("tireWidth"),.285f))*Tuning.TireWidth),W.Slip,W.LongSpeed,W.LateralSpeed,
-        W.ContactValid&&W.Load>50&&!Overturned,W.Constructed,Dt);
     if(W.ContactValid&&!Overturned&&!Tracks){
       const auto& G=W.Ground;
       W.Film.Roll(Dt,W.Omega*Radius,W.Load,Mass*9.81f*AxleLoadFraction(I/2)*.5f,
           G.MudCoverage,G.SnowCoverage,G.DustCoverage,G.Water*.01f,Terrain->Rain);
     }
+    Terrain->TireMark(I,W.Contact,W.ForceForward,Tracks?.48f:(I<2?Width:Number(TEXT("rearTireWidth"),Number(TEXT("tireWidth"),.285f))*Tuning.TireWidth),W.Slip,W.LongSpeed,W.LateralSpeed,
+        W.ContactValid&&W.Load>50&&!Overturned,W.Constructed,Dt);
     W.Rotation+=W.Omega*Dt; W.Pressure=WheelPressure(I);
   }
   LastRegenPowerW=0;

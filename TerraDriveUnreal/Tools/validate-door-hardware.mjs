@@ -33,10 +33,13 @@ for (const spec of VEHICLES.slice(0,2)) {
         assert.equal(cast([point.x+side*.019,y-.028,z+dz],[0,1,0],.056).length,0,'open finger recess');
       }
     }
-    const cx=bronco?.9895:1.021,cy=bronco?1.412:1.414;
+    const cx=bronco?.9895:.919,cy=bronco?1.412:1.451;
+    const halfWidth=bronco?.105:.083;
+    const box=new T.Box3().setFromObject(body,true);
+    assert.ok(Math.abs(box.max.x-box.min.x-(bronco?2.189:2.004))<.002,'width across open mirrors');
     // Rays just outside the pane should hit the flange before the cap.
     for(const dy of [-.025,0,.025])for(const offset of [.088,.092,.097,.101]){
-      const edge=cast([side*(cx+offset),cy+dy,.30],[0,0,1],.34)[0];
+      const edge=cast([side*(cx+offset*halfWidth/.105),cy+dy,.30],[0,0,1],.34)[0];
       assert.ok(edge&&edge.distance<.145,'rear mirror flange closes on the pane');
       mirrorSamples++;
     }

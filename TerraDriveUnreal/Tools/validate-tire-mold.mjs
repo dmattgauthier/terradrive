@@ -1,7 +1,7 @@
 // Isolated native mesh checks. No OBJ export or editor dependency.
 import assert from 'node:assert/strict';
 import * as T from '../../TerraDrive-v1.13/dist/vendor/three.module.js';
-import {refineFactoryWheel} from './vehicle-fidelity.mjs';
+import {refineFactoryTire,staggeredRearTire} from './vehicle-fidelity.mjs';
 import {VEHICLES} from './native-vehicles.mjs';
 
 const rows=[];
@@ -25,11 +25,14 @@ function checkClosedLugs(geometry){
   }
   for(const use of edges.values())assert.equal(use,3,'closed tread, including both block ends');
 }
-for(const spec of VEHICLES){
+for(const factory of VEHICLES)for(const rear of factory.rearTireSize?[false,true]:[false]){
+  const spec=rear?{...factory,tireWidth:factory.rearTireWidth,tireSize:factory.rearTireSize}:factory;
   if(spec.bodyStyle==='monster')continue; // Dedicated chevron mold in validate-added-vehicles.mjs.
   const {tireWidth:W,tireRadius:R,tireType:type}=spec;
   const wheel={root:new T.Group(),tireSpin:new T.Group(),rimSpin:new T.Group()};
-  refineFactoryWheel(wheel,spec,{rubber:new T.MeshStandardMaterial(),tread:new T.MeshStandardMaterial()});
+  const materials={rubber:new T.MeshStandardMaterial(),tread:new T.MeshStandardMaterial()};
+  if(rear)wheel.tireSpin.add(staggeredRearTire(factory,materials));
+  else refineFactoryTire(wheel,spec,materials);
   const tire=wheel.tireSpin,carcass=tire.getObjectByName('native-formed-tire-carcass');
   const tread=tire.getObjectByName('native-beveled-'+type+'-tread');
   tire.updateMatrixWorld(true);
@@ -68,28 +71,42 @@ for(const spec of VEHICLES){
   assert.ok(shoulder>samples*.38&&shoulder<samples*.95,'shoulder blocks wrap past the crown');
 
   // Probe the raised ribs and each letter stroke against the sloped mesh.
+  const size=spec.bodyStyle==='urus'?(rear?'325/35ZR22':'285/40ZR22'):spec.tireSize.toUpperCase();
+  const stamp=tire.getObjectByName('factory-size-'+size);
+  if(spec.stampStockSize){
+    assert.ok(stamp&&stamp.children.length>=40&&stamp.children.every(m=>m.userData.factorySize),'molded size strokes on both sidewalls');
+  }else assert.equal(stamp,undefined,'no size stamped on molds shared by different diameters');
   let probes=0,minEmbed=Infinity,minRelief=Infinity;
   function seat(center,radius){
     const outward=new T.Vector3(Math.sign(center.x),0,0);
     const origin=center.clone().addScaledVector(outward,.01);
-    const hit=new T.Raycaster(origin,outward.negate(),0,.02).intersectObject(carcass,false)[0];
-    assert.ok(hit,'sidewall detail is directly above carcass');
-    minEmbed=Math.min(minEmbed,radius+.01-hit.distance);
-    minRelief=Math.min(minRelief,radius+hit.distance-.01);
+    const cast=new T.Raycaster(origin,outward.negate(),0,.02);
+    const hit=cast.intersectObject(carcass,false)[0];
+    // A mark can be centred on the duplicate vertices at the lathe UV
+    // seam. Require support one micron to both sides of that seam.
+    const hits=hit?[hit]:[-1,1].map(side=>{
+      cast.ray.origin.y=center.y+side*1e-6;
+      return cast.intersectObject(carcass,false)[0];
+    });
+    for(const h of hits){
+      assert.ok(h,'sidewall detail is directly above carcass');
+      minEmbed=Math.min(minEmbed,radius+.01-h.distance);
+      minRelief=Math.min(minRelief,radius+h.distance-.01);
+    }
     probes++;
   }
   tire.traverse(o=>{
-    if(o.name==='native-molded-letter')seat(o.position,o.geometry.parameters.radiusTop);
+    if(o.name==='native-molded-letter')seat(o.position,o.geometry.parameters.radiusTop*Math.cos(Math.PI/o.geometry.parameters.radialSegments));
     if(o.name==='native-molded-rib'){
       const {radius,tube}=o.geometry.parameters;
       for(let i=0;i<16;i++){
         const a=(i+.31)*Math.PI/8;
-        seat(new T.Vector3(o.position.x,radius*Math.cos(a),radius*Math.sin(a)),tube);
+        seat(new T.Vector3(o.position.x,radius*Math.cos(a),radius*Math.sin(a)),tube*Math.cos(Math.PI/6));
       }
     }
   });
   assert.ok(probes>180&&minEmbed>.0004&&minRelief>.0004,'molding is attached and projects past the sidewall');
-  rows.push({id:spec.id,triangles,onRoad,shoulder,probes,minEmbed,minRelief});
+  rows.push({id:spec.id,size,triangles,onRoad,shoulder,probes,minEmbed,minRelief});
 }
-assert.equal(rows.length,11);
+assert.equal(rows.length,12);
 console.log(JSON.stringify({passed:true,rows}));
