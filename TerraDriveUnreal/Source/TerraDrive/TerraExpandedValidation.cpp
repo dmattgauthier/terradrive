@@ -77,7 +77,7 @@ bool StockWheelClears(const ATerraVehicle* V,int WheelIndex,const TArray<FBodyTr
   const double HalfWidth=FMath::Max(Extent.Y,Envelope.HalfWidthCM*Scale.Y);
   const bool Front=WheelIndex<2;
   const float Span=V->AxleOffsetM(0)-V->AxleOffsetM(1);
-  const float FrontLock=FMath::DegreesToRadians(ATerraVehicle::SteeringLockDegrees);
+  const float FrontLock=FMath::DegreesToRadians(V->TireKitSteeringDegrees);
   const float RearLock=RearOnly?FrontLock*ATerraVehicle::MonsterRearSteerRatio:0;
   const float AxleLock=Front?FrontLock:RearLock,OtherLock=Front?RearLock:FrontLock;
   const float LateralOffset=Center.Y*.01f,SignedSpan=Front?Span:-Span;
@@ -190,6 +190,42 @@ void CheckStockTireClearance(ATerraVehicle* V,const FJsonObject& Spec,const FSto
       FString::Printf(TEXT("stock 22B tire %d clears cooked body by 5 mm over 180 mm total travel and full steering"),I);
     Check(Label,Pass,(BumpCM+ReboundCM)*10);
   }
+}
+
+// Check the live axle centers and damper stops after a stock reset. For a
+// published curb circle, reconstruct the common center from the outside
+// wheel angle. Wall-to-wall diameters also include the body overhang.
+void CheckStockGeometry(ATerraVehicle* V,const FJsonObject& Spec,
+    TFunctionRef<void(const TCHAR*,bool,float)> Check){
+  const auto S=Spec.GetObjectField(TEXT("suspension"));
+  double Worst=0;
+  for(int Axle=0;Axle<V->AxleCount();++Axle){
+    double Stroke=S->GetNumberField(TEXT("travel")),Track=Spec.GetNumberField(TEXT("track"));
+    S->TryGetNumberField(Axle?TEXT("travelRear"):TEXT("travelFront"),Stroke);
+    Spec.TryGetNumberField(Axle?TEXT("trackRear"):TEXT("trackFront"),Track);
+    const FVector Left=V->GetActorTransform().InverseTransformPosition(V->Wheels[Axle*2]->GetComponentLocation());
+    const FVector Right=V->GetActorTransform().InverseTransformPosition(V->Wheels[Axle*2+1]->GetComponentLocation());
+    Worst=FMath::Max(Worst,FMath::Abs((Right.Y-Left.Y)*.01-Track));
+    Worst=FMath::Max(Worst,FMath::Abs(Left.Y+Right.Y)*.01);
+    Worst=FMath::Max(Worst,FMath::Abs(V->BumpTravel(Axle==0)+V->ReboundTravel(Axle)-Stroke));
+    UE_LOG(LogTemp,Display,TEXT("TERRA_AXLE_GEOMETRY vehicle=%d axle=%d trackMm=%.2f compressionMm=%.2f extensionMm=%.2f"),
+        V->VehicleIndex,Axle,(Right.Y-Left.Y)*10,V->BumpTravel(Axle==0)*1000,V->ReboundTravel(Axle)*1000);
+  }
+  const TSharedPtr<FJsonObject>* Turn=nullptr;
+  if(Spec.TryGetObjectField(TEXT("turningCircle"),Turn)){
+    const float Front=FMath::DegreesToRadians(V->TireKitSteeringDegrees);
+    const float Rear=V->VehicleIndex==4?-.25f*Front:0.f;
+    const float Span=V->AxleOffsetM(0)-V->AxleOffsetM(1);
+    const float Outside=TerraSim::AckermannAngle(Front,Rear,-.5f*V->AxleTrackM(0),Span);
+    const float Run=Span*FMath::Tan(Front)/(FMath::Tan(Front)-FMath::Tan(Rear));
+    bool Centerline=false;
+    (*Turn)->TryGetBoolField(TEXT("centerline"),Centerline);
+    const double Diameter=2.*Run/FMath::Sin(Outside)+(Centerline?0.:Spec.GetNumberField(TEXT("tireWidth")));
+    Worst=FMath::Max(Worst,FMath::Abs(Diameter-(*Turn)->GetNumberField(TEXT("diameterM"))));
+    UE_LOG(LogTemp,Display,TEXT("TERRA_STEERING_GEOMETRY vehicle=%d lockDeg=%.4f outerDeg=%.4f diameterM=%.4f"),
+        V->VehicleIndex,V->TireKitSteeringDegrees,FMath::RadiansToDegrees(Outside),Diameter);
+  }
+  Check(TEXT("installed stock track, travel and parking geometry agree within 1 mm"),Worst<.001,Worst*1000);
 }
 
 void CheckTireFitments(ATerraVehicle* V,const FJsonObject& Spec,
@@ -398,6 +434,7 @@ bool Tick(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bool,float)
     V->SelectVehicle(Model);V->ResetUpgrades(false);V->SetNearCamera(true);
     const auto Spec=V->Terrain->Data->GetArrayField(TEXT("vehicles"))[Model]->AsObject();
     const FString Id=Spec->GetStringField(TEXT("id"));
+    CheckStockGeometry(V,*Spec,Test);
     if(Id==TEXT("grave-digger")){
       CheckStockTireClearance(V,*Spec,{TEXT("exhaust"),TEXT("exhaustSlots"),2},Check);
       CheckStockTireClearance(V,*Spec,{TEXT("rear reservoirs"),TEXT("rearReservoirSlots"),3},Check);

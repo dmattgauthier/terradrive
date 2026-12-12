@@ -8,6 +8,7 @@
 #include "../Source/TerraDrive/TerraTandem.h"
 #include "../Source/TerraDrive/TerraSoilVariation.h"
 #include <array>
+#include <utility>
 #include <cstdlib>
 #include <iostream>
 #include <limits>
@@ -728,6 +729,22 @@ int main(){
         for(int i=0;i<4;++i){resting[i].MaximumImpulse=0;resting[i].PredictedVelocity=-5;resting[i].TargetVelocity=10;}
         TerraSim::SolveSuspensionBumpContacts(resting,response,4);
         check(resting[0].Impulse==0&&resting[1].Impulse==0&&resting[2].Impulse==0&&resting[3].Impulse==0,"unsupported wheels never receive a synthetic bump reaction");
+    }
+    for(const auto [stroke,compression]:{std::pair{.255f,.105f},std::pair{.160f,.062f},
+                                         std::pair{.3302f,.143f},std::pair{.762f,.342f}}){
+        const auto stock=TerraSim::SuspensionRange(stroke,compression,0.f,1.f);
+        check(std::abs(stock.Bump-compression)<1.e-6f&&std::abs(stock.Bump+stock.Rebound-stroke)<1.e-6f,
+            "damper stroke counts static extension once");
+        for(int stage=1;stage<=3;stage++){
+            const float added=.07f*stage;
+            const auto extended=TerraSim::SuspensionRange(stroke,compression,added,1.f);
+            const auto kit=TerraSim::SuspensionRange(stroke,compression,added,.1f);
+            check(std::abs(extended.Bump+extended.Rebound-stroke-added)<1.e-6f&&
+                extended.Bump>stock.Bump&&extended.Rebound>stock.Rebound,
+                "each longer damper stage adds 70 mm of usable stroke");
+            check(kit.Bump==std::min(.1f,extended.Bump)&&kit.Rebound==extended.Rebound,
+                "tire bump stop does not transfer compression to rebound");
+        }
     }
     for(float fraction:{.58f,.42f}){
         constexpr float stroke=.180f,rate=29000.f;

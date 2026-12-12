@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import assert from 'node:assert/strict';
+import {axleTrackM} from './stock-chassis.mjs';
 import {resizeTireObj,tireDiameterInches} from './tire-size-geometry.mjs';
 import {makeWheelhouseBody} from './tire-wheelhouse.mjs';
 import {beginSourceExport,publishSourceExport,verifySourceExport} from './source-export-state.mjs';
@@ -12,7 +13,7 @@ import {readCachedJson} from './read-cached-json.mjs';
 const rootDefault=path.resolve(import.meta.dirname,'..');
 // Capture the generator version when its modules load, before a long export starts.
 const generator=crypto.createHash('sha256');
-for(const file of [import.meta.filename,path.join(import.meta.dirname,'tire-wheelhouse.mjs'),path.join(import.meta.dirname,'tire-size-geometry.mjs')]){
+for(const file of [import.meta.filename,path.join(import.meta.dirname,'stock-chassis.mjs'),path.join(import.meta.dirname,'tire-wheelhouse.mjs'),path.join(import.meta.dirname,'tire-size-geometry.mjs')]){
  generator.update(fs.readFileSync(file));
 }
 const version=generator.digest('hex');
@@ -59,9 +60,7 @@ export function deriveTireFits(spec){
 
 export function bumpTravel(spec,fit,axle,stage){
  const travel=spec.suspension[axle?'travelRear':'travelFront']??spec.suspension.travel;
- const fraction=axle?1-spec.frontWeightFraction:spec.frontWeightFraction;
- const stock=spec.suspension.strokeFromUnloaded?
-  travel-spec.mass*9.81*fraction*.5/spec.suspension.springRate:travel*.58;
+ const stock=(axle?spec.suspension.bumpRearM:spec.suspension.bumpFrontM)??travel*.58;
  return Math.min(axle?fit.maximumBumpRearM:fit.maximumBumpFrontM,Math.max(.055,stock+stage*.07*.45));
 }
 
@@ -82,7 +81,7 @@ function chassisPoses(spec,fit,axle,side){
  }));
  const poses=[];
  for(let wheels=0;wheels<=3;wheels++){
-  const track=spec.track+fit.trackExtraM+wheels*.035;
+  const track=axleTrackM(spec,axle)+fit.trackExtraM+wheels*.035;
   const maxAngle=Math.atan(Math.abs(Math.tan(axleSteer))/Math.max(.35,1-track*.5*Math.abs(curvature)));
   const angleCount=Math.max(1,Math.ceil(maxAngle/(2*deg)));
   for(let step=-angleCount;step<=angleCount;step++){
@@ -156,7 +155,8 @@ export async function bakeTireFits(root,manifest){
   const bead=Number(spec.tireSize.match(/R(\d+)/)[1])*.0254*.5*.97*100;
   const geometryInputs=[spec.cgHeight,spec.wheelbase,spec.track,spec.bodyStyle,spec.tireRadius,spec.tireWidth,
    spec.rearTireWidth??spec.tireWidth,spec.suspension.travelFront??spec.suspension.travel,
-   spec.suspension.travelRear??spec.suspension.travel,bead];
+   spec.suspension.travelRear??spec.suspension.travel,spec.suspension.bumpFrontM,spec.suspension.bumpRearM,
+   spec.trackFront,spec.trackRear,bead];
   const prior=previous?.version===version?previous.vehicles.find(v=>v.id===spec.id&&v.bodySha256===body.sha256&&
    v.stockTireSha256===base.sha256&&v.liner===liner.id&&JSON.stringify(v.tireFits)===JSON.stringify(fits)&&
    JSON.stringify(v.geometryInputs)===JSON.stringify(geometryInputs)):null;

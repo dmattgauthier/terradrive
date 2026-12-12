@@ -64,8 +64,7 @@ function measureClearance(spec,fit,tire,body){
   const steer=axle?rear:front,other=axle?front:rear;
   const baseTravel=spec.suspension[axle?'travelRear':'travelFront']??spec.suspension.travel;
   const stop=axle?fit.maximumBumpRearM:fit.maximumBumpFrontM;
-  const weight=spec.mass*9.81*(axle?1-spec.frontWeightFraction:spec.frontWeightFraction)/2;
-  const jounce=spec.suspension.strokeFromUnloaded?baseTravel-weight/spec.suspension.springRate:.58*baseTravel;
+  const jounce=(axle?spec.suspension.bumpRearM:spec.suspension.bumpFrontM)??.58*baseTravel;
   const compression=Math.min(stop,Math.max(.055,jounce+.0315*stage));
   const y=spec.tireRadius+compression-.035*stage;
   const halfWidth=tire.maxAxialHalfWidthM*ratio*(axle?(spec.rearTireWidth??spec.tireWidth)/spec.tireWidth:1);
@@ -73,7 +72,7 @@ function measureClearance(spec,fit,tire,body){
   for(const side of [-1,1]){
    const nearby=body.samples.filter(p=>side*p[0]>0&&Math.abs(p[2]-z)<reach);
    for(let wheels=0;wheels<=3;wheels++){
-    const track=spec.track+fit.trackExtraM+.035*wheels,x=side*track*.5;
+    const track=((axle?spec.trackRear:spec.trackFront)??spec.track)+fit.trackExtraM+.035*wheels,x=side*track*.5;
     const k=Math.tan(steer),sideRate=(k-Math.tan(other))/(axle?-span:span);
     const max=Math.atan(Math.abs(k)/Math.max(.35,1-track*.5*Math.abs(sideRate)));
     const count=Math.max(1,Math.ceil(max/deg));

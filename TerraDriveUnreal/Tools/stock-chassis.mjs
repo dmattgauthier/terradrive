@@ -1,0 +1,59 @@
+// Loaded wheel position in metres, without an upgrade or damage. Bump and
+// rebound are opposite portions of ONE stroke. Apart from the coupe, the
+// split is estimated from ride-height photography, suspension type and the
+// known stroke (see docs/reference-coachwork.md). It is not spring travel.
+const bumpByStyle={
+  jeep:[.105,.107],bronco:[.093,.107],sedan:[.062,.071],van:[.079,.080],
+  hummer:[.143,.148],urus:[.078,.085],earthcruiser:[.100,.102],
+  g580:[.094,.101],g63:[.126,.132],g63six:[.141,.145]
+};
+
+// Outside front tire sweep at parking speed. Japan's minimum turning
+// radius follows the tire centre. North American curb diameters include
+// the outside of its section. Do not fit wall-to-wall body sweeps here.
+const foot=.3048;
+const turns={
+  jeep:{diameterM:38.8*foot},bronco:{diameterM:12.13},
+  sedan:{diameterM:38.1*foot},van:{diameterM:45.2*foot},
+  hummer:{diameterM:35.4*foot,rearRatio:-.25},
+  subaru22b:{diameterM:2*5.2,centerline:true}
+};
+
+export function axleTrackM(spec,axle){
+  return (axle?spec.trackRear:spec.trackFront)??spec.track;
+}
+
+export function nominalStroke(spec,axle){
+  const s=spec.suspension;
+  return (axle?s.travelRear:s.travelFront)??s.travel;
+}
+
+function stockLock(spec,turn){
+  const target=.5*(turn.diameterM-(turn.centerline?0:spec.tireWidth));
+  const half=axleTrackM(spec,0)*.5;
+  let lo=0,hi=Math.PI*.25;
+  for(let i=0;i<40;i++){
+    const a=(hi+lo)*.5;
+    const slope=Math.tan(a);
+    const r=spec.wheelbase/(slope-Math.tan(a*(turn.rearRatio??0)));
+    if(Math.hypot(r+half,slope*r)>target)lo=a;
+    else hi=a;
+  }
+  return Number((hi*180/Math.PI).toFixed(6));
+}
+
+export function withStockChassis(spec){
+  const turn=turns[spec.bodyStyle];
+  const jounce=[0,1].map(axle=>{
+    const travel=nominalStroke(spec,axle);
+    if(spec.suspension.strokeFromUnloaded){
+      const fraction=axle?1-spec.frontWeightFraction:spec.frontWeightFraction;
+      return travel-spec.mass*9.81*fraction*.5/spec.suspension.springRate;
+    }
+    if(spec.monsterTruck)return travel-spec.droopTravel;
+    return bumpByStyle[spec.bodyStyle][axle];
+  });
+  return {...spec,suspension:{...spec.suspension,bumpFrontM:jounce[0],bumpRearM:jounce[1]},
+    stockSteeringDegrees:turn?stockLock(spec,turn):34,
+    ...(turn?{turningCircle:{...turn}}:{})};
+}

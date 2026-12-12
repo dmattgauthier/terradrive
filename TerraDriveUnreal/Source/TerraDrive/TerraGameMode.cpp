@@ -787,8 +787,11 @@ void ATerraGameMode::Tick(float Dt) {
     Check(TEXT("wheel upgrade reduces rotating inertia at the factory diameter"),V->WheelInertia()<1.6f,V->WheelInertia());
     const float FactoryDiameter=V->TireDiameter();
     const UStaticMesh* FactoryTire=V->Wheels[0]->GetStaticMesh();
+    const float StandardTravel=V->SuspensionTravel();
     V->SetUpgrade(TerraSim::Suspension,3,false);
-    Check(TEXT("suspension upgrade extends contact travel"),V->SuspensionTravel()>.65f&&V->Tuning.Damping>1.6f,V->SuspensionTravel());
+    Check(TEXT("three damper stages extend the stock 255 mm front stroke by 210 mm"),
+      FMath::IsNearlyEqual(StandardTravel,.255f,.0001f)&&FMath::IsNearlyEqual(V->SuspensionTravel(),.465f,.0001f)&&
+      V->BumpTravel(true)>.19f&&V->ReboundTravel(0)>.26f&&V->Tuning.Damping>1.6f,V->SuspensionTravel());
     V->SetUpgrade(TerraSim::TireSize,1,false);
     const UStaticMesh* FittedTire=V->Wheels[0]->GetStaticMesh();
     const float FittedDiameter=V->TireDiameter(),GripBeforeCompound=V->GripMultiplier();

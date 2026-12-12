@@ -25,12 +25,17 @@ inline float SuspensionForce(float compression,float velocity,float spring,float
 // an extra 30 cm of compression for every vehicle. Rubber bump stops engage
 // only in the final third of bump travel. A tangent-stiffness solve keeps the
 // rapidly rising stop force stable at the game's capped frame rates.
-inline float SuspensionBumpTravel(float travel,float extraTravel,float stockSag=-1.f) {
-    // A specified stroke runs from the unloaded spring to the bump stop.
-    // Static deflection consumes part of that stroke. Other suspension
-    // descriptions still use the existing fraction about ride height.
-    const float bump=stockSag<0.f ? travel*.58f : travel-stockSag;
+inline float SuspensionBumpTravel(float travel,float extraTravel,float stockRebound=-1.f) {
+    const float bump=stockRebound<0.f ? travel*.58f : travel-stockRebound;
     return std::max(.055f,bump+std::max(0.f,extraTravel)*.45f);
+}
+struct SuspensionLimits { float Bump,Rebound; };
+inline SuspensionLimits SuspensionRange(float stroke,float nominalBump,float extra,float kitStop) {
+    // A longer damper adds 45% compression and 55% extension. Neither
+    // static spring preload nor a tire clearance stop adds free travel.
+    const float extension=stroke-nominalBump;
+    return {std::min(kitStop,SuspensionBumpTravel(stroke,extra,extension)),
+            extension+std::max(0.f,extra)*.55f};
 }
 inline float ProgressiveSuspensionForce(float compression,float velocity,float spring,
     float damping,float mass,float normalZ,float dt,float bumpTravel,float responseMass=0) {

@@ -1,4 +1,5 @@
 import {VEHICLES as BrowserVehicles} from '../../TerraDrive-v1.13/dist/src/vehicles.js';
+import {withStockChassis} from './stock-chassis.mjs';
 // Original ICE Performante, not the later SE hybrid. Dimensions and rated
 // peaks: Lamborghini brochure linked in docs/lighting-tracks-urus.md.
 export const URUS={
@@ -6,7 +7,7 @@ export const URUS={
  trim:'4.0 twin-turbo V8 / 8-speed / steel coils',bodyStyle:'urus',color:'#e7c51b',
  powerHP:490000/745.699872,torqueNm:850,torqueLbFt:626.93,
  mass:2250,curbMass:2250,massStatus:'Simulation operating mass estimate; brochure dry mass is 2157 kg',
- length:5.137,width:2.026,height:1.618,wheelbase:3.006,track:1.695,
+ length:5.137,width:2.026,height:1.618,wheelbase:3.006,track:1.695,trackFront:1.695,trackRear:1.718,
  frontWeightFraction:.58,cgHeight:.62,clearance:.158,
  tireSize:'285/40R22',tireWidth:.285,rearTireWidth:.325,tireRadius:.3934,tireType:'road-performance',stockPSI:36,
  transmissionName:'8-speed automatic',gears:[4.714,3.143,2.106,1.667,1.285,1,.839,.667],reverseRatio:3.317,finalDrive:3.204,
@@ -72,4 +73,4 @@ export const G63SIX={...StandardG63,id:'mercedes-amg-g63-6x6',name:'Mercedes-Ben
 export const EARTHCRUISER={...EARTHCRUISER_EXP_SPEC,rimDiameterInches:17,bodyFrontEndM:2.70+(.5-EARTHCRUISER_EXP_SPEC.frontWeightFraction)*EARTHCRUISER_EXP_SPEC.wheelbase,bodyRearEndM:3.30-(.5-EARTHCRUISER_EXP_SPEC.frontWeightFraction)*EARTHCRUISER_EXP_SPEC.wheelbase};
 import {GRAVE_DIGGER_SPEC} from './grave-digger.mjs';
 import {SUBARU_22B_SPEC} from './subaru-22b.mjs';
-export const VEHICLES=[...BrowserVehicles.slice(0,4),HUMMER,URUS,EARTHCRUISER,G580,G63,G63SIX,GRAVE_DIGGER_SPEC,SUBARU_22B_SPEC];
+export const VEHICLES=[...BrowserVehicles.slice(0,4),HUMMER,URUS,EARTHCRUISER,G580,G63,G63SIX,GRAVE_DIGGER_SPEC,SUBARU_22B_SPEC].map(withStockChassis);

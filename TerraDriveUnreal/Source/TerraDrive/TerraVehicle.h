@@ -142,7 +142,9 @@ public:
   static constexpr const TCHAR* RecoveryBlockedNotice=TEXT("No safe recovery nearby. Use Restart route in the pause menu.");
   double RecoveryBlockedAt=0;
   float TireKitSteeringDegrees=SteeringLockDegrees;
-  float TireKitBumpFront=1.f,TireKitBumpRear=1.f;
+  float LoadedBumpM[2]={.11f,.11f},LoadedReboundM[2]={.13f,.13f};
+  float TrackWidthsM[2]={1.63f,1.63f};
+  float AxleTrackM(int Axle)const{return TrackWidthsM[Axle?1:0];}
   FString VehicleName, SurfaceName, Notice;
   float Mass = 2100, Speed = 0, RPM = 700, Steer = 0, Throttle = 0, Brake = 0,
         Pressure = 35, Damage = 0, WinchTension = 0;
@@ -252,7 +254,7 @@ public:
   int UpgradeStage(int Part) const { return Builds[VehicleIndex].Stage[Part]; }
   bool HasElectrical() const { return VehicleIndex != 2||IsElectric(); }
   float PowerHP() const;
-  float SuspensionTravel() const { return .46f+Tuning.Travel; }
+  float SuspensionTravel() const { return BumpTravel(true)+ReboundTravel(0); }
   float TireDiameter() const { return Radius*200/2.54f; }
   float GripMultiplier() const { return Tuning.Grip; }
   float WheelInertia() const { return Number(TEXT("wheelInertia"),3.f)*Tuning.WheelInertia*FMath::Pow(Tuning.TireRadius,2.6f)+Tuning.RotatingMass; }
@@ -265,8 +267,8 @@ public:
   void UpdateWheelVisuals();
   FVector GarageViewState() const { return FVector(GarageYaw,GaragePitch,GarageDistance); }
   float ExpectedRideHeight() const { return CG+Tuning.Lift+Radius-Number(TEXT("tireRadius"),.42f); }
-  float BumpTravel(bool Front) const;
-  float ReboundTravel(int Axle) const;
+  float BumpTravel(bool Front) const { return LoadedBumpM[Front?0:1]; }
+  float ReboundTravel(int Axle) const { return LoadedReboundM[Axle?1:0]; }
   void ResetContactTelemetry() { TerrainBodyHits=ObjectBodyHits=0;TerrainImpactMPS=ObjectImpactMPS=0;NextBodyDiagnosticTime=0;BodyGroundContactCount=0;PendingBodyGroundContacts.Reset();RolledBodySupports.Reset(); }
   TerraSim::UpgradeSetup Builds[VehicleCount];
   UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> BrakeLamps;
@@ -325,7 +327,7 @@ private:
   bool GarageTireFitUnavailable=false;
   TSharedPtr<STerraGarage> GarageWidget;
   int LastVehicle = 0;
-  float TireVisualScale = 1, WidthVisualScale = 1, Droop = .16f, TireBeadM = .216f;
+  float TireVisualScale = 1, WidthVisualScale = 1, TireBeadM = .216f;
   float WinchLength = 0, ReverseHold = 0, SpawnCooldown = 1, CameraYaw = 0,
         CameraPitch = -16, SoilTimer = 0, SprayBudget[MaxWheels] = {};
   float Radius = .42f, Width = .285f, Wheelbase = 3, Track = 1.63f, CG = .76f,

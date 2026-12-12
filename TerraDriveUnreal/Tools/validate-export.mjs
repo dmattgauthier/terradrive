@@ -1,3 +1,4 @@
+import {checkStockChassis} from './validate-stock-chassis.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
@@ -87,6 +88,7 @@ for(const v of data.vehicles){
   previousDiameter=f.diameterInches;previousSuspension=f.minimumSuspensionStage;
  }
 }
+checkStockChassis(data.vehicles);
 assert.ok(data.vehicles[10].monsterTruck&&data.vehicles[10].droopTravel>.4&&data.vehicles[10].bodyWidthM<2.1);
 assert.ok(Math.abs(data.vehicles[11].fuelCapacityGallons*3.785411784-60)<1e-6);
 const squared=data.vehicles[8],six=data.vehicles[9];

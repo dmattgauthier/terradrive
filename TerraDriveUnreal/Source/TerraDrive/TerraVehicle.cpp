@@ -363,7 +363,7 @@ bool ATerraVehicle::RecoverInPlace() {
     FVector SupportNormal=FVector::ZeroVector;
     FVector Tires[MaxWheels];
     for(int I=0;I<WheelCount();++I){
-      const FVector Offset=Rotation.RotateVector(FVector(AxleOffsetM(I/2)*100,(I%2?1:-1)*Track*50,0));
+      const FVector Offset=Rotation.RotateVector(FVector(AxleOffsetM(I/2)*100,(I%2?1:-1)*AxleTrackM(I/2)*50,0));
       const FVector Mount(Center.X+Offset.X,Center.Y+Offset.Y,ProbeHeight);
       const auto Support=Terrain->CastTireSupport(Mount,Up,Forward,RadiusCM,Widths[I>=2],
         0,ProbeHeight-LowFloor,this);
@@ -716,7 +716,7 @@ void ATerraVehicle::Simulate(float Dt) {
   const FVector BodyInertia=Chassis->GetInertiaTensor()/10000,BodyCenter=Chassis->GetCenterOfMass()/100;
   const FQuat BodyRotation=Chassis->BodyInstance.GetMassSpaceToWorldSpace().GetRotation();
   float Capacities[MaxWheels] = {}, Drives[MaxWheels] = {};
-  float MinimumWheelTravel[MaxWheels];
+  float MinimumWheelTravel[MaxWheels],MaximumWheelTravel[MaxWheels];
   FVector NormalArms[MaxWheels],PendingTireForces[MaxWheels];
   // Resolve every contact before sharing torque between an axle's two wheels.
   for (int I = 0; I < Count; ++I) {
@@ -727,19 +727,20 @@ void ATerraVehicle::Simulate(float Dt) {
     // Mount geometry belongs to the stock body. Extra spring length and tire
     // radius must raise the body, matching the garage, rather than lower it.
     W.MountLocal=FVector(AxleOffsetM(I/2)*100,
-        (I%2 ? 1:-1)*Track*50, (Number(TEXT("tireRadius"),.42f)+Rest-CG-Preload-Tuning.Lift)*100);
+        (I%2 ? 1:-1)*AxleTrackM(I/2)*50, (Number(TEXT("tireRadius"),.42f)+Rest-CG-Preload-Tuning.Lift)*100);
     const FVector Mount = GetActorTransform().TransformPosition(W.MountLocal);
     W.Angle=Tracks?(Front?SteerAngle:RearSteerAngle):TerraSim::AckermannAngle(Front?SteerAngle:RearSteerAngle,
-        Front?RearSteerAngle:SteerAngle,(I%2?1.f:-1.f)*Track*.5f,Front?SteeringSpan:-SteeringSpan);
+        Front?RearSteerAngle:SteerAngle,(I%2?1.f:-1.f)*AxleTrackM(I/2)*.5f,Front?SteeringSpan:-SteeringSpan);
     const FVector WF = FQuat(Up,W.Angle).RotateVector(Forward);
     const float AxleWidth=TireSectionWidth(I);
-    const auto Support = Terrain->CastTireSupport(Mount,Up,WF,Radius*100,AxleWidth*100,-30,(Rest+Droop)*100,this);
+    MaximumWheelTravel[I]=Rest-Preload+ReboundTravel(I/2);
+    const auto Support = Terrain->CastTireSupport(Mount,Up,WF,Radius*100,AxleWidth*100,-30,MaximumWheelTravel[I]*100,this);
     W.ContactValid = Support.Hit;
     W.Constructed = Support.Constructed;
-    W.Distance = Support.Hit ? Support.Distance/100 : Rest+Droop;
+    W.Distance = Support.Hit ? Support.Distance/100 : MaximumWheelTravel[I];
     const float Bump= BumpTravel(Front);
     MinimumWheelTravel[I]=Rest-Preload-Bump;
-    W.Contact = Support.Hit ? Support.Point : Mount-Up*(Rest+Droop+Radius)*100;
+    W.Contact = Support.Hit ? Support.Point : Mount-Up*(MaximumWheelTravel[I]+Radius)*100;
     W.Ground = Terrain->Sample(W.Contact);
     if (Support.Hit) {
       W.Ground.Normal = Support.Normal;
@@ -773,7 +774,7 @@ void ATerraVehicle::Simulate(float Dt) {
         W.Distance+=W.TireDeflection/Alignment;
       }else W.Load=FMath::Clamp(ForceAt(0),0.f,StaticLoad*6);
     }
-    W.Center=Mount-Up*FMath::Clamp(W.Distance,MinimumWheelTravel[I],Rest+Droop)*100;
+    W.Center=Mount-Up*FMath::Clamp(W.Distance,MinimumWheelTravel[I],MaximumWheelTravel[I])*100;
     TotalLoad += W.Load;
     if (W.Load>50) ++ContactCount;
     W.ForceForward = (WF-Normal*FVector::DotProduct(WF,Normal)).GetSafeNormal();
@@ -796,8 +797,8 @@ void ATerraVehicle::Simulate(float Dt) {
     static double NextUprightDiagnostic=0;const double Now=FPlatformTime::Seconds();
     if(Now>=NextUprightDiagnostic){
       NextUprightDiagnostic=Now+.25;
-      UE_LOG(LogTemp,Display,TEXT("TERRA_UPRIGHT_SUPPORT vehicle=%d sizeStage=%d dt=%.6f contacts=%d massKg=%.3f radiusM=%.4f restM=%.4f droopM=%.4f spring=%.1f damper=%.1f positionCM=%s rotation=%s velocityCMPS=%s angularRPS=%s inertiaKGCM2=%s"),
-        VehicleIndex,UpgradeStage(TerraSim::TireSize),Dt,ContactCount,Mass,Radius,Rest,Droop,Spring,Damping,
+      UE_LOG(LogTemp,Display,TEXT("TERRA_UPRIGHT_SUPPORT vehicle=%d sizeStage=%d dt=%.6f contacts=%d massKg=%.3f radiusM=%.4f restM=%.4f frontReboundM=%.4f spring=%.1f damper=%.1f positionCM=%s rotation=%s velocityCMPS=%s angularRPS=%s inertiaKGCM2=%s"),
+        VehicleIndex,UpgradeStage(TerraSim::TireSize),Dt,ContactCount,Mass,Radius,Rest,ReboundTravel(0),Spring,Damping,
         *GetActorLocation().ToString(),*GetActorRotation().ToString(),*Chassis->GetPhysicsLinearVelocity().ToString(),
         *Chassis->GetPhysicsAngularVelocityInRadians().ToString(),*Chassis->GetInertiaTensor().ToString());
       for(int I=0;I<Count;++I){const auto& W=WheelState[I];
@@ -1056,9 +1057,9 @@ void ATerraVehicle::Simulate(float Dt) {
       if(TireCarcassEnabled&&!Tracks&&W.ContactValid&&Alignment>.35f){
         const auto Carcass=TerraSim::MakeTireCarcass(WheelPressure(I),Radius,TireBeadM,TireSectionWidth(I));
         const float Deflection=Carcass.Deflection(W.Load);
-        const float OldTravel=FMath::Clamp(W.Distance,MinimumWheelTravel[I],Rest+Droop);
+        const float OldTravel=FMath::Clamp(W.Distance,MinimumWheelTravel[I],MaximumWheelTravel[I]);
         W.Distance+=(Deflection-W.TireDeflection)/Alignment;
-        const float NewTravel=FMath::Clamp(W.Distance,MinimumWheelTravel[I],Rest+Droop);
+        const float NewTravel=FMath::Clamp(W.Distance,MinimumWheelTravel[I],MaximumWheelTravel[I]);
         W.TireDeflection=Deflection;
         W.Center-=Up*(NewTravel-OldTravel)*100;
       }
@@ -1294,24 +1295,6 @@ void ATerraVehicle::BodyHit(UPrimitiveComponent *Hit, AActor *OtherActor,
 void ATerraVehicle::OnBodyHit(UPrimitiveComponent *Hit,
                               UPrimitiveComponent *Other, FVector Impulse,
                               const FHitResult &Result) {}
-float ATerraVehicle::BumpTravel(bool Front) const {
-  if(!Spec.IsValid())return .15f;
-  const auto S=Spec->GetObjectField(TEXT("suspension"));
-  double Travel=S->GetNumberField(TEXT("travel"));
-  S->TryGetNumberField(Front?TEXT("travelFront"):TEXT("travelRear"),Travel);
-  bool FromUnloaded=false;
-  S->TryGetBoolField(TEXT("strokeFromUnloaded"),FromUnloaded);
-  // Derive the nominal hard stop from the stock corner weight. The garage
-  // adds damper travel independently of upgraded spring and payload mass.
-  const float StockSag=FromUnloaded ? Number(TEXT("mass"),Mass)*9.81f*.5f*AxleLoadFraction(Front?0:1)/
-    FMath::Max(1.f,float(S->GetNumberField(TEXT("springRate")))) : -1.f;
-  return FMath::Min(TerraSim::SuspensionBumpTravel(float(Travel),Tuning.Travel,StockSag),Front?TireKitBumpFront:TireKitBumpRear);
-}
-float ATerraVehicle::ReboundTravel(int Axle) const {
-  // Ride height already compresses the spring by its static preload.
-  const float StaticLoad=Mass*9.81f*AxleLoadFraction(Axle)*.5f;
-  return Droop+StaticLoad/Spring;
-}
 void ATerraVehicle::SaveSetup() {
   if(AutoTest)return;
   SaveGarage(GaragePath());

@@ -1,5 +1,6 @@
 #include "TerraVehicle.h"
 #include "TerraGarage.h"
+#include "TerraSimCore.h"
 #include "TerraUnits.h"
 #include "TerraCenter.h"
 #include "Components/BoxComponent.h"
@@ -310,9 +311,7 @@ void ATerraVehicle::ApplyUpgrades(){
     }
     for(auto Wheel:Wheels)Wheel->SetStaticMesh(TireMesh);
   }
-  TireKitSteeringDegrees=Fit.Steering;
-  TireKitBumpFront=Fit.BumpFront;
-  TireKitBumpRear=Fit.BumpRear;
+  TireKitSteeringDegrees=Fit.Diameter>0?Fit.Steering:Number(TEXT("stockSteeringDegrees"),SteeringLockDegrees);
   if(Fit.Diameter>0){
     const float KitRadius=Fit.Diameter*.0127f;
     Tuning.TireRadius=KitRadius/StockRadius;
@@ -343,7 +342,19 @@ void ATerraVehicle::ApplyUpgrades(){
   Spring=S->GetNumberField(TEXT("springRate"))*Tuning.Spring;
   Damping=S->GetNumberField(TEXT("damping"))*Tuning.Damping;
   Rest=S->GetNumberField(TEXT("restLength"));
-  Droop=Number(TEXT("droopTravel"),.16f)+Tuning.Travel;
+  // Cache once per configuration. Reloaded saves, tire swaps and garage
+  // previews take the same path as the live contact simulation.
+  for(int End=0;End<2;++End){
+    double Stroke=S->GetNumberField(TEXT("travel"));
+    S->TryGetNumberField(End?TEXT("travelRear"):TEXT("travelFront"),Stroke);
+    double NominalBump=Stroke*.58;
+    S->TryGetNumberField(End?TEXT("bumpRearM"):TEXT("bumpFrontM"),NominalBump);
+    const auto Limits=TerraSim::SuspensionRange(float(Stroke),float(NominalBump),Tuning.Travel,
+        End?Fit.BumpRear:Fit.BumpFront);
+    LoadedBumpM[End]=Limits.Bump;
+    LoadedReboundM[End]=Limits.Rebound;
+    TrackWidthsM[End]=Number(End?TEXT("trackRear"):TEXT("trackFront"),Track-Tuning.Track)+Tuning.Track;
+  }
   TireVisualScale=1.f;WidthVisualScale=Tuning.TireWidth;
   Chassis->SetMassOverrideInKg(NAME_None,Mass+(Tracks?380:0));
   Chassis->SetAngularDamping(.6f*Tuning.Stability);
