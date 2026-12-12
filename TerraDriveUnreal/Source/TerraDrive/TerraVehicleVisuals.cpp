@@ -637,7 +637,8 @@ void ATerraVehicle::UpdateVisualDetails(){
   const float PortalCM=PortalLift()*100.f;
   const FString BodyStyle=Spec->GetStringField(TEXT("bodyStyle"));
   const bool Expedition=BodyStyle==TEXT("earthcruiser"),Monster=BodyStyle==TEXT("monster");
-  const bool ModernG=BodyStyle==TEXT("g580")||BodyStyle==TEXT("g63")||BodyStyle==TEXT("g63six");
+  const bool Six=BodyStyle==TEXT("g63six");
+  const bool ModernG=BodyStyle==TEXT("g580")||BodyStyle==TEXT("g63")||Six;
   // Frame attachment points do not move as tire diameter changes. The
   // moving knuckles and shafts below follow the compressed wheel.
   const float AxleRestZ=(Number(TEXT("tireRadius"),.42f)+Number(TEXT("factoryPortalLiftM"),0)-CG)*100.f;
@@ -694,7 +695,9 @@ void ATerraVehicle::UpdateVisualDetails(){
     const FVector Hub=Wheels[I]->GetComponentLocation(),AxleHub=Hub+Up*PortalCM;
     const FQuat Steering=FQuat(Up,Overturned?0.f:WheelState[I].Angle)*GetActorQuat();
     const FVector Joint=AxleHub+Steering.RotateVector(FVector(0,-Side*Width*22.f,0));
-    AxleJoints[I]=Monster?AxleHub:Joint;
+    // A solid portal axle carries its perches behind the steerable
+    // wheel ends. Neither the axle tube nor the coil swivels with the rim.
+    AxleJoints[I]=Monster?AxleHub:Six?AxleHub-GetActorRightVector()*(Side*Width*22.f):Joint;
     const auto FrameMount=ControlMounts(BodyStyle,Front,AxleRestZ,StockTrack);
     auto Pivot=[&](bool Upper,bool Ahead){
       return Transform.TransformPosition(FrameMount.Pivot(X,Side,Upper,Ahead));
@@ -702,16 +705,24 @@ void ATerraVehicle::UpdateVisualDetails(){
     const float ShockTopZ=!Beam?FrameMount.ShockZ:Monster?199.2f-100.f*CG:
         Expedition?AxleRestZ+50.f:ModernG?AxleRestZ+39.f:18.f;
     const float ShockTopY=!Beam?FrameMount.ShockY:Monster?TerraMonster::Tower(Front):StockTrack*34.f;
-    const FVector Top=At(X,Side*ShockTopY,ShockTopZ);
+    const float EyeX=Front?-5.8f:1.9f,EyeY=Front?56.f:63.8f;
+    const float CoilX=Front?6.3f:-10.2f,CoilY=Front?53.1f:63.1f;
+    const float BracketX=Six&&I>=4?-212.f:X; // fixed even on the extended bogie
+    const FVector Top=Six?At(BracketX+EyeX,Side*EyeY,ShockTopZ):At(X,Side*ShockTopY,ShockTopZ);
+    auto Seat=[&](float Along,float Across){
+      const FVector Mid=(AxleHub+Wheels[I^1]->GetComponentLocation()+Up*PortalCM)*.5;
+      return FMath::Lerp(Mid,AxleHub,Across/(AxleTrackM(I/2)*50.f))+GetActorForwardVector()*Along;
+    };
     const FVector LinkAxle=Monster?TerraMonster::Seat(AxleHub,
-      Wheels[I^1]->GetComponentLocation()+Up*PortalCM,Front,AxleTrackM(I/2)):Joint;
+      Wheels[I^1]->GetComponentLocation()+Up*PortalCM,Front,AxleTrackM(I/2)):Six?Seat(0,Front?50.f:62.f):Joint;
     const FVector AxisX=Steering.GetAxisX();
     const FVector ArmB=LinkAxle-Up*(BodyStyle==TEXT("g63")&&Front?12.f:7.f)-AxisX*(FiveLink?4.:0.);
     const FVector ForwardBall=ArmB+AxisX*(FiveLink?8.:0.);
     const FVector SpringFoot=FiveLink?FMath::Lerp(Pivot(false,true),ForwardBall,.65):
       FMath::Lerp((Pivot(false,false)+Pivot(false,true))*.5,ArmB,.71);
-    const FVector Lower=FiveLink?FMath::Lerp(SpringFoot,Top,.315):Wishbone?SpringFoot:LinkAxle+Up*5.f;
-    const float ArmY=StockTrack*24.f;
+    const FVector Lower=Six?Seat(EyeX,EyeY)+Up*4.f:
+      FiveLink?FMath::Lerp(SpringFoot,Top,.315):Wishbone?SpringFoot:LinkAxle+Up*5.f;
+    const float ArmY=Six?(Front?40.f:54.f):StockTrack*24.f;
     const FVector ArmA=Monster?At(Front?67.f:-89.f,Side*(Front?43.6f:35.f),(Front?83.5f:77.5f)-100.f*CG):
       Beam?At(X+(Front?-43.f:43.f),Side*ArmY,ModernG?AxleRestZ+10.f:-15.f):Pivot(false,false);
     auto *Coil=SuspensionParts[I*4+2].Get();
@@ -733,9 +744,29 @@ void ATerraVehicle::UpdateVisualDetails(){
       // Live axle coils sit beside the shock. The van uses transverse
       // front and longitudinal rear leaf springs.
       const FVector SpringOffset=Beam?Transform.TransformVectorNoScale(FVector(Front?-10.f:10.f,-Side*7.f,0)):FVector::ZeroVector;
-      const FVector SpringTop=Top+SpringOffset,SpringLow=Lower+SpringOffset,D=SpringTop-SpringLow;
+      const FVector SpringTop=Six?At(BracketX+CoilX,Side*CoilY,ShockTopZ-.8f):Top+SpringOffset;
+      const FVector SpringLow=Six?Seat(CoilX,CoilY)+Up*4.8f:Lower+SpringOffset,D=SpringTop-SpringLow;
+      if(Six){
+        const FVector Pin=GetActorRightVector()*3.7f,SpringAxis=D.GetSafeNormal();
+        // Fixed upper eyes meet the hoses from the body-mounted reservoirs.
+        // Lower saddles ride the beam, including the tilt at cross axle.
+        Rod(0,Seat(0,EyeY),Lower,3.1f);
+        Rod(0,Top-Pin,Top+Pin,2.2f);
+        Rod(1,Top-Pin*1.12,Top+Pin*1.12,1.05f);
+        Rod(0,Seat(0,CoilY),SpringLow,3.2f);
+        Rod(0,SpringLow-SpringAxis*1.3,SpringLow+SpringAxis*.4,Front?6.4f:7.2f);
+        Rod(0,SpringTop-SpringAxis*.4,SpringTop+SpringAxis*1.1,Front?6.4f:7.2f);
+        Rod(0,ArmB,LinkAxle+Up*8.,3.5f);
+        const float Rail=Side*(Front?40.f:54.f);
+        const FVector SpringTower=At(BracketX+CoilX,Rail,ShockTopZ);
+        const FVector ShockTower=At(BracketX+EyeX,Rail,ShockTopZ);
+        Rod(0,SpringTower,SpringTop,2.1f);
+        Rod(0,ShockTower,Top,1.8f);
+        Rod(0,SpringTower,At(BracketX+CoilX,Rail,AxleRestZ+9.f),3.1f);
+        Rod(0,ShockTower,At(BracketX+EyeX,Rail,AxleRestZ+9.f),2.6f);
+      }
       Coil->SetWorldLocationAndRotation((SpringTop+SpringLow)*.5f,FRotationMatrix::MakeFromZ(D).ToQuat());
-      const float CoilWidth=VehicleIndex==2?.78f:VehicleIndex==4?1.10f:1.f;
+      const float CoilWidth=Six?(Front?.79f:.89f):VehicleIndex==2?.78f:VehicleIndex==4?1.10f:1.f;
       Coil->SetWorldScale3D(FVector(CoilWidth,CoilWidth,FMath::Max(.12f,D.Size()/100.f)));
     }
     Link(I*4+3,ArmA,ArmB,Monster?3.1f:VehicleIndex==4?2.4f:1.9f);

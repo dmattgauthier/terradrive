@@ -1,5 +1,6 @@
 import {aimMirrors} from './driving-mirrors.mjs';
 import {box} from './cabin-fitting.mjs';
+import {doorLiners,kickPanel} from './cabin-linings.mjs';
 import {T,surface,line,curve,lerp} from './body-surface.mjs';
 import {oval,roundRect,relief} from './formed-trim.mjs';
 import {inscription} from './casting.mjs';
@@ -80,8 +81,7 @@ function footwell(g,m,cfg,params){
     box(g,m.black,[s*Math.abs(x),floor+.005,foot-.077],[.277,.010,.348],.004);
     for(let i=-8;i<=8;i++)box(g,m.hide,[s*Math.abs(x)+i*.014,floor+.011,foot-.072],[.004,.004,.287]);
     if(sport)for(let i of [-1,1])line(g,m.contrast,[[s*.40+i*.137,floor+.011,foot-.24],[s*.40+i*.137,floor+.011,foot+.068]],.002);
-    const outer=lerp(half,sill,.47);
-    box(g,m.trim,[s*outer,top-.155,(matStart+wall)/2],[.034,.313,wall-matStart],.014);
+    kickPanel(g,m,s,{floor,top,face,wall,half,sill});
   }
   if(!truck){
     const glove=[-Math.sign(x)*.437,bottom+.112,face-.006];
@@ -224,10 +224,6 @@ function performante(g,m,cfg){
     box(g,m.fabric,[s*.809,1.044,.51],[.087,.062,.435],.017);
     box(g,m.trim,[s*.825,.582,-.003],[.059,.290,1.116],.025);
     box(g,m.hide,[s*.776,.489,-.038],[.100,.047,1.138],.017);
-    box(g,m.fabric,[s*.814,.913,-.21],[.045,.169,.612],.018);
-    curve(g,m.stitch,[[s*.790,.948,.065],[s*.790,.951,-.231],[s*.790,.963,-.483]],.0014);
-    box(g,m.trim,[s*.785,.853,-.21],[.073,.053,.390],.019);
-    box(g,m.alloy,[s*.782,.965,-.034],[.020,.023,.137],.007);
   }
   curve(g,m.stitch,[[-.766,1.057,.289],[-.52,1.078,.287],[0,1.088,.287],[.197,1.084,.287],[.228,1.112,.287],[.396,1.146,.287],[.607,1.128,.287],[.758,1.061,.287]],.0013);
   for(const s of [-1,1]){
@@ -312,24 +308,8 @@ function mercedes(g,m,cfg){
   box(panel,pad,[-.449,1.044,.337],[.397,.112,.049],.014);
   line(panel,m.alloy,[[-.630,1.026,.318],[-.618,1.026,.258],[-.296,1.026,.258],[-.279,1.026,.318]],.014);
   box(panel,m.hide,[-.457,1.026,.253],[.271,.040,.041],.010);
-  for(const s of [-1,1]){
-    if(classic){
-      for(const zc of [-.068,-.734]){
-        surface(panel,m.cushion,48,16,(u,v)=>{
-          const a=(u*6-v*2)*Math.PI,b=(u*6+v*2)*Math.PI;
-          const puff=.007*Math.sqrt(Math.abs(Math.sin(a)*Math.sin(b)));
-          return [s*(.722-puff),.836+.205*v,zc+(u-.5)*.602];
-        },s<0);
-        box(panel,m.cushion,[s*.718,.809,zc],[.069,.066,.604],.016);
-        box(panel,m.trim,[s*.687,.824,zc],[.048,.037,.419],.008);
-        box(panel,m.alloy,[s*.695,.979,zc+.184],[.030,.027,.102],.008);
-      }
-    }
-    const a=[s*.76,1.1,.397],b=[s*.74,1.107,-.405];
-    line(panel,classic?m.stitch:m.lamp,[a,b],.00165);
-    if(!classic)line(panel,m.lamp,[[s*.755,1.108,.344],[s*.29,1.108,.344]],.0017);
-    box(panel,m.alloy,[s*.672,.839,.138],[.017,.044,.212],.007);
-    box(panel,m.trim,[s*.677,.841,.116],[.031,.066,.165],.011);
+  if(!classic)for(const s of [-1,1]){
+    line(panel,m.lamp,[[s*.755,1.108,.344],[s*.29,1.108,.344]],.0017);
   }
   // Raised transmission tunnel, narrow switch console and palm rest.
   box(panel,m.trim,[0,.779,.12],[.341,.218,.48],.032);
@@ -429,6 +409,7 @@ export function finishCabin(view,spec){
     earthcruiser:expedition,g580:mercedes,g63:mercedes,g63six:mercedes,monster:raceCab,subaru22b:coupe}[style];
   const g=new T.Group();g.name='cabin-'+style;view.body.add(g);
   const mount=build(g,m,cfg);
+  doorLiners(g,m,view.materials);
   const wheel=steeringWheel(view.body,m,cfg,mount);
   // Position in the actual exported root, after the axle/CG offset,
   // raised factory cab and six-wheel deck offset have been applied.

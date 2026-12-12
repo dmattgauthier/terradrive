@@ -62,7 +62,8 @@ export const G63={...StandardG63,name:'Mercedes-AMG G 63 4x4 squared',year:2023,
 export const G63SIX={...StandardG63,id:'mercedes-amg-g63-6x6',name:'Mercedes-Benz G 63 AMG 6x6',year:2014,
  bodyStyle:'g63six',gClassVariant:'six',color:'#b5b7aa',trim:'5.5 biturbo V8 / three portal axles / five locks',
  powerHP:400000/745.699872,torqueNm:760,torqueLbFt:760/1.3558179483,mass:3850,curbMass:3850,
- length:5.875,bodyLength:5.875,width:2.185,height:2.326,wheelbase:4.220,track:1.790,trackFront:1.790,trackRear:1.790,
+ // Japanese 2014 specification. Use the rendered hoop top for height.
+ length:5.875,bodyLength:5.875,width:2.110,height:2.326,wheelbase:4.220,track:1.774,trackFront:1.774,trackRear:1.774,
  wheelCount:6,axleCount:3,axleOffsetsM:[2.10,-1.02,-2.12],axleTorqueShares:[.30,.40,.30],
  bodyFrontEndM:2.94,bodyRearEndM:2.935,frontWeightFraction:1.57/3.67,cgHeight:1.06,clearance:.46,
  tireSize:'37x12.5R18',tireRadius:.4699,tireWidth:.3175,rearTireWidth:.3175,tireType:'mud-terrain',rimDiameterInches:18,
@@ -74,7 +75,9 @@ export const G63SIX={...StandardG63,id:'mercedes-amg-g63-6x6',name:'Mercedes-Ben
  notes:['Three driven portal axles and six tire contacts. Rear switch selects both rear cross-axle locks; center switch selects both longitudinal locks, giving five physical lock states through three controls.',
  'Single/dual/quad motor conversion counts are retained. Rear motor output is divided through the tandem driveline; the third axle does not invent additional motors. Individual track pods are unavailable on the tandem chassis.',
  'CG, load shares, final reduction, tire pressures, portal drop and suspension rates are simulation calibration estimates.'],
- sources:['https://media.mercedes-benz.jp/G-63-AMG-6%C3%976%E3%82%92%E9%99%90%E5%AE%9A%E7%99%BA%E5%A3%B2/']};
+ sources:['https://gazoo.com/catalog/maker/MERCEDES_BENZ/GCLASS/199412/10090782/',
+          'https://www.mercedes-benz.jp/news/release/2014/20140425_1.pdf',
+          'https://media.mercedes-benz.jp/G-63-AMG-6%C3%976%E3%82%92%E9%99%90%E5%AE%9A%E7%99%BA%E5%A3%B2/']};
 export const EARTHCRUISER={...EARTHCRUISER_EXP_SPEC,rimDiameterInches:17,bodyFrontEndM:2.70+(.5-EARTHCRUISER_EXP_SPEC.frontWeightFraction)*EARTHCRUISER_EXP_SPEC.wheelbase,bodyRearEndM:3.30-(.5-EARTHCRUISER_EXP_SPEC.frontWeightFraction)*EARTHCRUISER_EXP_SPEC.wheelbase};
 import {GRAVE_DIGGER_SPEC} from './grave-digger.mjs';
 import {SUBARU_22B_SPEC} from './subaru-22b.mjs';

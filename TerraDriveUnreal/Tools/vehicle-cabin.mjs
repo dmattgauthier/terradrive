@@ -168,19 +168,11 @@ export function nativeInterior({ frontZ, rearZ, floor, dashY, dashZ, width, seat
         [rearZ-.046,.857,floor+.003],[frontZ+.365,.882,floor]
       ],.035);
     }else box(g,m.interior,0,floor,(frontZ+rearZ)/2,floorWidth,.035,Math.abs(frontZ-rearZ)+.73);
-    const cabinLength=dashZ-doorCardRearZ;
-    for(const side of [-1,1]){
-      if(doorCards){
+    if(doorCards){
+      const cabinLength=dashZ-doorCardRearZ;
+      for(const side of [-1,1]){
         roundedBox(g,m.black,side*width*.513,(dashY+floor)/2,(dashZ+doorCardRearZ)/2,.028,dashY-floor-.025,cabinLength,.010);
-        roundedBox(g,m.interior,side*width*.493,seatY+.038,frontZ,.095,.050,.47,.015);
-        line(g,m.chrome,[side*width*.485,seatY+.108,frontZ+.06],[side*width*.485,seatY+.108,frontZ+.205],.006);
       }
-      const beltA=new THREE.Vector3(side*width*.495,seatY+.39,frontZ-.28),beltB=new THREE.Vector3(side*width*.481,seatY-.07,frontZ-.04);
-      const beltAxis=beltB.clone().sub(beltA),across=new THREE.Vector3(0,beltAxis.z,-beltAxis.y).normalize();
-      surface(g,m.interior,2,24,(u,v)=>{
-        const p=beltA.clone().lerp(beltB,v).addScaledVector(across,(u-.5)*.046);p.x-=side*.004*Math.sin(v*Math.PI);return p.toArray();
-      },side>0).name='formed-flat-seatbelt-'+side;
-      roundedBox(g,m.black,beltA.x,beltA.y+.025,beltA.z,.023,.060,.063,.008);
     }
     if(dashboard){
     roundedBox(g,m.black,0,dashY,dashZ,width,.169,.29,.039);

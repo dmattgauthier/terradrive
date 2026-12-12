@@ -1,14 +1,14 @@
 // Original 2014 six-wheeler pickup details, reconstructed from factory photos.
 // Contact-plane metres; Y up, +Z forward. Panel/bar stations are estimates.
 import {T,box,mesh,surface,polygon,mappedPolygon,line,station,lerp,smooth} from './body-surface.mjs';
-import {loft,relief,roundRect,oval,turned} from './formed-trim.mjs';
+import {loft,relief,roundRect,oval,turned,stepRib} from './formed-trim.mjs';
 import {drilledGuard,sideExhaust} from './g63-squared.mjs';
 import {sixPlate} from './six-fascia.mjs';
 import {inscription} from './casting.mjs';
 import {moldedOptic,opticFace} from './vehicle-optics.mjs';
 
 export const SIX_PICKUP=Object.freeze({
- revision:26,height:2.326,width:2.185,length:5.875,bodyRise:.281,cabRoofY:2.260,
+ revision:27,height:2.326,width:2.110,length:5.875,bodyRise:.281,cabRoofY:2.260,
  axles:Object.freeze([2.100,-1.020,-2.120]),tireRadius:.4699,rimInches:18,
  cabRearZ:-.895,bedFrontZ:-.925,bedRearZ:-2.750,bedTopY:1.642,bedFloorY:.985,
  stepRearZ:-.390,stepFrontZ:1.465,
@@ -74,7 +74,7 @@ function arch(g,m,s,profile,name){
  };
  named(surface(g,m,112,8,(u,v)=>{const[z,y,x]=at(u,v);return[s*x,y,z];},s>0),name+'-outer-'+s);
  named(surface(g,m,112,5,(u,v)=>{const[z,y,x,top]=at(u,1);return[s*lerp(x,.886,v),y-((top-.071)*v)+.014*Math.sin(v*Math.PI),z];},s>0),name+'-crown-'+s);
- named(surface(g,m,112,4,(u,v)=>{const[z,y,x]=at(u,0);return[s*lerp(x,.883,v),y-.012*v,z];},s<0),name+'-inner-return-'+s);
+ named(surface(g,m,112,1,(u,v)=>{const[z,y,x]=at(u,0);return[s*lerp(x,.883,v),y-.012*v,z];},s<0),name+'-inner-return-'+s);
  for(const u of [0,1])named(surface(g,m,5,5,(v,w)=>{const[z,y,x,top]=at(u,v);return[s*lerp(.886,x,w),y-v*(top-.071)*(1-w),z];},s*(u?1:-1)<0),name+'-closed-end-'+s+'-'+u);
 }
 function woodMaterial(i){
@@ -138,18 +138,83 @@ export function sixFrame(g,m){
    box(g,m.gTrim,[0,y,z],[w,.111,.095],.012).name='g63-six-frame-crossmember';
 }
 
+// Wheel-well plumbing. Mercedes quotes four 20 litre stores. Their aspect
+// ratio and saddle positions, and the six remote dampers, are estimated from
+// the front and rear wheel-well photographs. Keep the moving spring and piston in Unreal.
+function wheelWellHardware(g,m,s,anodized,black){
+ const strip=m.gSatin,rubber=m.gTrim;
+ const pipe=(x,y,z)=>(a,b,d)=>[s*x+a,y+b,z+d];
+ const lineTo=(name,points,r=.006)=>{
+  const path=new T.CatmullRomCurve3(points.map(([x,y,z])=>new T.Vector3(s*x,y,z)));
+  named(mesh(g,new T.TubeGeometry(path,17,r,8,false),rubber),name);
+ };
+ const band=(mt,name,profile,z,w,r,n)=>{
+  // Flanges turn back under the rubber seat on both sides.
+  turned(g,mt,name,profile,0,0,[[r-.005,z-w],[r,z-w],[r,z+w],[r-.005,z+w]],{n});
+ };
+ const airName='g63-six-accumulator-';
+ const center=[-1.369,-2.171],y=1.224;
+ for(const [i,z]of center.entries()){
+  const label=s+'-'+i,profile=pipe(.685,y,z);
+  // Two ellipsoidal 45 mm heads over a 576.6 mm straight section.
+  // A 0.2 mm allowance on the radius compensates for the faceted shell.
+  const dome=Array.from({length:9},(_,k)=>{
+   const angle=k*Math.PI/16;
+   return [Math.max(.002,.1002*Math.cos(angle)),.2883+.045*Math.sin(angle)];
+  });
+  turned(g,black,airName+label,profile,0,0,[...dome.map(([r,d])=>[r,-d]).reverse(),...dome],{n:48});
+  for(const sign of [-1,1]){
+   const t=sign*.177;
+   box(g,rubber,[s*.586,y,z+t],[.034,.154,.036]).name='g63-six-tank-saddle';
+   band(rubber,'g63-six-tank-pad',profile,t,.017,.103,36);
+   band(strip,'g63-six-tank-strap-'+label,profile,t,.013,.106,36);
+   const d=.334*sign;
+   turned(g,strip,'g63-six-pressure-union',profile,0,0,[[.006,d-.016],[.012,d-.012],[.012,d+.012],[.006,d+.016]],{n:6});
+  }
+ }
+ lineTo('g63-six-charge-bridge-'+s,[[.685,y,-1.71],[.685,y-.044,-1.745],
+   [.695,y-.044,-1.792],[.685,y,-1.829]],.009);
+ for(const [i,z]of center.entries()){
+  const sign=i?-1:1;
+  lineTo('g63-six-charge-feed-'+s+'-'+i,[[.685,y,z+sign*.342],[.660,y+.012,z+sign*.367],
+    [.606,y+.045,z+sign*.370],[.557,y+.049,z+sign*.361]]);
+ }
+ for(const [i,hub]of SIX_PICKUP.axles.entries()){
+  const front=!i,x=front?.546:.654,y=front?1.086:1.063,z=hub+(front?.008:-.094);
+  const label=s+'-'+i,profile=pipe(x,y,z);
+  turned(g,anodized,'g63-six-damper-reservoir-'+label,profile,0,0,[
+    [.002,-.116],[.024,-.116],[.028,-.111],[.028,-.103],[.027,-.101],
+    [.027,.102],[.028,.104],[.028,.111],[.025,.115],[.003,.115]
+  ],{n:24});
+  for(const sign of [-1,1]){
+   const t=sign*.066,back=front?.495:.567;
+   box(g,rubber,[s*(x+back-.019)/2,y,z+t],[x-back-.014,.053,.032]).name='g63-six-damper-mount';
+   band(rubber,'g63-six-damper-sleeve',profile,t,.012,.030,24);
+   band(strip,'g63-six-damper-clamp',profile,t,.006,.032,24);
+   const d=sign*.117;
+   turned(g,black,'g63-six-reservoir-end',profile,0,0,[[.005,d-.004],[.023,d-.003],[.023,d+.003],[.005,d+.004]],{n:14});
+  }
+  // The hose ends at the body-fixed upper eye of the live damper.
+  const a=front?-1:1;
+  lineTo('g63-six-damper-hose-'+label,[[x,y,z+a*.116],[x+.008,y-.010,z+a*.136],
+    [x+.013,y-.029,z+a*.139],[front?.560:.638,1.020,hub+a*(front?.058:.019)]],.0055);
+ }
+}
+
 export function buildSixPickup(g,m){
  const r=SIX_PICKUP,front=r.bedFrontZ,rear=r.bedRearZ,top=r.bedTopY,floor=r.bedFloorY;
  const paint=m.paint,trim=m.gTrim,metal=m.gSatin,carbon=new T.MeshPhysicalMaterial({color:'#171d20',roughness:.32,clearcoat:.7});
  carbon.userData.automotive='carbon';carbon.userData.automotiveOwner='g63six';
  const cage=new T.MeshStandardMaterial({color:'#aeb8bb',metalness:.96,roughness:.20});
  cage.userData.automotive='metal';cage.userData.automotiveOwner='g63six';cage.userData.nativeRole='structural';
+ const anodized=new T.MeshStandardMaterial({color:'#d79e32',roughness:.29,metalness:.64});
+ const black=new T.MeshStandardMaterial({color:'#222625',roughness:.31,metalness:.32});
  const wood=Array.from({length:4},(_,i)=>woodMaterial(i));
  const liner=trim.clone();liner.userData={...trim.userData,automotiveOwner:'g63six',nativeRole:'wheelLiner'};
  // The central floor clears the tires' inboard faces. The old full-width
  // rectangular bed floor and side slabs intersected their upper travel.
- named(box(g,trim,[0,floor-.037,(front+rear)/2],[1.410,.050,front-rear],.010),'g63-six-central-load-floor');
- for(let i=0;i<12;i++)named(box(g,wood[i%4],[-.638+i*.116,floor,(front+rear)/2],[.113,.022,front-rear-.035]),'g63-six-bamboo-floor-board-'+i);
+ named(box(g,trim,[0,floor-.037,(front+rear)/2],[1.130,.050,front-rear],.010),'g63-six-central-load-floor');
+ for(let i=0;i<12;i++)named(box(g,wood[i%4],[-.5115+i*.093,floor,(front+rear)/2],[.090,.022,front-rear-.035]),'g63-six-bamboo-floor-board-'+i);
  // Stainless channels run fore and aft on the bamboo, with a dark sliding
  // track and a folding lashing eye at each end. The rivets sit on the lip.
  for(const s of [-1,1]){
@@ -176,7 +241,7 @@ export function buildSixPickup(g,m){
    return .939+.006*Math.sin(Math.PI*t)-lerp(corner,.0,smooth(y,1.515,top))-lip;
   };
   named(surface(g,paint,112,16,(u,v)=>{const z=lerp(rear,front,u);return[s*sideX(z,v),lerp(low(z),top,v),z];},s>0),'g63-six-scalloped-bed-side-'+s);
-  named(surface(g,paint,112,7,(u,v)=>{const z=lerp(rear,front,u);return[s*.887,lerp(low(z),top,v),z];},s<0),'g63-six-double-wall-bed-inner-'+s);
+  named(surface(g,paint,112,1,(u,v)=>{const z=lerp(rear,front,u);return[s*.887,lerp(low(z),top,v),z];},s<0),'g63-six-double-wall-bed-inner-'+s);
   named(surface(g,paint,112,5,(u,v)=>{const z=lerp(rear,front,u);return[s*lerp(.887,sideX(z,1),v),top+.009*Math.sin(v*Math.PI),z];},s<0),'g63-six-painted-bed-rail-'+s);
   for(const z of [front,rear])named(surface(g,paint,6,16,(u,v)=>[s*lerp(.887,sideX(z,v),u),lerp(low(z),top,v),z],s*(z===rear?1:-1)>0),'g63-six-bed-rail-closed-end-'+s+'-'+z);
   arch(g,carbon,s,r.frontOpening,'g63-six-carbon-front-arch');
@@ -184,45 +249,47 @@ export function buildSixPickup(g,m){
   // A dark flexible liner closes the upper engine-side cavity. It remains
   // inboard of the tire and joins the same folded front opening; it does not
   // introduce a second painted arch or a structural collision plate.
-  const innerX=z=>.469+.034*smooth(z,1.861,2.051)*(1-smooth(z,2.149,2.339));
-  named(surface(g,liner,64,5,(u,v)=>{
+  const innerX=z=>.469-.015*smooth(z,1.861,2.051)*(1-smooth(z,2.149,2.339));
+  named(surface(g,liner,64,1,(u,v)=>{
     const z=lerp(1.460,2.680,u);
     return[s*innerX(z),lerp(Math.min(.799,sixOpeningY(z)-.021),sixOpeningY(z)-.010,v),z];
   },s>0),'g63-six-front-inner-liner-wall-'+s);
-  named(surface(g,liner,96,4,(u,v)=>{
+  named(surface(g,liner,96,1,(u,v)=>{
     const z=lerp(1.460,2.680,u);
     return[s*lerp(innerX(z),.884,v),sixOpeningY(z)-.010,z];
   },s>0),'g63-six-front-inner-liner-ceiling-'+s);
-  // One continuous formed inner wheel housing spans the tandem, as in the
-  // factory cargo-bed photograph; its crown leaves real tire clearance.
-  const za=-2.65,zb=-.55,tubY=z=>Math.max(floor,station(r.rearOpening,z,1)-.035);
-  named(surface(g,trim,96,5,(u,v)=>{const z=lerp(za,zb,u);return[s*.706,lerp(floor-.015,tubY(z),v),z];},s<0),'g63-six-tandem-inner-tub-wall-'+s);
-  named(surface(g,trim,96,5,(u,v)=>{const z=lerp(za,zb,u);return[s*lerp(.706,.887,v),tubY(z),z];},s<0),'g63-six-tandem-inner-tub-crown-'+s);
-  // Wheel-facing skin behind the cargo finish. Keep the crown separate
-  // from the cargo-board face, with the normals toward the tire.
-  named(surface(g,liner,96,5,(u,v)=>{
+  // The two pressure vessels sit above each tandem. Carry an inner
+  // housing over them and roll the end behind the last wheel.
+  const za=-2.65,zb=-.55,tubY=z=>1.351-.353*(1-smooth(z,za,-2.548))-.365*smooth(z,-.870,zb);
+  const inside=.565;
+  named(surface(g,trim,72,1,(u,v)=>{const z=lerp(za,zb,u);return[s*inside,lerp(floor-.015,tubY(z),v),z];},s<0),'g63-six-tandem-inner-tub-wall-'+s);
+  named(surface(g,trim,72,1,(u,v)=>{const z=lerp(za,zb,u);return[s*lerp(inside,.887,v),tubY(z),z];},s<0),'g63-six-tandem-inner-tub-crown-'+s);
+  // These faces look toward the tire, the bamboo and the cargo over
+  // the upper surface sit on the reverse side of the same pressing.
+  named(surface(g,liner,72,1,(u,v)=>{
     const z=lerp(za,zb,u);
-    return[s*.712,lerp(floor-.015,tubY(z)-.004,v),z];
+    return[s*(inside+.007),lerp(floor-.015,tubY(z)-.004,v),z];
   },s>0),'g63-six-tandem-wheel-liner-'+s);
-  named(surface(g,liner,96,3,(u,v)=>{
+  named(surface(g,liner,72,1,(u,v)=>{
     const z=lerp(za,zb,u);
-    return[s*lerp(.712,.887,v),tubY(z)-.004,z];
+    return[s*lerp(inside+.007,.887,v),tubY(z)-.004,z];
   },s>0),'g63-six-tandem-wheel-ceiling-'+s);
-  for(const z of [za,zb])named(box(g,trim,[s*.795,(floor+tubY(z))/2,z],[.183,Math.max(.02,tubY(z)-floor),.035],.008),'g63-six-tandem-tub-end-'+s+'-'+z);
+  for(const z of [za,zb])named(box(g,trim,[s*.726,(floor+tubY(z))/2,z],[.322,Math.max(.02,tubY(z)-floor),.035],.008),'g63-six-tandem-tub-end-'+s+'-'+z);
+  wheelWellHardware(g,m,s,anodized,black);
   // Line the exposed return to the actual matching wheel-tub contour.
   // The rear end descends to meet the sill behind the last wheel.
   const innerY=z=>Math.max(.990,tubY(z)-.007);
-  named(surface(g,trim,96,2,(u,v)=>{
+  named(surface(g,trim,72,1,(u,v)=>{
     const z=lerp(rear+.017,front-.022,u);
     return[s*.881,lerp(innerY(z),top-.017,v),z];
   },s<0),'g63-six-bed-side-backing-'+s);
   // The liner has long horizontal planks. Their joints run parallel
   // to the rails and only the lowest board follows the wheel tub.
   for(let i=0;i<4;i++){
-   named(surface(g,wood[i],82,6,(u,v)=>{
+   named(surface(g,wood[i],i===3?72:4,6,(u,v)=>{
     const z=lerp(rear+.027,front-.029,u);
-    const end=top-.026-i*.113;
-    const start=i===3?innerY(z):end-.113;
+    const end=top-.026-i*.068;
+    const start=i===3?innerY(z):end-.068;
     return[s*(.869+.003*(2*v-1)**8),lerp(start+.0013,end-.0013,v),z];
    },s<0),'g63-six-bamboo-inner-side-'+s+'-'+i);
   }
@@ -259,7 +326,7 @@ export function buildSixPickup(g,m){
   box(step,metal,[s*.965,.718,stepCenter],[.165,.057,stepLength],.016);
   box(step,trim,[s*.961,.747,stepCenter],[.128,.009,stepLength-.072],.004);
   for(let i=0;i<4;i++){
-   box(step,trim,[s*(.920+i*.027),.753,stepCenter],[.008,.005,stepLength-.130],.002);
+   stepRib(step,trim,'g63-six-step-flute',[s*(.920+i*.027),.753,stepCenter],[.008,.005,stepLength-.130],.002);
   }
   // Seat the straight pickup strip above the tandem wheel openings.
   named(surface(g,trim,80,7,(u,v)=>{
@@ -303,9 +370,9 @@ export function buildSixPickup(g,m){
   return[x,y,rear-.063+.034*ends**6+.015*(1-smooth(y,gateBottom,gateBottom+.076))+pressing];
  };
  named(surface(g,paint,58,36,(u,v)=>gate(u,lerp(gateBottom,top,v)),true),'g63-six-sculpted-tailgate');
- named(surface(g,paint,58,15,(u,v)=>{const y=lerp(gateBottom,top,v);return[lerp(-gateWidth(y),gateWidth(y),u),y,rear+.029];}),'g63-six-tailgate-inner-sheet');
- for(const u of [0,1])named(surface(g,paint,28,5,(v,d)=>{const p=gate(u,lerp(gateBottom,top,v));p[2]=lerp(p[2],rear+.029,d);return p;},u===0),'g63-six-tailgate-side-return-'+u);
- for(const y of [gateBottom,top])named(surface(g,paint,58,6,(u,v)=>{const p=gate(u,y);p[2]=lerp(p[2],rear+.029,v);return p;},y===top),'g63-six-tailgate-horizontal-return-'+y);
+ named(surface(g,paint,4,15,(u,v)=>{const y=lerp(gateBottom,top,v);return[lerp(-gateWidth(y),gateWidth(y),u),y,rear+.029];}),'g63-six-tailgate-inner-sheet');
+ for(const u of [0,1])named(surface(g,paint,28,1,(v,d)=>{const p=gate(u,lerp(gateBottom,top,v));p[2]=lerp(p[2],rear+.029,d);return p;},u===0),'g63-six-tailgate-side-return-'+u);
+ for(const y of [gateBottom,top])named(surface(g,paint,58,1,(u,v)=>{const p=gate(u,y);p[2]=lerp(p[2],rear+.029,v);return p;},y===top),'g63-six-tailgate-horizontal-return-'+y);
  const gateAt=(x,y)=>gate(.5+.5*x/gateWidth(y),y);
  const onGate=(x,y)=>(u,v,d)=>{
   const p=gateAt(x-u,y+v);
@@ -438,7 +505,7 @@ export function buildSixPickup(g,m){
    [-2,-1,0,1,2].map(i=>[i*.181,-.126,.043]),.014);
 }
 export function buildSixRoof(g,m){
- named(surface(g,m.paint,48,40,(u,v)=>{const x=lerp(-.861,.861,u),z=lerp(-.889,1.115,v);return[x,2.254+.006*(1-(x/.861)**4),z];},true),'g63-six-solid-ribbed-metal-roof');
+ named(surface(g,m.paint,48,3,(u,v)=>{const x=lerp(-.861,.861,u),z=lerp(-.889,1.115,v);return[x,2.254+.006*(1-(x/.861)**4),z];},true),'g63-six-solid-ribbed-metal-roof');
  // Closed steel sliding panel, narrow seal and folded drainage lip.
  // The shorter pressings behind the cassette stop before the joint.
  const hatch=roundRect(0,.576,1.083,.593,.036,6);

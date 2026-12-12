@@ -14,9 +14,10 @@
 
 namespace TerraCoachworkValidation {
 namespace {
-enum View { FrontHub,RearHub,Approach,Departure,Cabin,Driver,Soil,Underbody,ViewCount };
+enum View { FrontHub,RearHub,Approach,Departure,Cabin,Driver,FrontSpring,AirStores,Soil,Underbody,ViewCount };
 const TCHAR* Labels[]={TEXT("front-hub"),TEXT("rear-hub"),TEXT("approach"),TEXT("departure"),
-                       TEXT("cabin"),TEXT("driver"),TEXT("soil"),TEXT("underbody")};
+                       TEXT("cabin"),TEXT("driver"),TEXT("front-spring"),TEXT("air-stores"),
+                       TEXT("soil"),TEXT("underbody")};
 static_assert(UE_ARRAY_COUNT(Labels)==ViewCount);
 struct FState {
   TWeakObjectPtr<ATerraVehicle> Vehicle;
@@ -153,6 +154,15 @@ void Frame(ATerraVehicle* V){
     Target=T.TransformPosition(FVector(C.X+24,C.Y*.48,C.Z));
     Eye=T.TransformPosition(FVector(C.X-(State.Car==10?33:54),C.Y*.15,C.Z+26.6));
     Field=94;
+    break;
+  }
+  case FrontSpring:case AirStores:{
+    // Shoot between the tread shoulder and arch lip from the light side.
+    const bool Front=State.Pose==FrontSpring;
+    const double CG=V->SpecValue(TEXT("cgHeight"))*100.;
+    Target=T.TransformPosition(Front?FVector(210,-56,102-CG):FVector(-169,-69,116-CG));
+    Eye=T.TransformPosition(Front?FVector(234,-158,96-CG):FVector(-156,-195,65-CG));
+    Field=Front?47.f:68.f;
     break;
   }
   case Underbody:
@@ -318,7 +328,8 @@ bool Tick(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bool,float)
   }
   if(State.Phase==3){
     if(State.Time<.24f)return false;
-    if(++State.Pose==ViewCount){
+    if(++State.Pose==FrontSpring&&State.Car!=9)State.Pose=Soil;
+    if(State.Pose==ViewCount){
       V->SetActorTransform(State.Rest,false,nullptr,ETeleportType::TeleportPhysics);
       V->Chassis->SetSimulatePhysics(true);V->SetActorTickEnabled(true);
       if(++State.Car==ATerraVehicle::VehicleCount)return true;

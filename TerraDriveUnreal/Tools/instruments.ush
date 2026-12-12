@@ -53,6 +53,17 @@ ClusterInk pen;
 float2 p=UV*float2(1024,512);
 float aa=max(.65,max(fwidth(p.x),fwidth(p.y))*.64);
 float3 rgb=Ink;
+// The six-wheel truck uses the spare climate-print region for three
+// ceiling instruments. Receives actual mean pressure in bar per axle.
+if(abs(PanelIndex-9.)<.5 && p.x>606. && p.y>=264. && p.y<374.){
+    int axle=p.x<746.?0:p.x<878.?1:2;
+    float2 airUV=p-float2(680.+132.*axle,318.);
+    float barValue=axle==0?AirFront:axle==1?AirMiddle:AirRear;
+    float angle=lerp(-2.36,2.36,saturate(barValue*.2));
+    float needle=pen.pointer(airUV,angle,-7.,41.,1.25,aa);
+    rgb=lerp(rgb,float3(1.,.071,.008),needle);
+    return lerp(rgb,float3(.29,.32,.34),1.-smoothstep(3.-aa,3.+aa,length(airUV)))*.72;
+}
 if(p.y>=248.)return rgb*((p.y>378. && p.x>606.)?.16:.57);
 bool first=p.x<248.,second=p.x>776.;
 bool civic=abs(PanelIndex-2.)<.5;

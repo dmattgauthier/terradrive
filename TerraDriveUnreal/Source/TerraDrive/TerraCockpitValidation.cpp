@@ -24,7 +24,7 @@ struct FRun {
   TWeakObjectPtr<ATerraVehicle> Vehicle;
   TWeakObjectPtr<ACameraActor> Column;
   int Car=0,Phase=0;
-  float Time=0,PeakCharge=0,PeakChargeError=0,PeakTiltError=0;
+  float Time=0,PeakCharge=0,PeakChargeError=0,PeakTiltError=0,StartPSI=0;
   void Next(int N){Time=0;Phase=N;}
 } Run;
 
@@ -170,7 +170,41 @@ bool Tick(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bool,float)
   }
   if(Run.Phase==-3){
     if(Run.Time<.24f)return false;
+    if(Run.Car==10){
+      // Look back into the bucket from inside the roll cage.
+      const FTransform& Frame=V->Chassis->GetComponentTransform();
+      const FVector Eye=Point(TEXT("eyeCM"));
+      const FVector From=Frame.TransformPosition(Eye+FVector(27,0,14));
+      const FVector To=Frame.TransformPosition(Eye+FVector(-4,0,-29));
+      Run.Column->SetActorLocationAndRotation(From,(To-From).Rotation());
+      Run.Column->GetCameraComponent()->SetFieldOfView(111.f);
+    }else{
+      PC->SetViewTarget(V);
+      V->SetDriverLook(Run.Car==11?-78.f:78.f,-11.f);
+    }
+    Run.Next(-4);return false;
+  }
+  if(Run.Phase==-4){
+    if(Run.Time<.74f)return false;
+    if(Run.Car==10){
+      const FVector Seat=V->Chassis->GetComponentTransform().TransformPosition(
+          Point(TEXT("eyeCM"))+FVector(-4,0,-29));
+      const float Dot=FVector::DotProduct((Seat-Run.Column->GetActorLocation()).GetSafeNormal(),
+                                           Run.Column->GetActorForwardVector());
+      Check(Label+TEXT("inspection camera faces the harness"),
+            PC->GetViewTarget()==Run.Column.Get()&&Dot>.999f,Dot);
+    }else{
+      const float Yaw=V->Camera->GetRelativeRotation().Yaw;
+      Check(Label+TEXT("passenger door visible at full glance"),
+            PC->GetViewTarget()==V&&FMath::Abs(Yaw-(Run.Car==11?-78.f:78.f))<.1f,Yaw);
+    }
+    Photo(TEXT("trim"));
+    Run.Next(-5);return false;
+  }
+  if(Run.Phase==-5){
+    if(Run.Time<.24f)return false;
     PC->SetViewTarget(V);
+    V->SetDriverLook(0,0);
     Run.Next(3);return false;
   }
   if(Run.Phase==3){
@@ -257,10 +291,61 @@ bool Tick(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bool,float)
     V->TestSteer=0;
     Run.Next(10);return false;
   }
+  if(Run.Phase==-10){
+    if(Run.Time<.32f)return false;
+    // Above the 6x6 mirror. Keep the lens still for the two readings.
+    const FTransform& Frame=V->Chassis->GetComponentTransform();
+    const FVector Eye=Point(TEXT("eyeCM"));
+    const FVector From=Frame.TransformPosition(Eye+FVector(13,40,15));
+    const FVector To=Frame.TransformPosition(Eye+FVector(53,40,39));
+    Run.Column->SetActorLocationAndRotation(From,(To-From).Rotation());
+    Run.Column->GetCameraComponent()->SetFieldOfView(55.f);
+    PC->SetViewTarget(Run.Column.Get());
+    Run.Next(-11);return false;
+  }
+  if(Run.Phase==-11||Run.Phase==-13||Run.Phase==-14){
+    if(Run.Time<.72f)return false;
+    const bool Low=Run.Phase==-14,Transition=Run.Phase==-13;
+    const TCHAR* Channels[]={TEXT("TerraAirFront"),TEXT("TerraAirMiddle"),TEXT("TerraAirRear")};
+    float Error=0;
+    for(int I=0;I<3;++I){
+      const float PSI=.5f*(V->WheelPressure(2*I)+V->WheelPressure(2*I+1));
+      Error=FMath::Max(Error,FMath::Abs(Read(Channels[I])*14.503774f-PSI));
+    }
+    const float PSI=V->WheelPressure(0);
+    const bool Changed=Low?Run.StartPSI-PSI>7.5f:
+        Transition?Run.StartPSI-PSI>.1f&&PSI-V->PressureTarget>2.f:PSI>20.f;
+    const TCHAR* State=Low?TEXT("aired down"):Transition?TEXT("before reaching target"):TEXT("at rest");
+    Check(Label+TEXT("three overhead bar dials follow tire PSI ")+State,
+          PC->GetViewTarget()==Run.Column.Get()&&Error<.01f&&Changed,PSI);
+    UE_LOG(LogTemp,Display,TEXT("TERRA_SIX_DIALS phase=%d psi=%.4f target=%.4f front=%.5f mid=%.5f rear=%.5f maxErrorPSI=%.6f"),
+           Run.Phase,PSI,V->PressureTarget,Read(Channels[0]),Read(Channels[1]),Read(Channels[2]),Error);
+    if(!Transition)Photo(Low?TEXT("air-low"):TEXT("air-stock"));
+    if(Transition){
+      // Accelerate the compressor only. This is a functional test of
+      // the displays, independent of the waiting time for service.
+      for(int I=0;I<5400;++I)V->AdvanceTireAirForValidation(1.f/60.f);
+    }else if(!Low)Run.StartPSI=PSI;
+    Run.Next(Run.Phase-1);return false;
+  }
+  if(Run.Phase==-12){
+    if(Run.Time<.24f)return false;
+    V->RequestTirePressure(Run.StartPSI-10.f,false);
+    for(int I=0;I<120;++I)V->AdvanceTireAirForValidation(1.f/60.f);
+    Run.Next(-13);return false;
+  }
+  if(Run.Phase==-15){
+    if(Run.Time<.24f)return false;
+    V->RequestTirePressure(Run.StartPSI,false);
+    for(int I=0;I<9000;++I)V->AdvanceTireAirForValidation(1.f/60.f);
+    PC->SetViewTarget(V);
+    V->CycleCamera();Run.Next(9);return false;
+  }
   if(Run.Phase>=10){
     const auto& Mirrors=Config->GetArrayField(TEXT("mirrors"));
     const int Index=(Run.Phase-10)/2;
     if(!Mirrors.IsValidIndex(Index)){
+      if(Run.Car==9){Run.Next(-10);return false;}
       V->CycleCamera();Run.Next(9);return false;
     }
     const auto M=Mirrors[Index]->AsObject();

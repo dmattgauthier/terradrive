@@ -97,6 +97,16 @@ void ATerraVehicle::UpdateCockpit(){
       Instruments->SetScalarParameterValue(TEXT("TerraTrip"),Trip);
     }
     Instruments->SetScalarParameterValue(TEXT("TerraGearState"),Selector);
+    if(VehicleIndex==9){
+      // Report the tires themselves, in bar. A requested target can
+      // take a while to reach or pause above the system's speed limit.
+      const auto AirBar=[this](int Left){
+        return .5f*(WheelPressure(Left)+WheelPressure(Left+1))*.068947573f;
+      };
+      Instruments->SetScalarParameterValue(TEXT("TerraAirFront"),AirBar(0));
+      Instruments->SetScalarParameterValue(TEXT("TerraAirMiddle"),AirBar(2));
+      Instruments->SetScalarParameterValue(TEXT("TerraAirRear"),AirBar(4));
+    }
     Instruments->SetScalarParameterValue(TEXT("TerraEnergy"),EV?BatterySOC:FuelFraction);
     if(VehicleIndex==4||VehicleIndex==7){
       const float Recovered=!Garage&&EV&&LastRegenPowerW>0?

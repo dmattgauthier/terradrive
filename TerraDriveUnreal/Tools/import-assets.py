@@ -201,7 +201,8 @@ def material(name, color, roughness=.8, metallic=0, opacity=1,
         params = {'Ink': t, 'UV': edit.create_material_expression(
             m, unreal.MaterialExpressionTextureCoordinate, -500, 700)}
         for i, key in enumerate(('GaugeA', 'GaugeB', 'RoadSpeed', 'PanelIndex', 'GearState',
-                                 'Energy', 'Charge', 'Grade', 'Bank', 'Trip')):
+                                 'Energy', 'Charge', 'Grade', 'Bank', 'Trip', 'AirFront',
+                                 'AirMiddle', 'AirRear')):
             scalar = edit.create_material_expression(m, unreal.MaterialExpressionScalarParameter, -500, 840+i*120)
             scalar.set_editor_property('parameter_name', 'Terra'+key)
             scalar.set_editor_property('default_value', 0.)
@@ -364,6 +365,7 @@ if not callable(material):
     raise RuntimeError('A material helper replaced the importer material factory')
 material('Native_Unfitted', [0,0,0], role='unfitted')
 material('Native_SuspensionSteel',[.035,.05,.055],.48,.72)
+material('Native_PortalSpring',[.48,.009,.006],.33,.32)
 material('Native_RunningGearRubber',[.012,.016,.018],.86,.02)
 material('Native_Chrome',[.45,.53,.57],.25,.88)
 material('Native_GlassFracture',[.38,.45,.49],.19,.12,.74,role='glass')

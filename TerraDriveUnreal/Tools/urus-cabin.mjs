@@ -4,6 +4,7 @@ import {T,mesh,box,surface,mappedPolygon,curve,lerp,station} from './body-surfac
 import {floorPressing} from './formed-floor.mjs';
 import {urusOpening} from './performante-detail.mjs';
 export function urusCabin(g,m,carbon,{sidePoint,belt}){
+ m.doorCarbon=carbon;
  const stitch=new T.MeshStandardMaterial({color:'#b7a334',roughness:.86}),metal=new T.MeshStandardMaterial({color:'#687176',metalness:.8,roughness:.3});
  floorPressing(g,m.interior,'urus-seat-support',[
   [-1.640,.600,.645],[-1.195,.602,.645],[-1.126,.641,.645],
@@ -77,10 +78,6 @@ export function urusCabin(g,m,carbon,{sidePoint,belt}){
   const x=(u*2-1)*.207,h=v*.49;return[x,.755+h,-1.49-h*.22+.028*(1-(x/.207)**2)];
  },true).name='urus-rear-centre-seat';
  box(g,m.upholstery,[0,1.325,-1.60],[.203,.140,.109],.031);
- for(const s of [-1,1]){
-  const a=new T.Vector3(s*.74,1.30,-.56),b=new T.Vector3(s*.63,.77,-.24),across=new T.Vector3(0,b.z-a.z,a.y-b.y).normalize();
-  surface(g,m.interior,2,28,(u,v)=>a.clone().lerp(b,v).addScaledVector(across,(u-.5)*.045).toArray(),s>0).name='urus-flat-seatbelt-'+s;
- }
  // Inset door cards avoid the former solid black plate behind the glazing.
  for(const s of [-1,1]){
   surface(g,m.interior,120,32,(u,v)=>{
@@ -90,7 +87,7 @@ export function urusCabin(g,m,carbon,{sidePoint,belt}){
    return[s*(.843+.028*Math.sin(v*Math.PI)),lerp(low,top-.006,v),z];
   },s>0);
   surface(g,m.interior,100,8,(u,v)=>{const z=lerp(-2.19,.61,u),y=belt(z)-.005,outer=sidePoint(s,z,y);return[lerp(s*.843,outer[0]-s*.009,v),y,z];},s>0);
-  curve(g,carbon,[[s*.835,.92,.39],[s*.843,.96,-.50],[s*.844,1.00,-1.47]],.023);
-  for(const z of [-.19,-1.1])box(g,metal,[s*.807,.99,z],[.025,.017,.126],.006);
+  curve(g,carbon,[[s*.843,.952,-.333],[s*.843,.96,-.50],[s*.844,1.00,-1.47]],.023);
+  box(g,metal,[s*.823,.99,-1.10],[.019,.017,.126],.006);
  }
 }

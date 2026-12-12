@@ -611,6 +611,22 @@ function inspect(spec,view,parts){
         {open,web,fasteners});
     }
   }
+  if(spec.bodyStyle==='g580'||spec.bodyStyle==='g63six'){
+    const ev=spec.bodyStyle==='g580';
+    const ribs=body.getObjectsByProperty('name',ev?'gclass-step-flute':'g63-six-step-flute');
+    let swept=0;
+    for(const rib of ribs){
+      const b=new T.Box3().setFromObject(rib).applyMatrix4(inverse),c=b.getCenter(new T.Vector3());
+      for(const t of [-.82,0,.82]){
+        const origin=new T.Vector3(c.x,c.y+.030,c.z+t*(b.max.z-c.z));
+        const ray=new T.Raycaster(body.localToWorld(origin),new T.Vector3(0,-1,0).transformDirection(body.matrixWorld));
+        const hit=ray.intersectObject(rib,false)[0];
+        if(hit&&Math.abs(hit.distance-(ev?.028:.0275))<.00015&&
+            Math.abs(b.max.z-b.min.z-(ev?1.685:1.725))<.0001)swept++;
+      }
+    }
+    check('four raised running board ribs on each side retain the full stock span',ribs.length===8&&swept===24,{swept});
+  }
   if(spec.bodyStyle==='g580'||spec.gClassVariant==='squared'||spec.bodyStyle==='g63six'){
     check('fluted indicators, rolled corners and bonnet seal',countNamed('gclass-indicator-prism')===50&&
       countNamed('gclass-rolled-bonnet-fold')===2&&countNamed('gclass-folded-bonnet-seal')===1);
@@ -837,9 +853,9 @@ function inspect(spec,view,parts){
       }
       const lid=solid(side(s,-2.636,1.174));
       check('single rear filler '+s,(lid?.name==='g63-six-filler-cap')===(s===-1)&&lid?.material===m.paint,{first:lid?.name});
-      check('four horizontal bed boards '+s,[1.222,1.361,1.448,1.565].every(y=>{
+      check('four horizontal bed boards '+s,[1.582,1.514,1.446,1.378].every((y,i)=>{
         const p=solid(probe([0,y,-1.710],[s,0,0]));
-        return p?.name.startsWith('g63-six-bamboo-inner-side-');
+        return p?.name==='g63-six-bamboo-inner-side-'+s+'-'+i;
       }));
       check('both guard rails beyond drilled pan '+s,[.563,.508].every(y=>
         solid(rear(s*.74,y))?.name==='g63-six-rear-tube'));
@@ -1049,9 +1065,14 @@ function inspect(spec,view,parts){
       check('raised cowl vent '+s,h?.material===m.black&&h.normal.y>.88,{first:h?.name,y:h?.normal.y});
     }
     if(spec.bodyStyle==='g63six')for(const z of [-1.124,-2.095]){
-      const wall=side(s,z,1.13)[0],top=probe([s*.793,.5,z],[0,1,0])[0];
-      check('tandem liner faces wheel '+s+'/'+z,wall?.name==='g63-six-tandem-wheel-liner-'+s&&
-        wall.normal.x*s>.999&&top?.name==='g63-six-tandem-wheel-ceiling-'+s&&top.normal.y<-.94);
+      // At the old wall sample the air store is now the first surface.
+      // Probe the open slot between the damper and tank as well.
+      const tank=side(s,z,1.130)[0],wall=side(s,z,1.106)[0],top=probe([s*.793,.5,z],[0,1,0])[0];
+      check('tandem liner faces wheel '+s+'/'+z,
+        tank?.name==='g63-six-accumulator-'+s+'-'+(z< -1.7?1:0)&&tank.normal.x*s>.22&&
+        wall?.name==='g63-six-tandem-wheel-liner-'+s&&wall.normal.x*s>.999&&
+        top?.name==='g63-six-tandem-wheel-ceiling-'+s&&top.normal.y<-.94,
+        {tank:tank?.name,wall:wall?.name,ceiling:top?.name});
     }
     if(spec.bodyStyle==='subaru22b'){
       const mirror=side(s,.629,.974)[0],ledge=roof(s*.552,-1.487)[0];

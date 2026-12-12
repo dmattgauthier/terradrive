@@ -814,10 +814,12 @@ function buildSUVCabin(view,geometry,{bronco,half,belt,top,roofHalf,tail,roofFro
     const cup=new THREE.Mesh(new THREE.TorusGeometry(.039,.0035,8,32),m.grille);cup.rotation.x=Math.PI/2;finish(cup,g,.011,.859,z);
   }
   roundedBox(g,soft,0,.864,-.460,.205,.076,.270,.032);
-  // Separate front/rear molded cards follow each real door opening.
-  for(const side of [-1,1])for(const [front,rear] of [[.542,-.422],[-.482,-1.182]]){
-    const cardX=side*(half-.050),centerZ=(front+rear)/2+(front<0?.072:0),cardTop=belt+.009;
-    const bottom=front<0?[[rear,.897,0],[rear+.174,.718,0],[rear+.242,.652,0]]:[[rear,.652,0]];
+  // Front doors carry their own trail nets and pulls in cabin-linings.
+  // The rear pair folds over the wheel tub.
+  for(const side of [-1,1]){
+    const front=-.482,rear=-1.182;
+    const cardX=side*(half-.050),centerZ=(front+rear)/2+.072,cardTop=belt+.009;
+    const bottom=[[rear,.897,0],[rear+.174,.718,0],[rear+.242,.652,0]];
     const contour=roundedOutline([[front,.650,0],[front,cardTop-.026,0],[rear,cardTop,0],...bottom],.041).map(([z,y])=>[z,y]);
     const positions=contour.map(([z,y])=>[cardX,y,z]);polygon(g,trim,positions);
     const upper=Array.from({length:25},(_,i)=>[side*(half-.053),cardTop-.044+.010*i/24,THREE.MathUtils.lerp(front-.027,rear+.027,i/24)]);
@@ -827,7 +829,7 @@ function buildSUVCabin(view,geometry,{bronco,half,belt,top,roofHalf,tail,roofFro
     roundedBox(g,m.black,side*(half-.067),belt-.108,pullZ,.015,.067,.106,.016);
     curvedLine(g,m.grille,[[side*(half-.078),belt-.083,pullZ+.042],[side*(half-.078),belt-.083,pullZ-.034],[side*(half-.078),belt-.125,pullZ-.034]],.005);
     // Map pocket has a thin lip and inset mesh, not another solid block.
-    const pocket=front<0?.454:front-rear;
+    const pocket=.454;
     roundedBox(g,m.black,side*(half-.064),.756,centerZ-.045,.014,.137,pocket*.69,.006);
     for(let i=0;i<14;i++)line(g,trim,[side*(half-.074),.703,centerZ-.045+(i-6.5)*pocket*.044],[side*(half-.074),.810,centerZ-.045+(i-6.5)*pocket*.044],.0015);
     line(g,bronco?accent:soft,[side*(half-.081),.824,centerZ-.045-pocket*.325],[side*(half-.081),.824,centerZ-.045+pocket*.325],.003);

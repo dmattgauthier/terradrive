@@ -34,10 +34,11 @@ export const toward=([x,y,z])=>(u,v,d)=>[x-u,y+v,z-d];
 const faces={
   left:[8,8,232,232],right:[784,8,232,232],speed:[272,8,480,232],
   radio:[8,264,576,240],climate:[608,264,408,108],
+  airFront:[630,268,100,100],airMiddle:[762,268,100,100],airRear:[894,268,100,100],
   leftKeys:[612,385,187,100],rightKeys:[825,385,187,100]
 };
 export function glassFace(g,m,id,center,w,h,{radius=.003,clip=0,tilt=0,turn=0,rectangle=false}={}){
-  const [u,v,du,dv]=faces[id],round=!rectangle&&(id==='left'||id==='right');
+  const [u,v,du,dv]=faces[id],round=!rectangle&&(id==='left'||id==='right'||id.startsWith('air'));
   const edge=round?oval(0,0,w/2,h/2,64):roundRect(0,0,w,h,Math.min(radius,w*.44,h*.44),6);
   const coords=[[0,0],...edge],idx=[];
   for(let i=0;i<edge.length;i++)idx.push(0,i+1,(i+1)%edge.length+1);

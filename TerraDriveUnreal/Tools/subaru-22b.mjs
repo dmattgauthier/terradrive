@@ -1009,17 +1009,19 @@ function addInterior(g,m) {
     [rearTub,-1.250],[rearTub,rearAxle+archRadius],[.695,rearAxle+archRadius],[.695,.650]
   ]);
   box(g,m.interior,[0,.824,.635],[1.42,.135,.415],.060).name='22b-curved-dash';
-  surface(g,m.interior,24,8,(u,v)=>[
+  // The shelf, bulkheads and quarter returns are planar. Preserve each
+  // perimeter without introducing extra vertices on the interior faces.
+  surface(g,m.interior,1,1,(u,v)=>[
     (2*u-1)*.763,.825+.102*v,-1.074-.415*v
   ]).name='22b-rear-parcel-shelf';
-  surface(g,m.interior,16,8,(u,v)=>[
+  surface(g,m.interior,1,1,(u,v)=>[
     (2*u-1)*.773,.756+.175*v,-1.490
   ]).name='22b-luggage-divider';
   box(g,m.upholstery,[0,.435,-.91],[1.15,.144,.429],.053);
   box(g,m.upholstery,[0,.655,-1.092],[1.15,.355,.139],.065);
-  surface(g,m.interior,18,8,(u,v)=>[(2*u-1)*.578,.202+.587*v,-1.167-.134*v])
+  surface(g,m.interior,1,1,(u,v)=>[(2*u-1)*.578,.202+.587*v,-1.167-.134*v])
     .name='22b-boot-bulkhead';
-  for(const side of [-1,1])surface(g,m.interior,16,6,(u,v)=>[
+  for(const side of [-1,1])surface(g,m.interior,1,1,(u,v)=>[
     side*(.723-.044*u),.739+.167*v,-1.492+.995*u
   ],side<0).name='22b-quarter-trim';
   stiBuckets(g,m,stiScript);

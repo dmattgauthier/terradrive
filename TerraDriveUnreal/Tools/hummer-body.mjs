@@ -423,7 +423,8 @@ export function buildNativeHummer(view, geometry) {
   roundedBox(g,m.black,0,1.875,.517,.114,.055,.082,.014);
   // Door trim stays inside the newly formed outer skins. The former generic
   // full-length slab could emerge through a realistic shallow door pressing.
-  for(const side of [-1,1])for(const [rear,front,armZ]of [[-.176,.899,.127],[-1.072,-.241,-.691]]){
+  for(const side of [-1,1]){
+    const rear=-1.072,front=-.241,armZ=-.691;
     surface(g,m.interior,48,12,(u,v)=>[side*.976,THREE.MathUtils.lerp(1.225,belt-.009,v),THREE.MathUtils.lerp(rear,front,u)],side>0);
     surface(g,m.interior,48,6,(u,v)=>[side*THREE.MathUtils.lerp(.923,.994,v),belt-.010,THREE.MathUtils.lerp(rear,front,u)],side>0);
     roundedBox(g,m.black,side*.923,.933,(rear+front)/2,.029,.659,front-rear,.015);

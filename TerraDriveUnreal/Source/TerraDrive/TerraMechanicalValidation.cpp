@@ -1,4 +1,5 @@
 #include "TerraMechanicalValidation.h"
+#include "TerraContact.h"
 #include "TerraGaragePoseValidation.h"
 #include "TerraVehicle.h"
 #include "Engine/StaticMesh.h"
@@ -44,6 +45,7 @@ bool WriteFixturePlan(){
   Root->SetNumberField(TEXT("spinChecksPerVehicle"),SpinChecksPerVehicle);
   Root->SetNumberField(TEXT("hubFitChecks"),HubFitChecks);
   Root->SetNumberField(TEXT("bodyFitChecks"),BodyFitChecks);
+  Root->SetNumberField(TEXT("tandemMountChecks"),PortalStages);
   Root->SetNumberField(TEXT("trackTireChecksPerVehicle"),TrackTireChecksPerVehicle);
   Root->SetNumberField(TEXT("trackCapableVehicles"),TrackCapableVehicles);
   TArray<TSharedPtr<FJsonValue>> Trials;
@@ -51,7 +53,7 @@ bool WriteFixturePlan(){
     auto Trial=MakeShared<FJsonObject>();Trial->SetNumberField(TEXT("vehicle"),I);Trial->SetNumberField(TEXT("stage"),Stage);Trials.Add(MakeShared<FJsonValueObject>(Trial));
   }
   Root->SetArrayField(TEXT("trials"),Trials);
-  Root->SetNumberField(TEXT("expectedChecks"),MigrationChecks+PersistenceChecks+HubFitChecks+BodyFitChecks+ATerraVehicle::VehicleCount*(CapabilityChecksPerVehicle+GrowthChecksPerVehicle+SpinChecksPerVehicle)+Trials.Num()*StationaryChecksPerTrial+TrackCapableVehicles*TrackTireChecksPerVehicle);
+  Root->SetNumberField(TEXT("expectedChecks"),MigrationChecks+PersistenceChecks+HubFitChecks+BodyFitChecks+PortalStages+ATerraVehicle::VehicleCount*(CapabilityChecksPerVehicle+GrowthChecksPerVehicle+SpinChecksPerVehicle)+Trials.Num()*StationaryChecksPerTrial+TrackCapableVehicles*TrackTireChecksPerVehicle);
   FString Json;return FJsonSerializer::Serialize(Root,TJsonWriterFactory<>::Create(&Json))&&FFileHelper::SaveStringToFile(Json,*FixturePlanPath(TEXT("mechanical-fixtures.json")));
 }
 bool WriteFixture(int Version,int Cars,int Parts,bool Invalid=false){
@@ -343,6 +345,54 @@ void MountCheck(ATerraVehicle* V,const FString& Label,TFunctionRef<void(const FS
   Check(Label+TEXT("independent suspension eyes and damper feet meet the actual mounts"),Fit&&Joined==Corners,Joined);
 }
 
+
+void TandemMountChecks(ATerraVehicle* V,const FString& Label,TFunctionRef<void(const FString&,bool,float)> Check){
+  if(V->VehicleIndex!=9)return;
+  const auto Pose=V->GetActorTransform();
+  const FVector Up=V->GetActorUpVector();
+  const float Drop=V->PortalLift()*100.f,CG=100.f*V->SpecValue(TEXT("cgHeight"));
+  const double HalfWidth=double(V->SpecValue(TEXT("tireWidth")))*50.;
+  const auto Tip=[](const FTransform& Part,int Sign){return Part.TransformPosition(FVector(0,0,Sign*50));};
+  double Gap=100.;
+  int Seated=0;
+  for(int I=0;I<6&&V->WheelCount()==6&&V->Wheels.Num()==6&&V->SuspensionParts.Num()==30;I++){
+    const auto* Spring=V->SuspensionParts[I*4+2].Get();
+    if(!Spring||!Spring->GetStaticMesh()||!Spring->GetMaterial(0)||!Spring->IsVisible()||
+       Spring->GetMaterial(0)->GetName()!=TEXT("Native_PortalSpring"))continue;
+    const auto Coil=Spring->GetComponentTransform();
+    const auto Barrel=V->SuspensionParts[I*4]->GetComponentTransform();
+    const auto Piston=V->SuspensionParts[I*4+1]->GetComponentTransform();
+    const float Side=I%2?1.f:-1.f,Track=V->AxleTrackM(I/2);
+    const bool Front=I<2;
+    const FVector Hub=V->Wheels[I]->GetComponentLocation(),Axle=Hub+Up*Drop;
+    const FVector Mid=(Axle+V->Wheels[I^1]->GetComponentLocation()+Up*Drop)*.5;
+    const FVector Seat=Mid+(Axle-Mid)*((Front?53.1:63.1)/(Track*50.))+
+        V->GetActorForwardVector()*(Front?6.3:-10.2)+Up*4.8;
+    const FVector Hose=Pose.TransformPosition(FVector(100.f*V->AxleOffsetM(I/2)+(Front?-5.8:1.9),
+      Side*(Front?56.:63.8),102.-CG));
+    if(Tip(Coil,-1).Equals(Seat,.14)&&Tip(Piston,1).Equals(Hose,.14)&&
+       FVector::Dist(Tip(Coil,1),Tip(Piston,1))>11.9)Seated++;
+    // Project the entire barrel and spring against the tire's inboard
+    // plane. This bound holds regardless of bump or droop on the plane.
+    const FVector Size=Spring->GetStaticMesh()->GetBoundingBox().GetSize();
+    const double Radius=FMath::Max(Size.X,Size.Y)*.5*Coil.GetScale3D().X;
+    for(int K=-4;K<=4;K++){
+      const float Rack=FMath::DegreesToRadians(.25f*K*V->TireKitSteeringDegrees);
+      const float Angle=Front?TerraSim::AckermannAngle(Rack,0,Side*Track*.5f,V->SteeringSpanM()):0;
+      const FVector Out=FQuat(Up,Angle).RotateVector(V->GetActorRightVector())*Side;
+      auto Clearance=[&](const FVector &P,double R){
+        Gap=FMath::Min(Gap,FVector::DotProduct(Out,Hub-P)-R-HalfWidth);
+      };
+      for(int Sign:{-1,1}){
+        Clearance(Tip(Coil,Sign),Radius);
+        Clearance(Tip(Barrel,Sign),Barrel.GetScale3D().X*50.);
+      }
+    }
+  }
+  Check(Label+TEXT("six red coils meet the beam and the fixed damper eyes meet the reservoir hoses at safe lock clearance"),
+    Seated==6&&Gap>.35,Gap*10.);
+}
+
 void GearChecks(ATerraVehicle* V,int Stage,const FString& Label,TFunctionRef<void(const FString&,bool,float)> Check){
   bool Loaded=V->RunningGearMeshes.Num()==9,Finite=Loaded,Lightweight=Loaded;
   int Instances=0,Rotors=0;
@@ -584,6 +634,7 @@ bool Tick(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bool,float)
     if(Stage>0){const float Lift[]={0,.08f,.13f,.18f};const float Step=(Lift[Stage]-Lift[Stage-1])*(V->SpecValue(TEXT("factoryPortalLiftM"))>0?.18f:1.f);
       Check(Label+TEXT("physical clearance follows the selected retrofit or factory reinforcement calibration"),Height>State.PreviousHeight+.001f&&FMath::Abs(Height-State.PreviousHeight-Step)<.025f,(Height-State.PreviousHeight)/.0254f);}
     GearChecks(V,Stage,Label,Check);
+    TandemMountChecks(V,Label,Check);
     MountCheck(V,Label,Check);
     State.PreviousHeight=Height;
     UE_LOG(LogTemp,Display,TEXT("TERRA_MECHANICAL vehicle=%d stage=%d massLb=%.2f rideIn=%.3f expectedIn=%.3f portalIn=%.3f reduction=%.2f inertia=%.3f"),Vehicle,Stage,V->Mass*2.2046226f,Height/.0254f,V->ExpectedRideHeight()/.0254f,V->PortalLift()/.0254f,V->PortalReduction(),V->WheelInertia());

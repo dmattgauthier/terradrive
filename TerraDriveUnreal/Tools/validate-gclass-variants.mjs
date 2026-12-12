@@ -36,6 +36,9 @@ export function inspectGVariant(view,spec,parts){
  glass('windshield',[0,1.61+rise,4],[0,0,-1]);
  if(six){
   check('all three axle positions retain the selected 123-inch first wheelbase and 43-inch tandem spacing',spec.axleOffsetsM?.length===3&&Math.abs(spec.axleOffsetsM[0]-spec.axleOffsetsM[1]-3.12)<.001&&Math.abs(spec.axleOffsetsM[1]-spec.axleOffsetsM[2]-1.10)<.001,{axles:spec.axleOffsetsM,referenceStatus:'Variant wheelbase estimates.'});
+  check('2014 Japanese kerb mass, body dimensions and track centres',
+    spec.track===1.774&&spec.trackFront===1.774&&spec.trackRear===1.774&&spec.mass===3850&&
+    spec.width===2.110&&spec.length===5.875&&spec.wheelbase===4.220);
   check('six-wheel geometry uses explicit CG-relative hardpoints',Math.abs(view.body.position.z)<1e-7,{offsetZ:view.body.position.z});
   glass('rear cab window',[0,1.8,-1.25],[0,0,1]);
   for(const z of [-1.85,-2.35]){const h=ray([0,3,z],[0,-1,0]).find(h=>!mat(h).transparent),y=h&&view.body.worldToLocal(h.point.clone()).y;check('cargo bed is open over its bamboo floor '+z,!!h&&y>.95&&y<1.015,{firstSurfaceM:y});}
@@ -143,7 +146,43 @@ export function inspectGVariant(view,spec,parts){
        {axle,first:first?.toArray(),widths});
    }
    check('stainless bar is explicitly structural for rollover collision '+s,upright.material.userData.nativeRole==='structural'&&stay.material.userData.nativeRole==='structural',{});
+   for(let j=0;j<2;j++){
+    const label=s+'-'+j,tank=view.body.getObjectByName('g63-six-accumulator-'+label);
+    const b=localBounds(tank),mid=b.getCenter(new T.Vector3()),geo=tank.geometry;
+    // Integrate actual triangles about the tank centre. The 4 mm ports
+    // beneath the unions change the result by less than 0.004 litre.
+    const vertex=k=>view.body.worldToLocal(tank.localToWorld(
+      new T.Vector3().fromBufferAttribute(geo.attributes.position,geo.index.getX(k)))).sub(mid);
+    let litres=0;
+    for(let k=0;k<geo.index.count;k+=3)litres+=vertex(k).dot(vertex(k+1).cross(vertex(k+2)))*1000/6;
+    const belts=view.body.getObjectsByProperty('name','g63-six-tank-strap-'+label);
+    for(const band of belts)b.union(localBounds(band));
+    const clear=b.min.y-2*spec.tireRadius-.145;
+    const hit=ray([mid.x,1.104,mid.z],[0,1,0])[0];
+    const roof=ray([mid.x,b.max.y+.001,mid.z],[0,1,0])[0];
+    check('formed 20 L air vessel and two bands fit between the tire at bump and the tub '+label,
+      Math.abs(litres-20)<.05&&belts.length===2&&clear>.029&&hit?.object===tank&&
+      roof?.object.name==='g63-six-tandem-wheel-ceiling-'+s&&roof.distance>.010&&roof.distance<.024,
+      {litres,belts:belts.length,clearanceAt145mmBumpM:clear,below:hit?.object.name,above:roof?.object.name,headroomM:roof?.distance});
+   }
+   for(const [j,hub]of spec.axleOffsetsM.entries()){
+    const label=s+'-'+j;
+    const item=view.body.getObjectByName('g63-six-damper-reservoir-'+label);
+    const b=localBounds(item),c=b.getCenter(new T.Vector3());
+    const hit=ray([s*1.38,c.y,c.z],[-s,0,0])[0];
+    const gap=spec.track*.5-spec.tireWidth*.5-Math.max(Math.abs(b.min.x),Math.abs(b.max.x));
+    const hose=view.body.getObjectByName('g63-six-damper-hose-'+label);
+    const gapToEye=hose.geometry.parameters.path.getPoint(1).distanceTo(
+      new T.Vector3(s*(j?.638:.560),1.0199,hub+(j?.019:-.058)));
+    check('external damper reservoir is visible through the wheel opening and plumbed to the eye '+label,
+      hit?.object===item&&Math.abs(c.z-hub)<.10&&b.max.z-b.min.z>.228&&gap>.042&&gapToEye<.0015,
+      {firstHit:hit?.object.name,reservoir:c.toArray(),gap,gapToEye});
+   }
    const tandem=view.body.getObjectByName('g63-six-carbon-tandem-arch-outer-'+s),t=localBounds(tandem);
+   const flare=s>0?t.max.x:-t.min.x;
+   check('tandem flare reaches the published width over the nominal tire '+s,
+    Math.abs(flare-1.055)<.0005&&flare>spec.track/2+spec.tireWidth/2,
+    {flare,tireEdge:spec.track/2+spec.tireWidth/2});
    check('one joined rear fender spans both actual tandem tire centres '+s,t.min.z<spec.axleOffsetsM[2]-.55&&t.max.z>spec.axleOffsetsM[1]+.55,{fenderZM:[t.min.z,t.max.z],axleZM:spec.axleOffsetsM.slice(1)});
    let oldPaint=0,openingProbes=0;
    for(let z=1.54;z<=2.60;z+=.04){
@@ -253,7 +292,7 @@ export function inspectGVariant(view,spec,parts){
  check('front and rear fender exteriors are explicit closed surfaces',archNames.length===4,{faces:archNames.length,joinedTandem:six});
  for(const name of archNames){const o=view.body.getObjectByName(name),n=o.geometry.attributes.normal,mid=Math.floor(n.count/2),s=name.includes('outer--1')?-1:1;check('fender exterior faces out '+name,n.getX(mid)*s>.9,{normal:[n.getX(mid),n.getY(mid),n.getZ(mid)]});}
  check('brake and reverse remain distinct exported dynamic materials',view.materials.red!==view.materials.reverse&&names.some(n=>n.includes('rear-brake-lamp'))||(!six&&view.materials.red!==view.materials.reverse),{});
- return{vehicle:spec.name,id:spec.id,style:spec.bodyStyle,checks:tests.length,pass:true,sourceOnly:true,geometry:{vertices,triangles,bounds:[bounds.min.toArray(),bounds.max.toArray()]},tests,limitations:['Original photographic reconstruction, not manufacturer CAD or production-game scan.','Variant dimension and axle envelopes are reference estimates; a first-party dimension sheet was not inspectable.','Native collision, six-wheel behavior and rendering require separate integration verification.']};
+ return{vehicle:spec.name,id:spec.id,style:spec.bodyStyle,checks:tests.length,pass:true,sourceOnly:true,geometry:{vertices,triangles,bounds:[bounds.min.toArray(),bounds.max.toArray()]},tests,limitations:['Original photographic reconstruction, not manufacturer CAD or production-game scan.',six?'Reference height includes the visible hoop. The intermediate tandem position is a photo-based estimate.':'Commercial 4×4² dimensions can vary with market and equipment.','Native collision, six-wheel behavior and rendering require separate integration verification.']};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href){
  const rows=[];for(const s of VEHICLES.filter(portalStyle)){const {view,parts}=prepareNativeVehicle(s);try{rows.push(inspectGVariant(view,s,parts));}finally{view.dispose();}}

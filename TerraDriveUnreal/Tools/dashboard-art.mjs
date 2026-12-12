@@ -267,6 +267,23 @@ function centreStack(p,style){
     ['HOME','SOUND','TRAIL','PHONE','VEHICLE','SETUP']).entries())type(56+96*i,490,tab,9,i===0?c:white);
 }
 
+// The 2014 truck puts pneumatic gauges in the headliner. Each 100 by
+// 100 face uses the same 0 to 5 bar sweep as the live needle shader.
+function pressureFaces(p){
+  const {type,stroke,polar,disk,arc}=p;
+  for(const x of [680,812,944]){
+    const y=318,bg=0x0c1016,ink=0xf2f4f0;
+    disk(x,y,52,bg);
+    arc(x,y,45,-2.36,2.36,ink,1.1);
+    for(let i=0;i<=25;i++){
+      const a=-2.36+4.72*i/25;
+      stroke([polar(x,y,45,a),polar(x,y,i%5?41:37,a)],ink,i%5?1.1:2.2);
+      if(i%5===0)type(...polar(x,y,29,a),i/5,9,ink,bg);
+    }
+    type(x,y+19,'BAR',7,0xc2ced6,bg);
+  }
+}
+
 function lowerKeys(p,style){
   const {rect,arc,disk,stroke,type,fill}=p;
   const bg=0x111921,ink=0xe6f3ff;
@@ -285,6 +302,7 @@ function lowerKeys(p,style){
   type(812,284,'CLIMATE',10,stripe,bg);
   for(let i=0;i<7;i++)rect(774+i*11,322-2*i,7,7+2*i,i<3?ink:0x384557);
   for(const [i,txt] of ['AC','FAN','SYNC'].entries())type(770+i*42,350,txt,8,ink,bg);
+  if(style==='g63six')pressureFaces(p);
   thumbArt(p,style);
   fill([[803,382],[813,399],[793,399]],0xff2a20);
   stroke([[799,396],[803,389],[807,396],[799,396]],ink,1.1);

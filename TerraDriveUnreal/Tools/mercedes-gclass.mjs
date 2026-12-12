@@ -1,6 +1,7 @@
 // Original, reference-built 2025 W465 / N465 coachwork. No manufacturer mesh.
 // Metres: Y up, nose +Z; contact plane Y=0; axle midpoint Z=0.
 // Sources, variant choices and estimated quantities: docs/mercedes-gclass-research.md.
+import {stepRib} from './formed-trim.mjs';
 import {wheelFace} from './mounted-wheel.mjs';
 import {VehicleView} from '../../TerraDrive-v1.13/dist/src/vehicle-view.js';
 import {portalOpening,panamericana,portalBumper} from './g63-squared.mjs';
@@ -336,10 +337,10 @@ export function buildGClass(view,spec=view.spec,classicCabin=false){
     const stepCenter=ev?-.012:-.08;
     box(g,trim,[side*.938,.434,stepCenter],[.138,.065,ev?1.812:2.005],.018);
     box(g,stepTrim,[side*.961,.468,stepCenter],[.145,.014,ev?1.778:1.957],.006);
-    for(let i=0;i<4;i++)box(g,trim,[side*(.925+i*.026),.478,stepCenter],[.008,.004,ev?1.685:1.884],.001);
+    for(let i=0;i<4;i++)stepRib(g,trim,'gclass-step-flute',[side*(.925+i*.026),.478,stepCenter],[.008,.004,ev?1.685:1.884],.001);
     if(ev){
       // Two thin bright rocker strips on the dark ribbed running board.
-      for(const y of [.429,.449])box(g,metal,[side*1.007,y,stepCenter],[.014,.008,1.744],.003);
+      for(const y of [.429,.449])stepRib(g,metal,'gclass-step-finisher',[side*1.007,y,stepCenter],[.014,.008,1.744],.003);
       for(const z of [-.900,.876])box(g,metal,[side*.957,.459,z],[.133,.032,.104],.014);
     }
     for(const o of g.children.slice(stepStart))o.userData.gClassRunningBoard=true;

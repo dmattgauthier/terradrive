@@ -1,6 +1,6 @@
 // Small stamped features, in metres. A section is a counterclockwise loop
 // viewed from outside. Its coordinates can be mapped onto a curved panel.
-import {T,mesh} from './body-surface.mjs';
+import {T,mesh,mappedPolygon} from './body-surface.mjs';
 
 export function roundRect(x,y,w,h,r,steps=4){
   const a=w*.5-r,b=h*.5-r;
@@ -12,6 +12,25 @@ export function roundRect(x,y,w,h,r,steps=4){
                  y+(i<2?b:-b)+Math.sin(t)*r]);
   }
   return points;
+}
+
+// A straight running-board extrusion only needs one long span. Keep the
+// rounded section, both radiused ends and the original overall dimensions.
+export function stepRib(g,m,name,[x,y,z],[width,height,length],radius){
+  const r=Math.min(radius,width*.24,height*.24),half=length*.5;
+  const sections=[];
+  for(const sign of [-1,1]){
+    const end=[];
+    for(let i=0;i<=4;i++){
+      const a=Math.PI*i/8,edge=r*Math.max(.04,Math.cos(a));
+      const inset=r-edge,d=z+sign*(half-r+r*Math.sin(a));
+      const loop=roundRect(x,y,width-2*inset,height-2*inset,edge);
+      end.push(loop.map(([u,v])=>[u,v,d]));
+      if(i===4)mappedPolygon(g,m,loop,(u,v)=>[u,v,d],[],sign<0,1).name=name+'-cap';
+    }
+    sections.push(...(sign<0?end.reverse():end));
+  }
+  return loft(g,m,name,sections);
 }
 
 export function oval(x,y,a,b=a,n=48){

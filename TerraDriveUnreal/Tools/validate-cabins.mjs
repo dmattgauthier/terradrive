@@ -7,6 +7,7 @@ import {box} from './cabin-fitting.mjs';
 import {prepareNativeVehicle} from './vehicle-realism.mjs';
 import {VEHICLES} from './native-vehicles.mjs';
 import {cabins} from './cabin-controls.mjs';
+import {inspectLinings} from './validate-cabin-linings.mjs';
 
 // A visible pinhole or a folded face on a switch is easy to miss at
 // export size. Check the rounded solid at every tessellation level.
@@ -47,6 +48,11 @@ checkFittings();
 // Include the endpoints of the live bars, arc centres and maximum-width
 // readouts. A rotated or cropped rectangular screen can pass centre rays.
 const panelFields={
+  g63six:{
+    airFront:[[680,318],[680,274],[649,349],[711,349]],
+    airMiddle:[[812,318],[812,274],[781,349],[843,349]],
+    airRear:[[944,318],[944,274],[913,349],[975,349]]
+  },
   subaru22b:{
     left:[[55,79],[201,134]],right:[[880,174],[938,174]],
     speed:[[336,142],[438,72],[626,123]]
@@ -277,10 +283,11 @@ function inspect(spec){
     const stemAxis=new T.Vector3(0,1,0).transformDirection(stem.matrixWorld);
     ok(stemAxis.dot(axis)>.999999,'column and hub axes agree');
   }
+  const linings=inspectLinings(body,id,ok);
   view.dispose();
   const expected=Object.values(panelFields[id]||{}).flat().length;
   assert.equal(fields,expected,id+' live readout count');
-  return {id,mirrorPanes,fields,readings,visibleKeys,sweep:36-sweep.length,errors};
+  return {id,mirrorPanes,fields,readings,visibleKeys,linings,sweep:36-sweep.length,errors};
 }
 
 const ids=process.argv.slice(2).map(Number);
