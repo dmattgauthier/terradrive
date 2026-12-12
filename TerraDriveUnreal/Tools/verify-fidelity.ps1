@@ -1,4 +1,4 @@
-param([ValidateSet('Winch','SixWheel','Art','Coachwork','Cockpit','RainGlass','Orbit','UrusArt','Quarry','Interface','Mechanical','ElectricPressure','Rollover','Ruts','Garden','Transitions','Detail','Movement','RutTransitions','Perimeter','Challenges','RockCrawl','GraniteFit','Carcass','Expanded','Recovery','GraveRecovery','RolloverPerformance')][string]$Mode='SixWheel',[string]$OutputDirectory='',[int]$TimeoutSeconds=1800,[ValidateRange(-1,11)][int]$RolloverQuickVehicle=-1,[string]$PackageDirectory='',[switch]$QuarrySurvey,[ValidateRange(0,11)][int]$PerformanceVehicle=10,[ValidateRange(0,26)][int]$TireSizeStage=0,[switch]$LegacyRolledTires,[switch]$ContactDiagnostics,[ValidateRange(-1,11)][int]$ArtVehicle=-1,[string]$SavedBuild='',[ValidateRange(-1,11)][int]$GraniteVehicle=-1,[ValidateRange(-1,26)][int]$GraniteStage=-1,[switch]$GraniteRender,[switch]$GraniteRigidTires,[string]$GraniteBodyWitnesses='',[switch]$GraniteLedgeLocks,[ValidateRange(0,65)][int]$GranitePSI=0,[switch]$RolloverInPlace,[ValidateSet(1152,1280,1440,1600)][int]$CaptureWidth=1600)
+param([ValidateSet('Winch','SixWheel','Art','Coachwork','Cockpit','RainGlass','Orbit','UrusArt','Quarry','Interface','Mechanical','ElectricPressure','Rollover','Ruts','Garden','Transitions','Detail','Movement','RutTransitions','Perimeter','Challenges','RockCrawl','GraniteFit','Carcass','Expanded','Recovery','GraveRecovery','RolloverPerformance')][string]$Mode='SixWheel',[string]$OutputDirectory='',[int]$TimeoutSeconds=1800,[ValidateRange(-1,11)][int]$RolloverQuickVehicle=-1,[string]$PackageDirectory='',[switch]$QuarrySurvey,[ValidateRange(0,11)][int]$PerformanceVehicle=10,[ValidateRange(0,26)][int]$TireSizeStage=0,[switch]$LegacyRolledTires,[switch]$ContactDiagnostics,[ValidateRange(-1,11)][int]$ArtVehicle=-1,[string]$SavedBuild='',[ValidateRange(-1,11)][int]$GraniteVehicle=-1,[ValidateRange(-1,26)][int]$GraniteStage=-1,[switch]$GraniteRender,[switch]$GraniteRigidTires,[string]$GraniteBodyWitnesses='',[switch]$GraniteLedgeLocks,[ValidateRange(0,65)][int]$GranitePSI=0,[switch]$RolloverInPlace,[ValidateSet(1152,1280,1440,1600)][int]$CaptureWidth=1600,[ValidateSet(0,10,12,14,16,18)][int]$CapturePace=0)
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'staged-package-content.ps1')
 if($RolloverQuickVehicle -ge 0 -and $Mode -ne 'Rollover'){throw '-RolloverQuickVehicle requires Rollover mode.'}
@@ -40,6 +40,7 @@ $taskFlags.GraveRecovery='-TerraGraveRecoveryOnly'
 $taskFlags.RolloverPerformance='-TerraRolloverPerformanceOnly'
 $taskQuality=if($Mode -in @('Winch','Art','Coachwork','Cockpit','RainGlass','Orbit','UrusArt','Quarry','Garden','Ruts','Transitions','Detail','RutTransitions','Carcass','Expanded')){2}else{0}
 if($Mode -eq 'RolloverPerformance' -and $CaptureWidth -ne 1600){throw 'Keep the performance comparison at 1600x900.'}
+if($CapturePace -and ($Mode -eq 'RolloverPerformance' -or $taskHeadless)){throw 'CapturePace only applies to fixed-clock screenshots.'}
 $taskHeight=[int]($CaptureWidth*9/16)
 $taskArguments=@('-unattended','-windowed','-ForceRes','-RenderOffscreen',('-ResX='+$CaptureWidth),('-ResY='+$taskHeight),'-NoSound','-NoTrace','-NoTraceServer','-TerraValidate','-TerraCapture','-TerraTestFPS=20',('-TerraGraphicsMode='+$taskQuality),$taskFlags[$Mode],
  ('-TerraReport="'+$taskReport+'"'),('-TerraCaptureDir="'+$taskCaptures+'"'),('-TerraGarage="'+(Join-Path $taskOutput 'garage.json')+'"'),('-TerraGraphics="'+(Join-Path $taskOutput 'graphics.json')+'"'),('-TerraControls="'+(Join-Path $taskOutput 'controls.json')+'"'),('-UserDir="'+(Join-Path $taskOutput 'User')+'"'),('-abslog="'+(Join-Path $taskOutput 'game.log')+'"'),
@@ -56,6 +57,7 @@ if($Mode -eq 'GraniteFit'){
     $taskArguments+=('-TerraGraniteBodyWitnesses="'+(Resolve-Path -LiteralPath $GraniteBodyWitnesses).ProviderPath+'"')
   }
 }
+if($CapturePace){$taskArguments+=('-TerraCapturePace='+$CapturePace)}
 if($GranitePSI){$taskArguments+=('-TerraGranitePressure='+$GranitePSI)}
 if($GraniteLedgeLocks){$taskArguments+='-TerraGraniteLedgeLocks'}
 if($GraniteRigidTires){$taskArguments+='-TerraRigidTireControl'}
@@ -75,7 +77,7 @@ $taskContent=@(Get-StagedPackageContent -PackageDirectory $taskPackage)
 $taskStart=Get-Date
 $taskReceipt=[ordered]@{mode=$Mode;started=$taskStart.ToUniversalTime().ToString('o');
  packageDirectory=$taskPackage;executableSha256=$taskExecutableHash;stagedContent=$taskContent;
- arguments=$taskArguments;simulationClock=$(if($Mode -eq 'RolloverPerformance'){'real elapsed time; 20 FPS render cap; normal physics'}elseif($taskHeadless){'unpaced fixed20Hz NullRHI functional verification'}else{'paced fixed20Hz functional verification'});pass=$false}
+ capturePace=$CapturePace;arguments=$taskArguments;simulationClock=$(if($Mode -eq 'RolloverPerformance'){'real elapsed time; 20 FPS render cap; normal physics'}elseif($taskHeadless){'unpaced fixed20Hz NullRHI functional verification'}else{'paced fixed20Hz functional verification'});pass=$false}
 $taskInfo=[Diagnostics.ProcessStartInfo]::new();$taskInfo.FileName=$taskExe;$taskInfo.Arguments=$taskArguments -join ' ';$taskInfo.UseShellExecute=$false;$taskInfo.CreateNoWindow=$true;$taskInfo.WindowStyle=[Diagnostics.ProcessWindowStyle]::Hidden
 $taskGame=[Diagnostics.Process]::new();$taskGame.StartInfo=$taskInfo
 $taskStarted=$false
@@ -99,6 +101,9 @@ try{
  $taskRuntimePattern='Fatal error|Assertion failed|Ensure condition failed|Handled ensure|Log[A-Za-z0-9_]+:\s*(?:Fatal|Error):|does(?:n.t| not) have a valid ShaderMap|missing usage flag|Failed to compile Material|Failed to find shader|(?:Missing|Invalid|Null) (?:cached )?ShaderMap|Default Material will be used|GPU Crashed|DXGI_ERROR_DEVICE_(?:REMOVED|HUNG|RESET)'
  $taskRuntimeErrors=@(Select-String -LiteralPath $taskLog -Pattern $taskRuntimePattern)
  $taskReceipt.runtimeErrorCount=$taskRuntimeErrors.Count
+ if($CapturePace -and !(Select-String -LiteralPath $taskLog -Pattern "TERRA_CAPTURE_PACE ceiling=$CapturePace fixedHz=20\.00" -Quiet)){
+   throw 'The game did not acknowledge the capture pace and fixed clock.'
+ }
  $taskReceipt.runtimeErrors=@($taskRuntimeErrors|Select-Object -First 40|ForEach-Object {[pscustomobject]@{line=$_.LineNumber;message=$_.Line}})
  if($taskRuntimeErrors.Count){throw 'Native runtime logged an error, ensure, shader/material failure or GPU fault; inspect receipt and game.log'}
  if(!(Test-Path -LiteralPath $taskReport) -or (Get-Item -LiteralPath $taskReport).LastWriteTime -lt $taskStart){throw 'No fresh native result'}

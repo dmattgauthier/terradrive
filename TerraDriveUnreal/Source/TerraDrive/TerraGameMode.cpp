@@ -13,6 +13,8 @@
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "HAL/PlatformMisc.h"
+#include "HAL/PlatformProcess.h"
+#include "HAL/PlatformTime.h"
 #include "HAL/IConsoleManager.h"
 #include "PhysicsEngine/PhysicsSettings.h"
 #include "Kismet/GameplayStatics.h"
@@ -143,6 +145,23 @@ void ATerraGameMode::Tick(float Dt) {
   TerraGraphics::Tick(GraphicsVehicle&&(GraphicsVehicle->Garage||GraphicsVehicle->PauseMenuOpen),!Automated&&!FApp::HasFocus());
   if (!FParse::Param(FCommandLine::Get(), TEXT("TerraValidate")))
     return;
+  // Only throttle unattended offscreen image capture. Keep the fixed
+  // simulation interval and every capture, leaving performance runs alone.
+  static const int CapturePace=[](){
+    int Cap=0;
+    const auto* Args=FCommandLine::Get();
+    if(FParse::Param(Args,TEXT("RenderOffscreen"))&&FParse::Param(Args,TEXT("TerraCapture"))&&
+       FParse::Value(Args,TEXT("TerraCapturePace="),Cap)&&Cap>=10&&Cap<20)return Cap;
+    return 0;
+  }();
+  if(Automated&&CapturePace>0&&GEngine&&GEngine->bUseFixedFrameRate){
+    static double LastFrame=0;
+    const double Remaining=LastFrame+1./CapturePace-FPlatformTime::Seconds();
+    if(Remaining>0)FPlatformProcess::SleepNoStats(float(Remaining));
+    if(LastFrame==0)UE_LOG(LogTemp,Display,TEXT("TERRA_CAPTURE_PACE ceiling=%d fixedHz=%.2f dt=%.6f"),
+        CapturePace,GEngine->FixedFrameRate,Dt);
+    LastFrame=FPlatformTime::Seconds();
+  }
   TestTime += Dt;
   if (TestTime > 1100) {
     Results.Add(TEXT("{\"case\":\"validation timeout or missing world\",\"pass\":false}"));

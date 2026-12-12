@@ -493,11 +493,28 @@ void CheckStaleTireCatalog(ATerraVehicle* V,const FString& Path,const FJsonObjec
 // against the resting vehicle frame, including chassis slip and yaw.
 bool TickRearRacks(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bool,float)> Check,TFunctionRef<void(const TCHAR*)> Capture){
   using Mode=TerraSim::RearMode;
-  enum class Step { Start,Rest,Tap,Front,Straight,Hold,Align,Drive,Stop,RestMonster,TapMonster,Right,Turn,Center,Left,Done };
+  enum class Step { Start,Rest,Tap,Release,Front,Straight,Hold,Align,Drive,Stop,RestMonster,TapMonster,Right,Turn,Center,Left,Leave,Done };
   static Step Phase=Step::Start;
   static float Age=0;
   static FVector Origin,Forward,Right;
+  static TWeakObjectPtr<ACameraActor> View;
   if(Phase==Step::Done)return true;
+  auto FrameAxles=[&](bool Monster){
+    if(!View.IsValid())View=V->GetWorld()->SpawnActor<ACameraActor>();
+    if(!View.IsValid())return;
+    // View the HUMMER along its passenger side, at hub height. From the
+    // elevated chase view the body hides the heading of both rear tires.
+    const FVector Hubs=(V->WheelState[1].Center+V->WheelState[3].Center)*.5;
+    const auto Axis=V->GetActorQuat();
+    const FVector Target=Monster?V->GetActorLocation():Hubs+Axis.RotateVector(FVector(16,0,20));
+    const FVector Eye=Target+Axis.RotateVector(Monster?FVector(-573,220,397):FVector(413,250,24));
+    View->SetActorLocationAndRotation(Eye,(Target-Eye).Rotation());
+    View->GetCameraComponent()->SetFieldOfView(Monster?62.f:54.f);
+    if(auto* PC=Cast<APlayerController>(V->GetController())){
+      PC->SetViewTarget(View.Get());
+      if(auto* HUD=PC->GetHUD())HUD->bShowHUD=false;
+    }
+  };
   Age+=Dt;
   auto Next=[&](Step P){Phase=P;Age=0;};
   auto Place=[&](int Index){
@@ -524,7 +541,11 @@ bool TickRearRacks(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bo
   }else if(Phase==Step::Rest&&Age>=2){
     V->TestRearMode=true;Next(Step::Tap);
   }else if(Phase==Step::Tap&&Age>=.2f){
-    V->TestRearMode=false;V->TestSteer=.55f;Next(Step::Front);
+    // The selector checks for a straight steering wheel on release too.
+    V->TestRearMode=false;Next(Step::Release);
+  }else if(Phase==Step::Release&&Age>=.20f){
+    FrameAxles(false);
+    V->TestSteer=.55f;Next(Step::Front);
   }else if(Phase==Step::Front&&Age>=1){
     Check(TEXT("HUMMER short press leaves both rear tires straight with front lock"),
         ModeNow==Mode::FrontOnly&&Front()>.25f&&FMath::Abs(V->WheelState[2].Angle)+FMath::Abs(V->WheelState[3].Angle)<.0001f,Front());
@@ -534,7 +555,7 @@ bool TickRearRacks(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bo
     V->TestRearMode=true;Next(Step::Hold);
   }else if(Phase==Step::Hold&&Age>=6.25f){
     Check(TEXT("HUMMER sustained hold engages diagonal drive from front only"),ModeNow==Mode::Crab,V->RearRack.Hold);
-    V->TestRearMode=false;V->TestSteer=.18f;Next(Step::Align);
+    V->TestRearMode=false;V->TestSteer=.23f;Next(Step::Align);
   }else if(Phase==Step::Align&&Age>=1.2f){
     float Spread=0;
     for(int I=0;I<4;++I)Spread=FMath::Max(Spread,FMath::Abs(V->WheelState[I].Angle-Front()));
@@ -544,6 +565,8 @@ bool TickRearRacks(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bo
   }else if(Phase==Step::Drive&&Age>=3.5f){
     const FVector Travel=V->GetActorLocation()-Origin;
     const double Ahead=Travel.Dot(Forward),Across=Travel.Dot(Right);
+    UE_LOG(LogTemp,Display,TEXT("TERRA_RACK_CRAB forwardCm=%.3f lateralCm=%.3f yawCos=%.7f"),
+        Ahead,Across,V->GetActorForwardVector().GetSafeNormal2D().Dot(Forward));
     Check(TEXT("crab motion translates to the right on the paved approach"),
         Ahead>200&&Across>.045*Ahead&&Across<.19*Ahead,Across);
     const double CosYaw=V->GetActorForwardVector().GetSafeNormal2D().Dot(Forward);
@@ -555,6 +578,7 @@ bool TickRearRacks(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bo
     Check(TEXT("vehicle swap restores ordinary steering"),ModeNow==Mode::Automatic,Rear());
     V->TestRearMode=true;Next(Step::TapMonster);
   }else if(Phase==Step::TapMonster&&Age>=.2f){
+    FrameAxles(true);
     V->TestRearMode=false;V->TestRearToggle=1;Next(Step::Right);
   }else if(Phase==Step::Right&&Age>=1.45f){
     Check(TEXT("Grave Digger switch turns the rear alone against the desired turn"),
@@ -563,16 +587,27 @@ bool TickRearRacks(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bo
     BeginRun(.15f);Next(Step::Turn);
   }else if(Phase==Step::Turn&&Age>=2){
     const double Yaw=V->GetActorForwardVector().Dot(Right);
+    UE_LOG(LogTemp,Display,TEXT("TERRA_RACK_HYDRAULIC travelCm=%.3f yawDegrees=%.4f frontRad=%.6f rearRad=%.6f"),
+        FVector::Dist2D(V->GetActorLocation(),Origin),FMath::RadiansToDegrees(FMath::Asin(Yaw)),Front(),Rear());
     Check(TEXT("independent rear switch yaws the nose right with zero front input"),
         Yaw>.02&&FVector::Dist2D(V->GetActorLocation(),Origin)>100&&FMath::Abs(Front())<.001f,Yaw);
     V->TestRearToggle=V->TestThrottle=0;V->TestBrake=1;Next(Step::Center);
   }else if(Phase==Step::Center&&Age>=3.4f){
     Check(TEXT("unloaded hydraulic switch returns the rear rack to center"),
         ModeNow==Mode::Independent&&FMath::Abs(Rear())<.001f,Rear());
+    FrameAxles(true);
     V->TestRearToggle=-1;Next(Step::Left);
   }else if(Phase==Step::Left&&Age>=1.45f){
     Check(TEXT("opposite switch reverses the rear angle independently"),Rear()>.12f&&FMath::Abs(Front())<.001f,Rear());
     Capture(TEXT("expanded-rack-return.png"));
+    Next(Step::Leave);
+  }else if(Phase==Step::Leave&&Age>=.25f){
+    if(auto* PC=Cast<APlayerController>(V->GetController())){
+      PC->SetViewTarget(V);
+      if(auto* HUD=PC->GetHUD())HUD->bShowHUD=true;
+    }
+    if(View.IsValid())View->Destroy();
+    View.Reset();
     V->TestRearToggle=0;V->TestMarkCamera=false;V->TeleportZone(1);
     Check(TEXT("relocation clears the independent switch"),V->RearRack.Mode==Mode::Automatic,V->RearRack.Rocker);
     Next(Step::Done);
