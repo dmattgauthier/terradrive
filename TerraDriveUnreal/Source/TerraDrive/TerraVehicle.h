@@ -136,6 +136,8 @@ public:
   float SteeringSpanM()const;
   float RearSteering(float FrontAngle,float SpeedMps)const;
   float AxleLoadFraction(int Axle)const;
+  // Electric conversions remove the shafts that carry the truck's brakes.
+  bool PinionBrakes()const{return VehicleIndex==10&&!IsElectric();}
   bool AxleLocked(int Axle)const{return Axle==0?FrontLocked:RearLocked;}
   bool TandemLockActive()const;
   float WheelShaftCouplingNm(int Wheel)const;

@@ -928,7 +928,8 @@ void ATerraVehicle::Simulate(float Dt) {
   const auto Features=Spec->GetObjectField(TEXT("features"));
   const bool TractionControl=Features->GetBoolField(TEXT("tractionControl"));
   // A mechanically coupled driveline cannot regulate each tire independently.
-  const bool AntiLock=!Tracks&&!LowRange&&!Overturned&&!FrontLocked&&!RearLocked&&
+  const bool ShaftBrake=PinionBrakes();
+  const bool AntiLock=!ShaftBrake&&!Tracks&&!LowRange&&!Overturned&&!FrontLocked&&!RearLocked&&
       !CenterCoupled&&!TandemLockActive()&&Features->GetBoolField(TEXT("abs"));
   auto SolveAxles=[&](float CenterTorque,float TandemTorque=0.f){
     for(int I=0;I<Count;++I)WheelState[I].Omega=Omega[I];
@@ -956,22 +957,34 @@ void ATerraVehicle::Simulate(float Dt) {
           WheelState[A].LongSpeed,WheelState[B].LongSpeed,LongLimit[A],LongLimit[B],
           Lateral[A]/FMath::Max(1.f,WheelState[A].SideGrip*WheelState[A].Load),
           Lateral[B]/FMath::Max(1.f,WheelState[B].SideGrip*WheelState[B].Load),R,Dt,Inertia*2,Drag[A]+Drag[B]);
-    }else for(int I=A;I<=B;++I){
-      auto &W=WheelState[I];
-      const float DragTorque=FMath::Sign(W.Omega)*Drag[I];
-      const float Reaction=R*FMath::Clamp(Stiffness[I]*(Direction*WheelRevLimit*R-W.LongSpeed),-LongLimit[I],LongLimit[I]);
-      float Demand=Drives[I];
-      if(DrivenContact[I]&&Throttle>.02f&&(IndependentMotor[I]||TractionControl))
-        Demand=TerraSim::TractionControlledTorque(Demand,W.Omega,W.LongSpeed,R,Inertia,Dt,Stiffness[I],LongLimit[I],Drag[I],Direction);
-      const float Drive=(Electric?Demand:TerraSim::RevLimitedTorque(Demand,W.Omega,Inertia,Dt,WheelRevLimit,Reaction,DragTorque))+Coupling*.5f;
-      LastWheelDriveNm[I]=Drive;
-      const float Free=W.Omega+Drive*Dt/Inertia;
-      const float LateralFraction=Lateral[I]/FMath::Max(1.f,W.SideGrip*W.Load);
-      const float BrakeTorque=AntiLock?TerraSim::AntiLockServiceTorque(BrakeDrag[I],PassiveDrag[I],
-        Free,Stiffness[I],W.LongSpeed,R,Dt,Inertia,LongLimit[I],LateralFraction,W.Ground.PavementCoverage):BrakeDrag[I];
-      LastWheelRegenNm[I]=FMath::Min(RegenRequest[I],BrakeTorque);
-      W.Omega=TerraSim::CombinedWheelOmega(Free,Stiffness[I],W.LongSpeed,R,Dt,Inertia,LongLimit[I],
-          LateralFraction,PassiveDrag[I]+BrakeTorque);
+    }else{
+      TerraSim::PinionContact Pair[2];
+      for(int I=A;I<=B;++I){
+        auto &W=WheelState[I];
+        const float BrakeSign=ShaftBrake?FMath::Sign(Omega[A]+Omega[B]):FMath::Sign(W.Omega);
+        const float DragTorque=FMath::Sign(W.Omega)*PassiveDrag[I]+BrakeSign*BrakeDrag[I];
+        const float Reaction=R*FMath::Clamp(Stiffness[I]*(Direction*WheelRevLimit*R-W.LongSpeed),-LongLimit[I],LongLimit[I]);
+        float Demand=Drives[I];
+        if(DrivenContact[I]&&Throttle>.02f&&(IndependentMotor[I]||TractionControl))
+          Demand=TerraSim::TractionControlledTorque(Demand,W.Omega,W.LongSpeed,R,Inertia,Dt,Stiffness[I],LongLimit[I],Drag[I],Direction);
+        const float Drive=(Electric?Demand:TerraSim::RevLimitedTorque(Demand,W.Omega,Inertia,Dt,WheelRevLimit,Reaction,DragTorque))+Coupling*.5f;
+        LastWheelDriveNm[I]=Drive;
+        const float Free=W.Omega+Drive*Dt/Inertia;
+        const float LateralFraction=Lateral[I]/FMath::Max(1.f,W.SideGrip*W.Load);
+        const float BrakeTorque=AntiLock?TerraSim::AntiLockServiceTorque(BrakeDrag[I],PassiveDrag[I],
+          Free,Stiffness[I],W.LongSpeed,R,Dt,Inertia,LongLimit[I],LateralFraction,W.Ground.PavementCoverage):BrakeDrag[I];
+        LastWheelRegenNm[I]=FMath::Min(RegenRequest[I],BrakeTorque);
+        if(ShaftBrake)
+          Pair[I-A]={Free,Stiffness[I],W.LongSpeed,LongLimit[I],LateralFraction,PassiveDrag[I]};
+        else
+          W.Omega=TerraSim::CombinedWheelOmega(Free,Stiffness[I],W.LongSpeed,R,Dt,Inertia,LongLimit[I],
+              LateralFraction,PassiveDrag[I]+BrakeTorque);
+      }
+      if(ShaftBrake){
+        const auto Solution=TerraSim::OpenPinionBrake(Pair[0],Pair[1],R,Dt,Inertia,BrakeDrag[A]+BrakeDrag[B]);
+        WheelState[A].Omega=Solution.OmegaA;
+        WheelState[B].Omega=Solution.OmegaB;
+      }
     }
   }
     float RearMean=0;for(int I=2;I<Count;++I)RearMean+=WheelState[I].Omega/(Count-2);
@@ -987,10 +1000,15 @@ void ATerraVehicle::Simulate(float Dt) {
     LastCenterCouplingNm=Coupled.Center;LastTandemCouplingNm=Coupled.Tandem;
   }else if(CenterCoupled){auto Evaluate=[&](float C){return SolveAxles(C);};LastCenterCouplingNm=TerraSim::SolveCenterCoupling(Rating,Evaluate);}
   SolveAxles(LastCenterCouplingNm,LastTandemCouplingNm);
+  float LongitudinalForce[MaxWheels]={},SideForce[MaxWheels]={};
   float BrakeSupportLoad=0;
   // Match the scene exactly; nominal 9.81 versus UE's 9.80 leaves a tiny
   // permanent cross-slope bias in an otherwise stationary tire constraint.
   const float GravityDownMS2=-GetWorld()->GetGravityZ()*.01f;
+  auto CanHoldPinion=[&](int I) {
+    const auto &W=WheelState[I];
+    return W.Omega==0&&(!W.ContactValid||W.Load<=50||FMath::Abs(W.LongSpeed)<1.f);
+  };
   for(int I=0;I<Count;++I){const auto& Wheel=WheelState[I];if(Wheel.ContactValid&&Wheel.Load>50)BrakeSupportLoad+=Wheel.Load;}
   for (int I=0;I<Count;++I) {
     auto &W=WheelState[I];
@@ -1017,12 +1035,36 @@ void ATerraVehicle::Simulate(float Dt) {
       // curve has zero force at zero slip, so even a stationary tire drifted
       // sideways until enough artificial slip built up to oppose gravity.
       // Unbraked wheels may still roll down a grade in their rolling direction.
-      if(EffectiveBrake>.05f)
+      const bool OpenShaft=ShaftBrake&&!AxleLocked(I/2);
+      if(EffectiveBrake>.05f&&(!OpenShaft||(CanHoldPinion(I)&&CanHoldPinion(I^1))))
         FX=FMath::Clamp(-ContactMass(W.ForceForward)*W.LongSpeed/FMath::Max(Dt,.008f)+Share*GravityDownMS2*W.ForceForward.Z,-HoldLimit,HoldLimit);
       const float StaticSide=FMath::Clamp(-ContactMass(W.ForceSide)*W.LateralSpeed/FMath::Max(Dt,.008f)+Share*GravityDownMS2*W.ForceSide.Z,-W.SideGrip*W.Load,W.SideGrip*W.Load);
       const float Blend=1-FMath::SmoothStep(.55f,1.f,FMath::Abs(W.LongSpeed));
       FY=FMath::Lerp(FY,StaticSide,Blend);
     }
+    LongitudinalForce[I]=FX;
+    SideForce[I]=FY;
+  }
+  if(ShaftBrake&&EffectiveBrake>.05f){
+    // Slope support must also respect the open differential. An unloaded
+    // half shaft cannot anchor a loaded tire through the pinion.
+    auto Available=[&](int I) {
+      const auto &W=WheelState[I];
+      const float Fraction=SideForce[I]/FMath::Max(1.f,W.SideGrip*W.Load);
+      return W.ContactValid&&W.Load>50?LongLimit[I]*FMath::Sqrt(FMath::Max(0.f,1-Fraction*Fraction)):0.f;
+    };
+    for(int A=0;A<Count;A+=2){
+      const int B=A+1;
+      if(AxleLocked(A/2)||!CanHoldPinion(A)||!CanHoldPinion(B))continue;
+      const auto Hold=TerraSim::PinionStaticHold(LongitudinalForce[A],LongitudinalForce[B],
+          Available(A),Available(B),PassiveDrag[A]/R,PassiveDrag[B]/R,.5f*(BrakeDrag[A]+BrakeDrag[B])/R);
+      LongitudinalForce[A]=Hold.A;
+      LongitudinalForce[B]=Hold.B;
+    }
+  }
+  for (int I=0;I<Count;++I) {
+    auto &W=WheelState[I];
+    float FX=LongitudinalForce[I],FY=SideForce[I];
     const float Ellipse=FMath::Sqrt(FMath::Square(FX/FMath::Max(1.f,W.Grip*W.Load))+FMath::Square(FY/FMath::Max(1.f,W.SideGrip*W.Load)));
     const float Scale=Ellipse>1?1/Ellipse:1;
     FX*=Scale; FY*=Scale;

@@ -855,5 +855,56 @@ int main(){
     }
     check(TerraSim::SupportedBrakeMass(2250,0,20000)==0,"an unloaded tire supplies no slope holding force");
     check(TerraSim::SupportedBrakeMass(2250,0,0)==0,"an airborne vehicle receives no artificial brake support");
+    {
+        using TerraSim::OpenPinionBrake;
+        using TerraSim::PinionContact;
+        constexpr float r=.82f,I=65.f,dt=.01f;
+        const auto Air=[](float omega,float drag=0.f) {return PinionContact{omega,0,0,0,0,drag};};
+        const auto split=OpenPinionBrake(Air(8),Air(-8),r,dt,I,1.e6f);
+        check(split.OmegaA==8&&split.OmegaB==-8&&split.CommonBrakeNm==0,
+            "a stationary pinion cannot stop opposite wheel motion");
+        const auto idle=OpenPinionBrake(Air(.02f,110),Air(.012f,65),r,dt,I,60);
+        check(idle.OmegaA==0&&idle.OmegaB==0&&std::abs(idle.CommonBrakeNm-20)<.001f,
+            "unequal passive torque leaves only the common holding demand at the pinion");
+        for(float sign:{-1.f,1.f}) {
+            const auto held=OpenPinionBrake(Air(sign*4),Air(0),r,dt,I,30000);
+            check(held.OmegaA==sign*2&&held.OmegaB==-sign*2&&held.CommonBrakeNm==sign*13000,
+                  "holding the carrier leaves the original speed difference between free wheels");
+            const auto coast=OpenPinionBrake(Air(sign*4),Air(0),r,dt,I,13000);
+            check(coast.OmegaA==sign*3&&coast.OmegaB==-sign&&coast.CommonBrakeNm==sign*6500,
+                  "a slipping pinion subtracts equal half impulses in either direction");
+            const auto slope=TerraSim::PinionStaticHold(sign*1800,sign*900,8000,4000,120,60,3500);
+            check(slope.A==sign*1440&&slope.B==sign*1260,
+                  "different loads share static brake force within each rolling resistance budget");
+            const auto lifted=TerraSim::PinionStaticHold(sign*2000,0,6000,0,80,0,5000);
+            check(lifted.A==sign*80&&lifted.B==0,
+                  "an unloaded open side cannot hold the other wheel via a locked pinion");
+            const auto ice=TerraSim::PinionStaticHold(sign*2000,sign*1300,6000,110,80,30,5000);
+            check(ice.A==sign*220&&ice.B==sign*110,
+                  "the less tractive side caps the shared pinion reaction");
+        }
+        for(float step:{1.f/30,1.f/60,1.f/120,1.f/240})
+        for(float speed:{-12.f,-.01f,0.f,.01f,12.f})
+        for(float brake:{0.f,700.f,6500.f,65000.f,1.e6f})
+        for(bool loaded:{false,true}) {
+            const PinionContact a{speed/r+1,28000,speed,9600,.42f,135},
+                                 b{speed/r-.8f,loaded?15000.f:0.f,speed*.85f,loaded?3100.f:0.f,-.26f,loaded?38.f:0.f};
+            const auto s=OpenPinionBrake(a,b,r,step,I,brake),swapped=OpenPinionBrake(b,a,r,step,I,brake);
+            const float sum=s.OmegaA+s.OmegaB;
+            check(std::abs(s.CommonBrakeNm)*2<=brake+.01f&&s.CommonBrakeNm*sum>=-.01f&&
+                  (std::abs(sum)<.00002f||std::abs(std::abs(s.CommonBrakeNm)*2-brake)<.01f),
+                  "pinion brake dissipates shaft work and sticks only within its torque bound");
+            check(std::abs(swapped.OmegaA-s.OmegaB)<.0001f&&std::abs(swapped.OmegaB-s.OmegaA)<.0001f,
+                  "open-pinion solve is symmetric on split grip and with a lifted tire");
+            auto balances=[&](const PinionContact& w,float omega) {
+                const float residual=I/step*(omega-w.FreeOmega)+s.CommonBrakeNm+
+                    r*TerraSim::CombinedLongitudinal(omega,w.Stiffness,w.Speed,r,w.Limit,w.LateralFraction);
+                return omega==0?std::abs(residual)<=w.PassiveDrag+.15f:
+                    std::abs(residual+std::copysign(w.PassiveDrag,omega))<.15f;
+            };
+            check(balances(a,s.OmegaA)&&balances(b,s.OmegaB),
+                  "each half-shaft balances inertia, shared brake, drag and combined slip independently");
+        }
+    }
     std::cout<<"PASS "<<count<<" native simulation core checks\n";
 }
