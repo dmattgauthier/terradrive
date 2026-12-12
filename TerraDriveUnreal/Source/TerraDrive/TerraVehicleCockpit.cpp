@@ -59,6 +59,7 @@ void ATerraVehicle::ReadCockpit() {
     auto* Material=Handwheel->GetMaterial(I);
     if(Material&&Material->GetName()==Face)Handwheel->SetMaterial(I,Instruments);
   }
+  Instruments->SetScalarParameterValue(TEXT("TerraPanelIndex"),float(VehicleIndex));
   ReadMirrors(Data);
   CockpitReady=true;
 }
@@ -80,6 +81,26 @@ void ATerraVehicle::UpdateCockpit(){
     Handwheel->SetRelativeRotation(FRotator(-HandwheelTilt,0,Roll));
     const float Road=Garage?0.f:MetricSpeed?3.6f*FMath::Abs(Speed):TerraUnits::MPH(FMath::Abs(Speed));
     Instruments->SetScalarParameterValue(TEXT("TerraRoadSpeed"),Road);
+    const bool EV=IsElectric();
+    // Reserve 100 for drive so a ten-speed still reads 10 at the top.
+    const bool SingleDisplay=EV||VehicleIndex==2;
+    const float Selector=Garage?0.f:Direction<0?-1.f:SingleDisplay?100.f:float(Gear+1);
+    if(VehicleIndex==2||VehicleIndex==3||VehicleIndex==6||VehicleIndex==11){
+      const float Trip=float(TripMeters/(MetricSpeed?1000.:1609.344));
+      Instruments->SetScalarParameterValue(TEXT("TerraTrip"),Trip);
+    }
+    Instruments->SetScalarParameterValue(TEXT("TerraGearState"),Selector);
+    Instruments->SetScalarParameterValue(TEXT("TerraEnergy"),EV?BatterySOC:FuelFraction);
+    if(VehicleIndex==1||VehicleIndex==4||VehicleIndex==5){
+      const FRotator Attitude=Garage?FRotator::ZeroRotator:GetActorRotation();
+      Instruments->SetScalarParameterValue(TEXT("TerraGrade"),Attitude.Pitch);
+      Instruments->SetScalarParameterValue(TEXT("TerraBank"),Attitude.Roll);
+    }
+    if(VehicleIndex==4||VehicleIndex==7){
+      const float Recovered=!Garage&&EV&&LastRegenPowerW>0?
+          FMath::Clamp(LastRegenPowerW/FMath::Max(1.f,ElectricConfig().RegenPowerW),0.f,1.f):0.f;
+      Instruments->SetScalarParameterValue(TEXT("TerraCharge"),Recovered);
+    }
     for(int I=0;I<2;++I){
       const float Value=Garage?0.f:DialType[I]==EInstrumentUnit::EngineRPM?RPM*.001f:
           DialType[I]==EInstrumentUnit::MotorPower?MotorLoad*100.f:Road;

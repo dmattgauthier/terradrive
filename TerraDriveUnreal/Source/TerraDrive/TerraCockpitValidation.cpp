@@ -21,7 +21,7 @@ namespace {
 struct FRun {
   TWeakObjectPtr<ATerraVehicle> Vehicle;
   int Car=0,Phase=0;
-  float Time=0;
+  float Time=0,PeakCharge=0,PeakChargeError=0;
   void Next(int N){Time=0;Phase=N;}
 } Run;
 
@@ -159,6 +159,24 @@ bool Tick(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bool,float)
       }
     }
     Check(Label+TEXT("both gauge parameters respond to the drive"),Follows,Read(TEXT("TerraGaugeA")));
+    const float ExpectedSelector=V->Direction<0?-1.f:(V->IsElectric()||Run.Car==2)?100.f:float(V->Gear+1);
+    if(Run.Car==2||Run.Car==3||Run.Car==6||Run.Car==11){
+      const float Meters=Read(TEXT("TerraTrip"))*(Run.Car==11?1000.f:1609.344f);
+      Check(Label+TEXT("trip meter advances from rest in the printed units"),
+            Meters>2.f&&Meters<FMath::Abs(V->Speed)*2.1f,Meters);
+    }
+    Check(Label+TEXT("instrument face and selector match this transmission"),
+          Read(TEXT("TerraPanelIndex"))==Run.Car&&Read(TEXT("TerraGearState"))==ExpectedSelector,
+          Read(TEXT("TerraGearState")));
+    const float Energy=V->IsElectric()?V->BatterySOC:V->FuelFraction;
+    Check(Label+TEXT("cluster tracks fuel or state of charge"),
+          FMath::Abs(Read(TEXT("TerraEnergy"))-Energy)<.0005f,Energy);
+    if(Run.Car==1||Run.Car==4||Run.Car==5){
+      const FRotator Heading=V->GetActorRotation();
+      const float Error=FMath::Max(FMath::Abs(Heading.Pitch-Read(TEXT("TerraGrade"))),
+                                    FMath::Abs(Heading.Roll-Read(TEXT("TerraBank"))));
+      Check(Label+TEXT("off-road display tracks both angles of the moving chassis"),Error<.6f,Error);
+    }
     Photo(TEXT("moving"));
     Run.Next(5);return false;
   }
@@ -167,10 +185,21 @@ bool Tick(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bool,float)
     if(PC->GetHUD())PC->GetHUD()->bShowHUD=false;
     V->TestThrottle=0;V->TestBrake=1;
     V->TestSteer=.15f;
+    Run.PeakCharge=Run.PeakChargeError=0;
     Run.Next(6);return false;
   }
   if(Run.Phase==6||Run.Phase==7){
+    const bool RegenPanel=Run.Phase==6&&(Run.Car==4||Run.Car==7);
+    if(RegenPanel){
+      const float Level=Read(TEXT("TerraCharge"));
+      const float Rated=V->ElectricConfig().RegenPowerW;
+      const float Target=FMath::Clamp(V->LastRegenPowerW/FMath::Max(1.f,Rated),0.f,1.f);
+      Run.PeakCharge=FMath::Max(Run.PeakCharge,Level);
+      Run.PeakChargeError=FMath::Max(Run.PeakChargeError,FMath::Abs(Level-Target));
+    }
     if(Run.Time<1.65f)return false;
+    if(RegenPanel)Check(Label+TEXT("braking shows actual recovered power on the charge arc"),
+                        Run.PeakCharge>.01f&&Run.PeakChargeError<.002f,Run.PeakCharge);
     const bool Right=Run.Phase==6;
     const float Roll=V->Handwheel->GetRelativeRotation().Roll;
     const float Expected=180.f*Config->GetNumberField(TEXT("turns"))*V->Steer/(1.f+.025f*FMath::Abs(V->Speed));

@@ -88,6 +88,17 @@ function inspect(spec,view,parts){
     for(const s of [-1,1]){
       optic('headlamp bowl '+s,front(.492*s,.703),[.022,.040],m.headlampCore);
       optic('running light blade '+s,front(.738*s,.762),[.002,.014],m.white);
+      const middle=solid(front(.596*s,.712)),outer=solid(front(.706*s,.720));
+      check('distinct centre shield and outer LED behind Sport cover '+s,
+        middle?.name==='civic-middle-shield'&&outer?.name==='civic-low-emitter',
+        {centre:middle?.name,outer:outer?.name});
+      for(const [x,y] of [[.495,.704],[.596,.712],[.705,.720]]){
+        const left=front((x-.02)*s,y-.006),right=front((x+.02)*s,y+.008);
+        check('split reflector surfaces under clear screen '+x*s,
+          [left,right].every(hits=>hits[0]?.name==='civic-sport-headlamp-cover'&&
+            solid(hits)?.name==='civic-split-reflector-facet'&&solid(hits).distance-hits[0].distance>.019),
+          {left:solid(left)?.name,right:solid(right)?.name});
+      }
       optic('lifted boot guide '+s,rear(.477*s,.818),[.003,.015],m.red);
       optic('reverse chamber '+s,rear(.491*s,.749),[.004,.018],m.reverse);
       optic('descending stop lamp '+s,rear(.803*s,.718),[.003,.014],m.red);
@@ -133,6 +144,10 @@ function inspect(spec,view,parts){
       check('full wiping edge follows the curved windscreen '+length,
         Math.abs(span-length)<.005&&worst<.001,{spanMm:span*1000,worstMm:worst*1000});
     }
+    check('black bezels, inboard vanes and stepped headlamp shelves',
+      countNamed('civic-centre-surround')===2&&countNamed('civic-bright-lip')===4&&
+      countNamed('civic-guide-vane')===8&&countNamed('civic-split-reflector-facet')===48&&
+      countNamed('civic-lower-blind')===10);
     const prisms=group('civic-corner-prisms');
     check('both Sport markers have a cut prism',prisms.length===2);
     for(const o of prisms){

@@ -364,6 +364,7 @@ private:
   float HandwheelTilt=0,HandwheelTurns=0,RackRadians=0,MotorLoad=0;
   float LookPitch=0,LookYaw=0,DriverPitch=0,DriverFOV=90;
   bool DriverView=false,CockpitReady=false,MetricSpeed=false;
+  double TripMeters=0;
   bool NearCamera = false;
   bool ReverseReleaseRequired=false;
   float GarageYaw=145,GaragePitch=-12,GarageDistance=1050;

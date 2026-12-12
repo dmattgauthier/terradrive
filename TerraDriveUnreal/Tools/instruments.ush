@@ -1,40 +1,218 @@
-// Atlas coordinates in design units, with top left as origin. The
-// printed face and needle share the same UVs on the damaged mesh too.
-float2 p=UV*float2(1024,512);
-float aa=max(.65,max(fwidth(p.x),fwidth(p.y))*.64);
-float3 rgb=Ink;
-if(p.y<248.0 && (p.x<248.0 || p.x>776.0)){
-    float2 q=p-float2(p.x<512 ? 124 : 900,124);
-    float angle=lerp(-2.304,2.304,saturate(p.x<512 ? GaugeA : GaugeB));
-    float2 v=float2(sin(angle),-cos(angle));
-    float along=dot(q,v);
-    float radial=length(q-v*clamp(along,-14.0,92.0));
-    float w=lerp(3.5,1.2,saturate(along/92.0));
-    float opaque=1.-smoothstep(w-aa,w+aa,radial);
-    rgb=lerp(rgb,float3(1.0,.036,.008),opaque);
-    rgb=lerp(rgb,float3(.036,.047,.071),1.-smoothstep(6.-aa,6.+aa,length(q)));
-}
-if(p.y>74 && p.y<142 && abs(p.x-512)<68){
-    // Seven-segment strokes. Blank the leading places and centre the
-    // remaining one, two or three digits inside the instrument window.
-    float value=clamp(floor(RoadSpeed+.5),0.,999.);
-    float count=value>=100.?3.:value>=10.?2.:1.;
-    float2 q=p-float2(512,108);
-    float col=floor(q.x/39.+count*.5);
-    q.x-=39.*(col+.5-.5*count);
-    if(col>=0 && col<count){
-        float scale=(count-col>2.?100.:count-col>1.?10.:1.);
-        int n=(int)fmod(floor(value/scale),10.);
-        int mask=n==0?63:n==1?6:n==2?91:n==3?79:n==4?102:n==5?109:n==6?125:n==7?7:n==8?127:111;
+// Atlas units, measured from the top left. Vehicle-specific panels use
+// the same scalar telemetry even when a bar replaces a pointer.
+struct ClusterInk {
+    int glyph(int n){
+        // The last three glyphs are drive, park and reverse.
+        return n==0?63:n==1?6:n==2?91:n==3?79:n==4?102:n==5?109:n==6?125:
+               n==7?7:n==8?127:n==9?111:n==10?94:n==11?115:80;
+    }
+    float stroke(float2 q,int d,float aa){
+        int bits=glyph(d);
         float a=abs(q.y);
         int horz=a<13.?64:q.y<0.?1:8;
         int vert=q.x<0.?(q.y<0.?32:16):(q.y<0.?2:4);
         float h=max(abs(q.x)-10.7,(a<13.?a:abs(a-26.))-2.6);
         float v=max(abs(abs(q.x)-13.3)-2.6,abs(a-13.)-10.);
-        float strokeDistance=min((mask&horz)!=0?h:40.,(mask&vert)!=0?v:40.);
-        rgb=lerp(rgb,float3(.86,.95,1.),1.-smoothstep(-aa,aa,strokeDistance));
+        float sd=min((bits&horz)!=0?h:40.,(bits&vert)!=0?v:40.);
+        return 1.-smoothstep(-aa,aa,sd);
     }
+    float number(float2 q,float value,float size,float aa){
+        value=clamp(floor(value+.5),0.,999.);
+        float total=value>=100.?3.:value>=10.?2.:1.;
+        q/=size;
+        float col=floor(q.x/39.+total*.5);
+        if(col<0||col>=total)return 0.;
+        q.x-=39.*(col+.5-.5*total);
+        float scale=total-col>2.?100.:total-col>1.?10.:1.;
+        return stroke(q,int(fmod(floor(value/scale),10.)),aa/size);
+    }
+    float marker(float2 q,float2 halfSize,float aa){
+        return 1.-smoothstep(-aa,aa,max(abs(q.x)-halfSize.x,abs(q.y)-halfSize.y));
+    }
+    float tape(float2 q,float reading,float len,float height,float aa){
+        float w=.5*len*saturate(reading);
+        return marker(q-float2(w,0.),float2(w,height*.5),aa)*saturate(w);
+    }
+    float tripDisplay(float2 q,float distance,float aa){
+        float tenths=floor(fmod(max(0.,distance)*10.,10000.));
+        float major=number(q+float2(7.,0.),floor(tenths*.1),.26,aa);
+        float dotInk=marker(q-float2(10.,5.),float2(1.35,1.35),aa);
+        return max(max(major,dotInk),number(q-float2(17.,0.),fmod(tenths,10.),.22,aa));
+    }
+    float pointer(float2 q,float angle,float startDist,float endDist,float w,float aa){
+        float2 v=float2(sin(angle),-cos(angle));
+        float radial=length(q-v*clamp(dot(q,v),startDist,endDist));
+        return 1.-smoothstep(w-aa,w+aa,radial);
+    }
+    float bar(float2 q,float radians,float aa){
+        float s=sin(radians),c=cos(radians);
+        return marker(float2(q.x*c-q.y*s,q.x*s+q.y*c),float2(27.,2.8),aa);
+    }
+};
+ClusterInk pen;
+float2 p=UV*float2(1024,512);
+float aa=max(.65,max(fwidth(p.x),fwidth(p.y))*.64);
+float3 rgb=Ink;
+if(p.y>=248.)return rgb*((p.y>378. && p.x>606.)?.16:.57);
+bool first=p.x<248.,second=p.x>776.;
+bool civic=abs(PanelIndex-2.)<.5;
+bool sprinter=abs(PanelIndex-3.)<.5;
+bool npr=abs(PanelIndex-6.)<.5;
+bool sti=abs(PanelIndex-11.)<.5;
+bool ford=abs(PanelIndex-1.)<.5;
+bool lunar=abs(PanelIndex-4.)<.5;
+bool electricG=abs(PanelIndex-7.)<.5;
+bool strada=abs(PanelIndex-5.)<.5;
+float3 white=float3(.86,.95,1.),ice=float3(.016,.72,1.),amber=float3(1.,.43,.06);
+float3 red=float3(1.,.035,.006);
+float2 q=p-float2(first?124.:900.,124);
+float2 gearPos=float2(512,192);
+float gearSize=.33;
+int shift=GearState<0.?12:GearState==0.?11:int(min(GearState,10.));
+if(sti||npr||sprinter||civic){
+    float3 glow=float3(.14,1.,.52);
+    float3 honey=float3(1.,.76,.12);
+    if(first||second){
+        float sweep=npr?1.842:sprinter?2.145:2.304;
+        float angle=lerp(-sweep,sweep,saturate(first?GaugeA:GaugeB));
+        float blade=pen.pointer(q,angle,civic&&first?48.:sti?15.:-12.,civic?99.:106.,civic?1.35:2.2,aa);
+        rgb=lerp(rgb,civic||sprinter?white:red,blade);
+        if(!civic)rgb=lerp(rgb,float3(.016,.020,.025),1.-smoothstep(6.-aa,6.+aa,length(q)));
+        if(second){
+            if(sprinter){
+                float2 fuelDial=p-float2(900,184);
+                float level=pen.pointer(fuelDial,lerp(-1.05,1.05,Energy),0.,31.,1.7,aa);
+                rgb=lerp(rgb,white,level);
+            }else if(npr||sti){
+                rgb=lerp(rgb,float3(.004,.016,.008),pen.tripDisplay(p-float2(911,174),Trip,aa));
+            }
+        }
+    }else if(sti){
+        float2 fuelDial=p-float2(417,154);
+        float level=pen.pointer(fuelDial,lerp(-1.42,.26,Energy),17.,83.,3.6,aa);
+        rgb=lerp(rgb,red,level);
+    }else if(npr){
+        gearPos=float2(592,126);
+        gearSize=.68;
+        rgb=lerp(rgb,glow,pen.number(p-float2(452,87),RoadSpeed,1.04,aa));
+        for(int j=0;j<5;++j){
+            float level=pen.marker(p-float2(662,162-19*j),float2(24.,7.),aa);
+            if(Energy*5.>j)rgb=lerp(rgb,glow,level);
+        }
+        float active=334.+46.*(GearState<0.?1.:GearState==0.?0.:3.);
+        rgb=lerp(rgb,glow,pen.marker(p-float2(active,197),float2(15.,2.7),aa));
+    }else if(sprinter){
+        gearPos=float2(539,179);
+        gearSize=.47;
+        rgb=lerp(rgb,honey,pen.tripDisplay((p-float2(512,64))*.53,Trip,aa*.53));
+        rgb=lerp(rgb,honey,pen.number(p-float2(512,99),RoadSpeed,.48,aa));
+        float active=475.+25.*(GearState<0.?1.:GearState==0.?0.:3.);
+        rgb=lerp(rgb,honey,pen.marker(p-float2(active,229),float2(9.,2.),aa));
+    }else{
+        gearPos=float2(512,180);
+        gearSize=.44;
+        rgb=lerp(rgb,white,pen.number(p-float2(512,48),RoadSpeed,.88,aa));
+        rgb=lerp(rgb,white,pen.tripDisplay(p-float2(523,148),Trip,aa));
+        float fuel=pen.tape(p-float2(465,221),ceil(Energy*8.)*.125,96.,6.,aa);
+        rgb=lerp(rgb,Energy<.12?red:white,fuel*step(fmod(p.x-465.,12.),9.));
+    }
+}else if(electricG){
+    if(first||second){
+        float position=lerp(-2.304,2.304,saturate(first?GaugeA:GaugeB));
+        float2 dir=float2(sin(position),-cos(position));
+        float along=dot(q,dir);
+        float dist=length(q-dir*clamp(along,0.,110.));
+        float3 neon=float3(.042,.23,.99);
+        rgb+=neon*(1.-smoothstep(0.,21.,dist))*.49;
+        rgb+=neon*(1.-smoothstep(1.,7.,dist));
+        rgb=lerp(rgb,white,1.-smoothstep(1.3-aa,1.3+aa,dist));
+        float arc=atan2(-q.x,q.y+.0001);
+        float angle=lerp(-.722,.722,first?Energy:Charge);
+        float traceCoverage=1.-smoothstep(2.8-aa,2.8+aa,abs(length(q)-108.));
+        float color=step(-.722,arc)*step(arc,angle);
+        rgb=lerp(rgb,first?ice:float3(.014,.82,.43),color*traceCoverage);
+        if(first)rgb=lerp(rgb,white,pen.number(p-float2(124,192),Energy*100.,.32,aa));
+    }else{
+        float dots=round((p.x-512.)/16.);
+        if(abs(dots)<=2.&&dots+2.<round(5.*(1.-GaugeB))){
+            float glow=length(p-float2(512.+dots*16.,175));
+            rgb=lerp(rgb,float3(.014,.82,.43),1.-smoothstep(4.-aa,4.+aa,glow));
+        }
+        rgb=lerp(rgb,white,pen.number(p-float2(512,101),RoadSpeed,.91,aa));
+    }
+}else if(lunar){
+    if(first){
+        float2 cursor=float2(124,109)+clamp(float2(Bank,-Grade),-45.,45.)*1.50;
+        rgb=lerp(rgb,amber,1.-smoothstep(5.-aa,8.+aa,length(p-cursor)));
+    }else if(second){
+        rgb=lerp(rgb,white,pen.number(p-float2(900,109),Energy*100.,.94,aa));
+    }else{
+        float2 local=p-float2(512,118);
+        float angle=atan2(-local.y,max(1.,abs(local.x)));
+        float power=Charge>.002?-Charge:GaugeB;
+        float edge=local.x<0.?lerp(-.77,.77,Energy):-.24+power*(power<0.?.53:1.01);
+        float bottom=local.x<0.?-.77:-.24;
+        float fraction=.01*aa;
+        float fill=smoothstep(min(bottom,edge)-fraction,min(bottom,edge)+fraction,angle)*
+                  (1.-smoothstep(max(bottom,edge)-fraction,max(bottom,edge)+fraction,angle));
+        float lamp=1.-smoothstep(4.5-aa,4.5+aa,abs(length(local)-110.));
+        rgb=lerp(rgb,local.x<0.?ice:power<0.?float3(.07,1.,.29):amber,fill*lamp);
+        rgb=lerp(rgb,white,pen.number(p-float2(512,105),RoadSpeed,1.13,aa));
+    }
+}else if(strada&&first){
+    float a=atan2(q.x,-q.y+.0001);
+    float end=-2.192+4.384*GaugeA;
+    float ring=1.-smoothstep(3.-aa,3.+aa,abs(length(q)-105.));
+    rgb=lerp(rgb,a>1.5?red:white,ring*step(-2.2,a)*step(a,end));
+    float2 d=float2(sin(end),-cos(end));
+    float tick=pen.marker(float2(dot(q,d)-88.,dot(q,float2(d.y,-d.x))),float2(17,2.2),aa);
+    rgb=lerp(rgb,red,tick);
+    gearPos=float2(124,123);
+    gearSize=1.05;
+    rgb=lerp(rgb,white,pen.number(p-float2(124,168),RoadSpeed,.57,aa));
+}else if(strada&&!second){
+    rgb=lerp(rgb,white,pen.tape(p-float2(438,90),Energy,148.,10.,aa));
+    rgb=lerp(rgb,white,pen.tape(p-float2(438,165),GaugeB,148.,10.,aa));
+}else if((strada||ford)&&second){
+    bool pitch=ford?p.y<123.:p.x<900.;
+    float slope=pitch?Grade:Bank;
+    float2 center=ford?float2(926,pitch?77:169):float2(pitch?852:948,115);
+    float2 readout=ford?float2(852,center.y+5):float2(center.x,181);
+    rgb=lerp(rgb,white,pen.bar(p-center,radians(slope),aa));
+    rgb=lerp(rgb,white,pen.number(p-readout,abs(slope),.43,aa));
+    if(slope<-.5)rgb=lerp(rgb,white,pen.marker(p-readout+float2(26,0),float2(4,1.4),aa));
+    gearPos=float2(922,221);
+    gearSize=.36;
+}else if(ford&&!first){
+    rgb=lerp(rgb,white,pen.number(p-float2(494,141),RoadSpeed,.99,aa));
+    rgb=lerp(rgb,float3(.016,.132,.39),pen.tape(float2(157-p.y,p.x-397),Energy,88.,9.,aa));
+    rgb=lerp(rgb,ice,pen.tape(float2(176-p.y,p.x-584),GaugeB,134.,15.,aa));
+    float tenths=floor(GaugeB*70.+.5);
+    rgb=lerp(rgb,white,pen.number(p-float2(601,150),floor(tenths*.1),.49,aa));
+    rgb=lerp(rgb,white,pen.number(p-float2(622,154),fmod(tenths,10.),.35,aa));
+    rgb=lerp(rgb,white,pen.marker(p-float2(612,162),float2(1.5,1.5),aa));
+    float active=450.+31.*(GearState<0.?1.:GearState==0.?0.:3.);
+    rgb=lerp(rgb,amber,pen.marker(p-float2(active,233),float2(8,1.8),aa));
+}else if(first||second){
+    float reading=saturate(first?GaugeA:GaugeB);
+    float angle=lerp(-2.304,ford?.46:2.304,reading);
+    float2 v=float2(sin(angle),-cos(angle));
+    float along=dot(q,v);
+    float radial=length(q-v*clamp(along,ford?57.:-14.,92.));
+    float w=lerp(3.5,1.2,saturate(along/92.0));
+    float opaque=1.-smoothstep(w-aa,w+aa,radial);
+    rgb=lerp(rgb,ford?white:red,opaque);
+    if(!ford)rgb=lerp(rgb,float3(.036,.047,.071),1.-smoothstep(6.-aa,6.+aa,length(q)));
+}else{
+    rgb=lerp(rgb,white,pen.number(p-float2(512,108),RoadSpeed,1.,aa));
+    float3 color=Energy<.14?red:white;
+    rgb=lerp(rgb,color,pen.tape(p-float2(463,222),Energy,98.,5.,aa));
 }
-// The night coating on the driver controls is dimmer than the screens.
-float backlight=(p.y>378. && p.x>606.)?.16:.57;
-return rgb*backlight;
+if((!strada&&!ford&&!sti)||(strada&&first)||(ford&&second)){
+    float2 delta=(p-gearPos)/gearSize;
+    if(strada)delta.x+=delta.y*.23;
+    float digits=GearState==10.?pen.number(p-gearPos,10.,gearSize,aa):pen.stroke(delta,shift,aa/gearSize);
+    float3 shiftInk=npr?float3(.14,1.,.52):civic?red:(strada||electricG)?white:amber;
+    rgb=lerp(rgb,shiftInk,digits);
+}
+return rgb*.57;

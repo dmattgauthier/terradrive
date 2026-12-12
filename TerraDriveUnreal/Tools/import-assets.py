@@ -199,7 +199,8 @@ def material(name, color, roughness=.8, metallic=0, opacity=1,
         instrument.set_editor_property('code', instrument_code)
         params = {'Ink': t, 'UV': edit.create_material_expression(
             m, unreal.MaterialExpressionTextureCoordinate, -500, 700)}
-        for i, key in enumerate(('GaugeA', 'GaugeB', 'RoadSpeed')):
+        for i, key in enumerate(('GaugeA', 'GaugeB', 'RoadSpeed', 'PanelIndex', 'GearState',
+                                 'Energy', 'Charge', 'Grade', 'Bank', 'Trip')):
             scalar = edit.create_material_expression(m, unreal.MaterialExpressionScalarParameter, -500, 840+i*120)
             scalar.set_editor_property('parameter_name', 'Terra'+key)
             scalar.set_editor_property('default_value', 0.)

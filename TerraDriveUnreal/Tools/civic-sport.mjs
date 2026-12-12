@@ -120,6 +120,73 @@ export function civicCornerLights(g,m,side,sidePoint,front,tail){
   });
 }
 
+// Three stepped reflector wells behind one clear screen. The centre
+// chamber has a deep dark surround, the outer pair a bright rolled lip.
+// Slit the tool at its optical steps to preserve the specular edges.
+export function sportHeadlamps(g,m,side,front){
+  const point=(x,y,d)=>[side*x,y,front+d];
+  const unit=(mat,name,nx,ny,map)=>{
+    const part=surface(g,mat,nx,ny,map,side<0);
+    part.name='civic-'+name;
+    return part;
+  };
+  const wells=[
+    {x:.495,y:.704,w:.085,h:.039,lean:-.39},
+    {x:.596,y:.712,w:.092,h:.043,lean:.15,centre:true},
+    {x:.705,y:.720,w:.100,h:.043,lean:.34}
+  ];
+  for(const {x,y,w,h,lean,centre} of wells){
+    const map=(a,b,d)=>point(x+a+b*lean,y+b+a*.065,d);
+    const edge=(shrink,depth)=>roundRect(0,0,w*shrink,h*shrink,.008*shrink,7)
+      .map(([a,b])=>map(a,b,depth));
+    loft(g,m.black,'civic-reflector-wall',[edge(1,-.032),edge(1,-.003),edge(.93,-.002),
+      edge(.918,-.005),edge(.855,-.023)],side<0);
+    loft(g,centre?m.glossBlack:m.chrome,centre?'civic-centre-surround':'civic-bright-lip',[
+      edge(.98,-.0022),edge(.963,-.0004),edge(.93,-.0006),edge(.912,-.003)
+    ],side<0);
+    // Each half contains fluted upper and lower reflectors in a common
+    // well. The steps meet at their edges with different surface normals.
+    for(const half of [-1,1]){
+      for(let shelf=0;shelf<4;++shelf){
+        unit(centre?m.chrome:m.headlampReflector,'split-reflector-facet',16,4,(u,v)=>{
+          const b=(shelf+v)/2-1;
+          const a=2*u-1;
+          const reach=1-.10*Math.pow(b,6);
+          const dx=w*.222*(half+a*reach);
+          const curve=.0092*a*a+.005*b*b;
+          const flute=.00058*(1-Math.cos(8*Math.PI*u))*(1-b*b);
+          const glint=.0012*Math.sin(v*Math.PI)*(shelf%2?-1:1);
+          return map(dx,h*.434*b,-.028+curve+flute+glint);
+        });
+      }
+    }
+    const stop=(mat,name,width,height,r,d)=>relief(g,mat,'civic-'+name,map,
+      roundRect(0,0,width,height,r,4),d-.0025,d,.088,side<0);
+    stop(m.dark,'cutoff',w*.53,.009,.0025,-.0148);
+    stop(centre?m.dark:m.headlampCore,centre?'middle-shield':'low-emitter',w*.296,.0054,.0014,-.0128);
+  }
+  // Diagonal inner vanes turn towards the grille. A shallow ribbed shelf
+  // continues underneath the dark end of the outer chamber.
+  for(let i=0;i<4;i++){
+    unit(m.satinMetal,'guide-vane',4,8,(u,v)=>point(.423+.0091*i+.006*u-.018*v,
+      .689-.003*i+(.011+i*.0061)*v,-.003+.008*u+.003*Math.sin(v*Math.PI)));
+  }
+  for(let i=0;i<5;i++){
+    unit(m.dark,'lower-blind',16,3,(u,v)=>point(.652+u*.103,
+      .688+.005*u+.002*v+i*(.0008+.0018*u),-.004+.004*Math.sin(v*Math.PI*.78)));
+  }
+  // Follow the pointed nose and return into the existing corner glass.
+  // These offsets maintain the air gap over the running-light blade.
+  const seal=[[.400,.690,.694],[.415,.683,.709],[.450,.667,.745],[.465,.667,.756],
+    [.700,.685,.773],[.743,.688,.776],[.759,.690,.777]];
+  unit(m.lens,'sport-headlamp-cover',76,12,(u,v)=>{
+    const x=lerp(.400,.759,u);
+    const y=lerp(station(seal,x,1),station(seal,x,2),v);
+    const d=.012+.006*(1-u)+.003*Math.sin(Math.PI*v)*Math.sin(Math.PI*u);
+    return point(x,y,d);
+  });
+}
+
 export function civicTailLights(g,m,side,tail,rearPatch,rearApertures,rearReveal,sidePoint){
   const lamp=points=>roundedOutline(points.map(([x,y])=>[side*x,y,tail]),.006,6);
   const outer=lamp([[.601,.857],[.790,.861],[.853,.844],[.859,.829],[.841,.683],

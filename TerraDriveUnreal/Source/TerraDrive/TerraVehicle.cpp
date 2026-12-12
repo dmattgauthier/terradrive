@@ -208,6 +208,7 @@ void ATerraVehicle::SelectVehicle(int Index, bool StoreCurrentProfile) {
   Body->SetStaticMesh(LoadObject<UStaticMesh>(
       nullptr, *(TEXT("/Game/Meshes/") + Asset + TEXT("_body"))));
   ConfigureLamps();
+  TripMeters=0;
   ReadCockpit();
   Protection->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,*(TEXT("/Game/Meshes/")+Asset+TEXT("_armor"))));
   TrailEquipment->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,*(TEXT("/Game/Meshes/")+Asset+TEXT("_equipment"))));
@@ -1256,6 +1257,7 @@ void ATerraVehicle::Tick(float Dt) {
     SoilTimer += Dt;
     UpdateTireAir(Dt);
     Simulate(Dt);
+    TripMeters+=FMath::Abs(Speed)*Dt;
     UpdateSpray(Dt);
     UpdateDriveFeedback(Dt);
     UpdateRoute(Dt);

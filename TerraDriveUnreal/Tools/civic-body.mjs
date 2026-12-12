@@ -1,7 +1,7 @@
 // Native-only coachwork fork; browser source remains immutable.
 import {silver} from './driving-mirrors.mjs';
 import {panelJoint} from './coachwork-craft.mjs';
-import {civicNose,civicWipers,civicCornerLights,civicTailLights,civicFinishers,civicDoorMirror} from './civic-sport.mjs';
+import {civicNose,civicWipers,sportHeadlamps,civicCornerLights,civicTailLights,civicFinishers,civicDoorMirror} from './civic-sport.mjs';
 export function buildCivic(view, geometry) {
   const { THREE, UP, X_AXIS, clamp, v3, finish, box, roundedBox, roofCap, cylinder, panel, polygon, surface, interpolate, lowerShell, perforatedFace, recessedOpening, sweptBumper, subdivideBendRegions, roundBodyEnds, roundRoofShoulders, frontSkinProjector, curvedLine, roundedOutline, windowPanel, ellipseRing, profile, line, archPoints, sideText, frontText } = geometry;
 
@@ -375,22 +375,7 @@ export function buildCivic(view, geometry) {
       const lampOutline=roundedOutline(lamp,.014);apertures.push(xy(lampOutline));
       recessedOpening(g,m.black,m.black,xy(lampOutline),faceSample,.034,.065);
       frontLamp.patch(m.black,lampOutline,-.032);
-      for(const [cx,cy,w] of [[.486,.703,.088],[.596,.711,.109],[.709,.719,.099]]){
-        // Wide rectangular reflector troughs sit behind the running-light
-        // guide. Rounded rectangular sections avoid the three circular
-        // projector rings that were unlike this Civic's factory lamps.
-        surface(g,cx===.601?m.chrome:m.headlampReflector,32,8,(u,v)=>{
-          const a=u*Math.PI*2,c=Math.cos(a),s=Math.sin(a),rx=Math.sign(c)*Math.abs(c)**.48*w*.5,ry=Math.sign(s)*Math.abs(s)**.64*.018;
-          return [sxp(cx+rx*v),cy+ry*v,front-.029+.025*v*v];
-        },side>0);
-        frontLamp.patch(m.dark,roundedOutline([[sxp(cx-w*.29),cy-.008,front],[sxp(cx+w*.29),cy-.008,front],[sxp(cx+w*.29),cy+.008,front],[sxp(cx-w*.29),cy+.008,front]],.004),-.019);
-        // The center unit is the high beam: its darker pupil remains visible
-        // when the two flanking low-beam reflector units are switched on.
-        frontLamp.patch(cx===.601?m.dark:m.headlampCore,roundedOutline([[sxp(cx-w*.17),cy-.002,front],[sxp(cx+w*.17),cy-.002,front],[sxp(cx+w*.17),cy+.003,front],[sxp(cx-w*.17),cy+.003,front]],.002),-.016);
-        for(const direction of [-1,1])flatGuide(frontLamp,m.dark,[[sxp(cx+direction*w*.39),cy-.020,front],[sxp(cx+direction*w*.36),cy+.020,front]],.0010,-.003);
-      }
-      const cover=[[.396,.690],[.452,.666],[.744,.688],[.766,.689],[.766,.777],[.461,.757]];
-      frontLamp.patch(m.lens,roundedOutline(cover.map(([x,y])=>[sxp(x),y,front]),.009),.019);
+      sportHeadlamps(g,m,side,front);
       const vent=roundedOutline([[sxp(.693),.345,0],[sxp(.836),.375,0],[sxp(.847),.473,0],[sxp(.824),.535,0],[sxp(.566),.553,0]],.020);
       apertures.push(xy(vent));recessedOpening(g,m.black,m.black,xy(vent),faceSample,.052,.14);
       const corner=(material,points,d)=>frontLamp.patch(material,points.map(([x,y])=>[sxp(x),y,front]),d);

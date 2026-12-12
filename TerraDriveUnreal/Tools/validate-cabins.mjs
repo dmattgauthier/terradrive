@@ -44,6 +44,65 @@ function checkFittings(){
 }
 checkFittings();
 
+// Include the endpoints of the live bars, arc centres and maximum-width
+// readouts. A rotated or cropped rectangular screen can pass centre rays.
+const panelFields={
+  subaru22b:{
+    left:[[55,79],[201,134]],right:[[880,174],[938,174]],
+    speed:[[336,142],[438,72],[626,123]]
+  },
+  earthcruiser:{
+    left:[[25,150],[210,116]],right:[[878,174],[930,174]],
+    speed:[[396,87],[505,87],[592,126],[662,86],[662,162]]
+  },
+  bronco:{
+    left:[[51,190],[124,28],[164,39]],
+    speed:[[397,69],[397,157],[437,112],[552,166],[584,42],[584,176],[543,233]],
+    right:[[852,82],[852,174],[926,77],[926,169],[922,221]]
+  },
+  g580:{
+    left:[[124,192],[65,214],[183,214],[124,16]],
+    speed:[[461,101],[563,101],[512,192]],
+    right:[[841,214],[959,214],[900,16]]
+  },
+  hummer:{
+    left:[[57,109],[191,109],[124,42],[124,176]],
+    speed:[[401,118],[623,118],[512,105],[512,192]],
+    right:[[848,109],[952,109]]
+  },
+  urus:{
+    left:[[124,18],[124,123],[93,168],[155,168]],
+    speed:[[438,90],[586,90],[438,165],[586,165]],
+    right:[[852,115],[948,115],[852,181],[948,181]]
+  }
+};
+
+function inspectFields(id,key,o,driver,first,ok){
+  const fields=panelFields[id]?.[key];
+  if(!fields)return 0;
+  const uv=o.geometry.attributes.uv;
+  const pts=Array.from({length:uv.count},(_,i)=>
+    new T.Vector2(1024*uv.getX(i),512*(1-uv.getY(i))));
+  const bounds=new T.Box2().setFromPoints(pts);
+  const extent=bounds.getSize(new T.Vector2()),centre=bounds.getCenter(new T.Vector2());
+  const size=o.geometry.boundingBox.getSize(new T.Vector3());
+  ok(Math.abs(extent.x*size.y/(extent.y*size.x)-1)<.012,key+' stretched gauge');
+  for(let i=0;i<pts.length;i++){
+    const q=pts[i].clone().sub(centre).divide(extent);
+    const p=o.geometry.attributes.position;
+    ok(Math.abs(q.x+p.getX(i)/size.x)<1e-5&&Math.abs(q.y+p.getY(i)/size.y)<1e-5,key+' reversed artwork');
+  }
+  for(const [u,v] of fields){
+    const q=new T.Vector2(u,v);
+    ok(bounds.containsPoint(q),key+' clipped live field '+u+'/'+v);
+    q.sub(centre).divide(extent);
+    const at=o.localToWorld(new T.Vector3(-q.x*size.x,-q.y*size.y,0));
+    const hit=first(driver,at);
+    ok(!hit,key+' hidden field '+u+'/'+v+' behind '+hit?.name);
+  }
+  return fields.length;
+}
+
 function inspect(spec){
   const {view}=prepareNativeVehicle(spec),{body}=view;
   const {wheel,config:c,slot}=view.cockpit,id=spec.bodyStyle;
@@ -125,9 +184,11 @@ function inspect(spec){
     if(hit)sweep.push([i,name(hit)]);
   }
   ok(sweep.length===0,'fixed trim crosses turning grip '+JSON.stringify(sweep.slice(0,4)));
+  let fields=0;
   const readings={};
   for(const o of targets){
     const key=o.name.slice('cabin-print-'.length),p=o.geometry.attributes.position;
+    fields+=inspectFields(id,key,o,driver,first,ok);
     const receipt=[],center=first(driver,o.getWorldPosition(new T.Vector3()));
     ok(!center,key+' centre behind '+name(center));
     for(let i=0;i<12;i++){
@@ -154,7 +215,9 @@ function inspect(spec){
   const end=stem.localToWorld(new T.Vector3(0,-stem.geometry.parameters.height/2,0));
   ok(end.distanceTo(hub)<.0001,'column at hub');
   view.dispose();
-  return {id,mirrorPanes,readings,sweep:36-sweep.length,errors};
+  const expected=Object.values(panelFields[id]||{}).flat().length;
+  assert.equal(fields,expected,id+' live readout count');
+  return {id,mirrorPanes,fields,readings,sweep:36-sweep.length,errors};
 }
 
 const ids=process.argv.slice(2).map(Number);
