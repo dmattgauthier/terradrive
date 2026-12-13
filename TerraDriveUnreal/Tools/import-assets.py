@@ -31,6 +31,9 @@ def verify_scan_usage(m, role):
     lib.save_loaded_asset(m)
     material_usage_readback[m.get_path_name()] = flags
 
+dipped = runpy.run_path(os.path.join(root, 'Tools', 'passing-lights.py'))
+
+
 def load_texture(filename, mask=False):
     if not filename:
         return None
@@ -75,7 +78,8 @@ def material(name, color, roughness=.8, metallic=0, opacity=1,
     dest = '/Game/Materials/' + name
     glass_key = [rain, screen['SIGNATURE']] if rain else None
     signature = hashlib.sha256(json.dumps([
-        5 if instance_tint else 4, color, roughness, metallic, opacity, sky,
+        dipped['SIGNATURE'] if role in ('brake','passing') else 5 if instance_tint else 4,
+        color, roughness, metallic, opacity, sky,
         texture.get_path_name() if texture else None,
         alpha.get_path_name() if alpha else None, clip,
         clearcoat, coat_roughness, emissive, role, instrument_signature if role=='instruments' else 15 if role=='mirror' else 14 if role in ('brake','lens') else 12 if role in ['scan','snowrock'] else 10, normal.get_path_name() if normal else None, rough_map.get_path_name() if rough_map else None
@@ -232,10 +236,14 @@ def material(name, color, roughness=.8, metallic=0, opacity=1,
     elif not sky and (max(emissive)>0 or role in ('brake','reverse')):
         node=edit.create_material_expression(m,unreal.MaterialExpressionConstant3Vector,-160,500)
         node.set_editor_property('constant',unreal.LinearColor(*emissive,1))
+        if role=='passing':
+            node=dipped['lamp'](m,node)
         if role in ('brake','reverse'):
             node.set_editor_property('constant',unreal.LinearColor(.156,.00036,.00005,1) if role=='brake' else unreal.LinearColor(.85,.94,1,1))
             gain=edit.create_material_expression(m,unreal.MaterialExpressionScalarParameter,-350,550)
             gain.set_editor_property('parameter_name','TerraLamp');gain.set_editor_property('default_value',0)
+            if role=='brake':
+                gain=dipped['tail_gain'](m,gain)
             mul=edit.create_material_expression(m,unreal.MaterialExpressionMultiply,0,500)
             edit.connect_material_expressions(node,'',mul,'A');edit.connect_material_expressions(gain,'',mul,'B');node=mul
             if role=='brake':

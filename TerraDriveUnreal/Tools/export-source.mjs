@@ -16,7 +16,7 @@ import {restock} from './high-country.mjs';
 import {bunchGrass} from './bunch-grass.mjs';
 import {addRanges} from './park-ridges.mjs';
 import {VEHICLES} from './native-vehicles.mjs';
-import {prepareNativeVehicle} from './vehicle-realism.mjs';
+import {prepareNativeVehicle as assembleVehicle} from './vehicle-realism.mjs';
 import {refineExpRoof} from './refine-exp-roof.mjs';
 import {exportWipers} from './windscreen.mjs';
 import {bodyRefinement} from './body-refinement.mjs';
@@ -44,6 +44,14 @@ import {beginSourceExport,publishSourceExport} from './source-export-state.mjs';
 import {skySet} from './park-skies.mjs';
 import {bakeTireFits} from './tire-fit.mjs';
 import {readCachedJson} from './read-cached-json.mjs';
+import {fitRoadLights} from './passing-lamps.mjs';
+
+function prepareNativeVehicle(spec){
+ const result=assembleVehicle(spec), {view}=result;
+ view.root.userData.nativeFidelity.roadLights=fitRoadLights(view,spec,THREE,matId);
+ return result;
+}
+
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const out=path.join(root,'SourceAssets'),data=path.join(root,'Content','NativeData');
 const manifestPath=path.join(out,'import.json');
