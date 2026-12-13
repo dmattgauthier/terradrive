@@ -69,7 +69,10 @@ function circuit(body,glass,material,[left,right,low,high,n],id){
 }
 
 export function rearHeating(view,spec){
-  const grids=panes[spec.bodyStyle];
+  // The standard AMG donor has the same rear pane height as the G 580.
+  // Only the factory 4×4² raises the glass and heater by 271 mm.
+  const standardAmg=spec.bodyStyle==='g63'&&spec.gClassVariant==='standard';
+  const grids=standardAmg?panes.g580:panes[spec.bodyStyle];
   if(!grids)return;
   const {body}=view,glass=[];
   body.updateWorldMatrix(true,true);

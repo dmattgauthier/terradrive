@@ -17,6 +17,11 @@ for(const spec of [G580,standardG63]){
   const check=(name,pass,observed)=>{tests.push({name,pass,...observed});assert.ok(pass,spec.id+': '+name+' '+JSON.stringify(observed));};
   const object=name=>{const o=view.body.getObjectByName(name);assert.ok(o,name);return o;};
   const bounds=o=>{o.geometry.computeBoundingBox();return o.geometry.boundingBox;};
+  const heater=bounds(object('inside-heater-'+spec.bodyStyle+'-0'));
+  check('both bus bars span the standard-height rear glass',
+    Math.abs(heater.min.y-1.274)<1e-5&&Math.abs(heater.max.y-1.748)<1e-5&&
+    Math.abs(heater.min.x+.504)<1e-5&&Math.abs(heater.max.x-.504)<1e-5,
+    {low:heater.min.toArray(),high:heater.max.toArray()});
   const midNormal=o=>{const n=o.geometry.attributes.normal;return new T.Vector3().fromBufferAttribute(n,Math.floor(n.count/2));};
   const glass=[];
   for(const side of [-1,1]){
