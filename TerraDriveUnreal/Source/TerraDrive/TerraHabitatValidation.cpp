@@ -230,7 +230,9 @@ struct FStudy {
         Rows,Span,Scrub,Ink,Light,Wet);
   }
 
-  FVector Crown=FVector::ZeroVector,Downhill=FRotator(0,-27,0).Vector();
+  // Approach across the level sand west of the crest, aligned with the
+  // steepest ascent. The old oblique start crossed a bank on the run-up.
+  FVector Crown=FVector::ZeroVector,Downhill=FRotator(0,-50,0).Vector();
   float TopCM=0,BottomCM=0,ReachCM=0,DeepestCM=0;
   float TrackErrorCM=0;
   int OnSand=0,OverRidge=0;
@@ -258,7 +260,7 @@ struct FStudy {
         Park.Sample(Crown).Surface==5&&FMath::Abs(TopCM-830.25f)<.15f,TopCM);
     Check(TEXT("dry sand keeps a steep slip face below 34 degrees across 160 triangles"),
         Faces==160&&Angle>33.4f&&Angle<34.f,Angle);
-    Start=Crown-Downhill*1220;
+    Start=Crown-Downhill*2050;
     Start=Ground(Start.X,Start.Y);
     Park.GetWorld()->GetFirstPlayerController()->SetViewTarget(Camera);
     Car.SetActorLocationAndRotation(Start+FVector(0,0,Car.ExpectedRideHeight()*100+12),
@@ -295,9 +297,12 @@ struct FStudy {
     const float HeadingError=FMath::FindDeltaAngleDegrees(
         float(Car.GetActorRotation().Yaw),float((Aim-Centre).Rotation().Yaw));
     const float YawRate=Car.Chassis->GetPhysicsAngularVelocityInDegrees().Z;
-    Car.TestSteer=FMath::Clamp(HeadingError/28.f-YawRate*.012f,-.65f,.65f);
-    Car.TestThrottle=Along<-68.f?FMath::Clamp((8.7f-Rate)*.34f,.08f,1.f):0;
-    Car.TestBrake=Along<20?0:FMath::Clamp((Rate-5.6f)*.25f,0.f,.55f);
+    Car.TestSteer=FMath::Clamp(HeadingError/38.f-YawRate*.008f,-.35f,.35f);
+    // Let the front axle clear the top before lifting, and wait for the
+    // trailing axle to descend before braking. Never inject velocity.
+    const float Target=Along<-260?10.6f:Along<0?8.7f:5.6f;
+    Car.TestThrottle=Along<160.f?FMath::Clamp((Target-Rate)*.34f,.06f,1.f):0;
+    Car.TestBrake=Along<170?0:FMath::Clamp((Rate-5.6f)*.25f,0.f,.55f);
     ReachCM=FMath::Max(Along,ReachCM);
     if(Along>170)BottomCM=FMath::Max(BottomCM,TopCM-Park.Height(Centre.X,Centre.Y));
     const FVector Offset=FMath::Lerp(FVector(367,-694,70),FVector(217,-793,156),
