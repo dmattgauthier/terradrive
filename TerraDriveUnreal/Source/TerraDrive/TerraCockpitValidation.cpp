@@ -25,6 +25,7 @@ struct FRun {
   TWeakObjectPtr<ACameraActor> Column;
   int Car=0,Phase=0;
   float Time=0,PeakCharge=0,PeakChargeError=0,PeakTiltError=0,StartPSI=0;
+  float PeakPower=0,PeakPowerError=0;
   void Next(int N){Time=0;Phase=N;}
 } Run;
 
@@ -291,6 +292,33 @@ bool Tick(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bool,float)
     V->TestSteer=0;
     Run.Next(10);return false;
   }
+  if(Run.Phase==-6){
+    if(Run.Time<1.8f)return false;
+    Run.PeakPower=0;
+    Run.PeakPowerError=FMath::Abs(Read(TEXT("TerraGaugeB")));
+    V->TestBrake=0;V->TestThrottle=.6f;
+    Run.Next(-7);return false;
+  }
+  if(Run.Phase==-7){
+    // Check the live material against delivered wheel work, excluding
+    // torque transferred between shafts. Regeneration must stay off.
+    float Watts=0;
+    for(int I=0;I<V->WheelCount();++I){
+      const float Torque=V->LastWheelDriveNm[I]-V->WheelShaftCouplingNm(I);
+      Watts+=FMath::Max(0.f,Torque*V->WheelState[I].Omega);
+    }
+    const float Expected=FMath::Clamp(Watts/(V->PowerHP()*745.7f),0.f,1.f);
+    const float Gauge=Read(TEXT("TerraGaugeB"));
+    Run.PeakPower=FMath::Max(Run.PeakPower,Gauge);
+    Run.PeakPowerError=FMath::Max3(Run.PeakPowerError,FMath::Abs(Gauge-Expected),FMath::Abs(Read(TEXT("TerraCharge"))));
+    if(Run.Time<2.f)return false;
+    Check(Label+TEXT("V8 conversion POWER dial follows wheel output from rest without charge"),
+          V->IsICEConversion()&&V->UsingCockpit()&&ClusterLinked(V)&&V->Speed>1.f&&
+          Run.PeakPower>.01f&&Run.PeakPowerError<.002f,Run.PeakPower);
+    V->TestThrottle=0;V->TestBrake=1;
+    V->SetGarage(true);V->ResetUpgrades(false);V->SetGarage(false);
+    V->CycleCamera();Run.Next(9);return false;
+  }
   if(Run.Phase==-10){
     if(Run.Time<.32f)return false;
     // Above the 6x6 mirror. Keep the lens still for the two readings.
@@ -346,6 +374,12 @@ bool Tick(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bool,float)
     const int Index=(Run.Phase-10)/2;
     if(!Mirrors.IsValidIndex(Index)){
       if(Run.Car==9){Run.Next(-10);return false;}
+      if(Run.Car==4||Run.Car==7){
+        V->SetDriverLook(0,0);
+        V->SetGarage(true);V->SetUpgrade(TerraSim::EVSwap,Run.Car==4?1:2,false);
+        V->SetGarage(false);V->TeleportZone(1);
+        Run.Next(-6);return false;
+      }
       V->CycleCamera();Run.Next(9);return false;
     }
     const auto M=Mirrors[Index]->AsObject();

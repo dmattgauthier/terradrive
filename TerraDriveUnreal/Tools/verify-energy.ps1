@@ -43,7 +43,8 @@ try{
  $taskResult=Get-Content -LiteralPath $taskReport -Raw|ConvertFrom-Json
  $taskFailed=@($taskResult.tests|Where-Object {!$_.pass})
  $taskReceipt.checks=@($taskResult.tests).Count;$taskReceipt.failed=$taskFailed
- $taskExpected=@{EnergyLock=135;Interface=166;ElectricPressure=280}[$Mode]
+ $taskExpected=@{EnergyLock=135;ElectricPressure=280}[$Mode]
+ if($Mode -eq 'Interface'){$taskExpected=& (Join-Path $PSScriptRoot 'interface-coverage.ps1') -Cases $taskResult.tests}
  if($Mode -eq 'Mechanical'){$taskExpected=& (Join-Path $PSScriptRoot 'mechanical-coverage.ps1') -OutputDirectory $taskOutput -StartTime $taskStart}
  if($taskGame.ExitCode -ne 0 -or $taskResult.engine -ne '5.8.3' -or $taskFailed.Count -or $taskReceipt.checks -ne $taskExpected){throw 'Native acceptance failed; inspect the preserved report'}
  $taskReceipt.pass=$true

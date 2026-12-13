@@ -246,8 +246,17 @@ int ATerraVehicle::ApplyPanelImpact(const FPanelImpact& Impact,bool UploadBody){
     const FVector B=FVector::CrossProduct(N,A).GetSafeNormal();TArray<FVector> P,Normals;TArray<int32> T;TArray<FVector2D> UV;
     const float Length=5+R.Severity*18;
     TArray<int32> Patch;
-    for(int Tri=0;Tri<S.Triangles.Num();Tri+=3)for(int K=0;K<3;++K)
-      if(FVector::DistSquared(S.Positions[S.Triangles[Tri+K]],ScarAnchor)<FMath::Square(Length*2)){Patch.Add(Tri);break;}
+    const double PatchRadiusSq=FMath::Square(Length*2);
+    for(int Tri=0;Tri<S.Triangles.Num();Tri+=3){
+      if(S.Glass){
+        // A large pane can span the entire fracture without a vertex nearby.
+        // Include both sides of a seam when a stroke can cross it.
+        const FVector Closest=FMath::ClosestPointOnTriangleToPoint(GlassContact,
+            S.Positions[S.Triangles[Tri]],S.Positions[S.Triangles[Tri+1]],S.Positions[S.Triangles[Tri+2]]);
+        if(FVector::DistSquared(GlassContact,Closest)<PatchRadiusSq)Patch.Add(Tri);
+      }else for(int K=0;K<3;++K)
+        if(FVector::DistSquared(S.Positions[S.Triangles[Tri+K]],ScarAnchor)<PatchRadiusSq){Patch.Add(Tri);break;}
+    }
     auto OnSurface=[&](FVector Point){FVector Best=ScarAnchor,Normal=N;double BestDistance=DBL_MAX;
       for(int Tri:Patch){const int X=S.Triangles[Tri],Y=S.Triangles[Tri+1],Z=S.Triangles[Tri+2];
         const FVector Closest=FMath::ClosestPointOnTriangleToPoint(Point,S.Positions[X],S.Positions[Y],S.Positions[Z]);

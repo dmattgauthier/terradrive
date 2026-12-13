@@ -232,6 +232,36 @@ bool Tick(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bool,float)
       !V->DamageScars->IsVisible()&&Run.Synced&&Film.Water>.8,Film.Water);
     Photo(TEXT("repaired"));Run.Advance(14);
   }else if((Run.Step==10||Run.Step==14)&&Run.Time>.2f){
+    if(Run.Car==9){
+      // The 6x6 cab backlight is triangulated from its perimeter. Strike
+      // the center of sixWall's pane, well outside any vertex search.
+      const FVector Center(-87.,0.,192.7-100.*V->SpecValue(TEXT("cgHeight")));
+      V->SetDamageEnabled(true,false);
+      FHitResult Hit;
+      Hit.ImpactPoint=V->Body->GetComponentTransform().TransformPosition(Center);
+      Hit.ImpactNormal=V->GetActorForwardVector();
+      V->RegisterDamageImpact(Hit.ImpactNormal*(V->Chassis->GetMass()*900.),Hit,false);
+      const auto* Scar=V->DamageScars?V->DamageScars->GetProcMeshSection(0):nullptr;
+      const auto* Material=V->DamageScars?V->DamageScars->GetMaterial(0):nullptr;
+      double Area=0;
+      FBox Bounds(ForceInit);
+      if(Scar){
+        const auto& Vertices=Scar->ProcVertexBuffer;
+        const auto& Indices=Scar->ProcIndexBuffer;
+        for(int I=0;I+2<Indices.Num();I+=3){
+          const FVector A=Vertices[Indices[I]].Position;
+          const FVector B=Vertices[Indices[I+1]].Position;
+          const FVector C=Vertices[Indices[I+2]].Position;
+          Area+=.5*FMath::Abs(FVector::CrossProduct(B-A,C-A).X);
+          Bounds+=A;Bounds+=B;Bounds+=C;
+        }
+      }
+      Check(Label+TEXT("rear cab strike spans the pane center with visible fracture area in cm2"),
+            Material&&Material->GetName()==TEXT("Native_GlassFracture")&&FMath::IsFinite(Area)&&Area>1.&&
+            Bounds.IsValid&&Bounds.Min.Y<-2.&&Bounds.Max.Y>2.&&Bounds.Min.Z<Center.Z-2.&&
+            Bounds.Max.Z>Center.Z+2.&&FMath::Abs(Bounds.GetCenter().X-Center.X)<1.,Area);
+      V->RepairDamage();
+    }
     Run.Advance(0);
     return ++Run.Car==ATerraVehicle::VehicleCount;
   }
