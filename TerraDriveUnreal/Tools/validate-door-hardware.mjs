@@ -37,10 +37,14 @@ for (const spec of VEHICLES.slice(0,2)) {
     const halfWidth=bronco?.105:.083;
     const box=new T.Box3().setFromObject(body,true);
     assert.ok(Math.abs(box.max.x-box.min.x-(bronco?2.189:2.004))<.002,'width across open mirrors');
-    // Rays just outside the pane should hit the flange before the cap.
-    for(const dy of [-.025,0,.025])for(const offset of [.088,.092,.097,.101]){
-      const edge=cast([side*(cx+offset*halfWidth/.105),cy+dy,.30],[0,0,1],.34)[0];
-      assert.ok(edge&&edge.distance<.145,'rear mirror flange closes on the pane');
+    // Sample the rolled lip between the pane (84%) and the cap (100%).
+    // The Wrangler outer edge tapers from (1,-.63) to (.97,.71) in
+    // normalized outline coordinates. A constant x can land on the cap.
+    for(const dy of [-.025,0,.025])for(const r of [.86,.88,.90,.92,.94,.96]){
+      const x=bronco?r:r-.03*(dy/.100+.63*r)/1.34;
+      const edge=cast([side*(cx+x*halfWidth),cy+dy,.30],[0,0,1],.34)[0];
+      assert.ok(edge&&edge.distance<.145&&edge.object.material===m.dark,
+        `${spec.id} mirror flange at side=${side}, y=${dy}, radius=${r}`);
       mirrorSamples++;
     }
   }
