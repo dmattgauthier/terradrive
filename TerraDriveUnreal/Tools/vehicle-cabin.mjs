@@ -1,6 +1,6 @@
 // Native cabin fork: continuous upholstery normals and rounded fittings.
 import {nativeGeometry as geo} from './vehicle-geometry.mjs';
-import {instrumentDisplay} from './cabin-controls.mjs';
+import {instrumentDisplay,instrumentMarks} from './cabin-controls.mjs';
 const {THREE,finish,box,roundedBox,surface,curvedLine,cylinder,line}=geo;
 // Tangent derivatives on the unit sphere avoid triangle pinching at shoulders.
 function surfaceNormals(geometry,map){
@@ -120,6 +120,7 @@ export function nativeInterior({ frontZ, rearZ, floor, dashY, dashZ, width, seat
     if(dashboard){
     roundedBox(g,m.black,0,dashY,dashZ,width,.169,.29,.039);
     roundedBox(g,m.interior,0,dashY-.070,dashZ-.124,width*.96,.125,.076,.022);
+    const marks=instrumentMarks(m);
     const screenMaterial=m.screen||m.dark;
     if(sedan){
       roundedBox(g,m.black,0,dashY+.120,dashZ-.095,.205,.131,.030,.009);
@@ -151,7 +152,7 @@ export function nativeInterior({ frontZ, rearZ, floor, dashY, dashZ, width, seat
     const binnacle=roundedBox(g,m.black,width*.27,dashY+.073,dashZ-.142,.275,.119,.107,.026);
     for(const dx of [-.068,.068]){
       cylinder(g,m.dark,width*.27+dx,dashY+.064,dashZ-.205,.047,.008,'z',26);
-      for(let i=0;i<9;i++){const a=(i/8*1.4-.70)*Math.PI;line(g,m.headliner,[width*.27+dx+Math.sin(a)*.037,dashY+.064+Math.cos(a)*.037,dashZ-.211],[width*.27+dx+Math.sin(a)*.032,dashY+.064+Math.cos(a)*.032,dashZ-.211],.0011);}
+      for(let i=0;i<9;i++){const a=(i/8*1.4-.70)*Math.PI;line(g,marks,[width*.27+dx+Math.sin(a)*.037,dashY+.064+Math.cos(a)*.037,dashZ-.211],[width*.27+dx+Math.sin(a)*.032,dashY+.064+Math.cos(a)*.032,dashZ-.211],.0011);}
       line(g,m.redPaint,[width*.27+dx,dashY+.064,dashZ-.213],[width*.27+dx-.020,dashY+.086,dashZ-.213],.0018);
     }
     }

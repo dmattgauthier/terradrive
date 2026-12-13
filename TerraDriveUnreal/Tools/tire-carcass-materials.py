@@ -181,7 +181,9 @@ def bind_mesh_materials(mesh, asset, finishes):
     changed = False
     for index, slot in enumerate(mesh.get_editor_property('static_materials')):
         slot_name = str(slot.get_editor_property('imported_material_slot_name'))
-        material_id = next((mid for mid in slot_ids if mid in slot_name), slot_ids[min(index, len(slot_ids)-1)])
+        # OBJ slot IDs are variable-width. M_110 must never match M_1101.
+        match = re.search(r'M_\d+', slot_name)
+        material_id = match.group() if match and match.group() in slot_ids else slot_ids[min(index, len(slot_ids)-1)]
         material = finishes[material_id]
         if mesh.get_material(index) != material:
             mesh.set_material(index, material)

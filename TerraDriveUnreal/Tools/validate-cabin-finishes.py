@@ -1,7 +1,8 @@
-"""Run without Unreal. Add --imported to verify the cooked project's slot bindings."""
+"""Run without Unreal. Add --imported to verify the completed Unreal import."""
 import json
 from pathlib import Path
 import runpy
+import subprocess
 import sys
 
 tools = Path(__file__).resolve().parent
@@ -22,6 +23,7 @@ for key in models:
         seen.add(parent)
         assert resolve(dict(slot, automotive='rubber')) == (None, {})
         assert resolve(dict(slot, role='instruments')) == (None, {})
+        assert resolve(dict(slot, role='instrumentMarks')) == (None, {})
         assert resolve(dict(slot, role='')) == (None, {})
         if use == 'cabinSeat':
             if key == 'bronco':
@@ -34,29 +36,66 @@ for key in models:
             assert 'Perforated' in parent
 assert len(seen) == 8
 print(len(models), 'vehicles,', len(seen), 'distinct material parents')
-if '--imported' in sys.argv:
-    source = json.loads((root / 'SourceAssets/import.json').read_text(encoding='utf8'))
-    instances = json.loads((root / 'Saved/automotive-bindings.json').read_text(encoding='utf8'))
-    bindings = {r['slot']: r for r in instances['bindings']}
-    by_id = {r['id']: r for r in source['materials']}
-    bodies = {a['name']: a['slots'] for a in source['assets']}
+
+
+def validate_import(project):
+    marker = project / 'Saved/import-complete.json'
+    if not marker.is_file():
+        raise ValueError('No completed asset import. Run build-native.ps1 -ImportAssets.')
+    receipt = json.loads(marker.read_text(encoding='utf-8-sig'))
+    if receipt.get('complete') is not True or not receipt.get('sourceExportSHA256'):
+        raise ValueError('Incomplete import. Finish all mesh batches with build-native.ps1.')
+    source = json.loads((project / 'SourceAssets/import.json').read_text(encoding='utf8'))
+    export_hash = subprocess.check_output(
+        ['node', str(project / 'Tools/verify-source-export.mjs')], text=True).strip()
+    if (receipt['sourceExportSHA256'] != export_hash or receipt.get('meshes') != len(source['assets'])
+            or receipt.get('meshSchema') != source['meshSchema']):
+        raise ValueError('Import receipt does not match the current source export.')
+
+    records = {r['id']: r for r in source['materials']}
+    bodies = {a['name']: a['slots'] for a in source['assets'] if a['name'].endswith('_body')}
+    bindings = receipt.get('cabinBindings', {})
+    if bindings.keys() != bodies.keys():
+        raise ValueError('Incomplete body readback. Reimport all stock and clearance bodies.')
+    if {car['bodyStyle'] for car in source['vehicles']} != models.keys():
+        raise ValueError('Missing fleet models in the export.')
+
     inspected = set()
     for car in source['vehicles']:
-        count = 0
-        for material in bodies[car['asset'] + '_body']:
-            record = by_id[material]
-            parent, params = resolve(record)
-            if not parent:
-                continue
-            assert record['automotiveOwner'] == car['bodyStyle'], car['id']
-            binding = bindings[material]
-            assert binding['parent'] == '/Game/AutomotiveMaterials/Materials/' + parent
-            assert binding['switches']['Use Tint'] is True, (car['id'], material, parent)
-            assert binding['boundLinearColor'] == record['color']
-            for name, value in params.items():
-                if name in binding['scalarReadback']:
-                    assert abs(binding['scalarReadback'][name] - value) < 1.e-5
-            count += record['role'] == 'cabinSeat'
-            inspected.add(material)
-        assert count, car['id']
-    print(len(inspected), 'distinct imported cabin material slots')
+        names = {car['asset'] + '_body'} | {fit['bodyAsset'] for fit in car.get('tireFits', [])}
+        for name in sorted(names):
+            has_seat = False
+            for slot in bodies[name]:
+                record = records[slot]
+                parent, params = resolve(record)
+                actual = bindings[name].get(slot, {})
+                if record.get('role') == 'instrumentMarks':
+                    if actual.get('instance') != '/Game/Materials/' + slot:
+                        raise ValueError(f'Wrong instrument material on {name} {slot}')
+                if not parent:
+                    continue
+                expected = '/Game/Materials/Automotive/' + table['automotive_instance_name'](record)
+                if record['automotiveOwner'] != car['bodyStyle'] or actual.get('instance') != expected:
+                    raise ValueError(f'Missing or incorrect cabin binding on {name} {slot}')
+                if actual['parent'] != '/Game/AutomotiveMaterials/Materials/' + parent:
+                    raise ValueError(f'Wrong parent on {name} {slot}')
+                tint = actual['tint']
+                if (actual['useTint'] is not True or len(tint) != 3 or
+                        not all(abs(a - b) < 1.e-5 for a, b in zip(tint, record['color']))):
+                    raise ValueError(f'Wrong or disabled tint on {name} {slot}')
+                for key, value in actual['scalars'].items():
+                    if not abs(value - params[key]) < 1.e-5:
+                        raise ValueError(f'Wrong {key} on {name} {slot}')
+                has_seat |= record['role'] == 'cabinSeat'
+                inspected.add(slot)
+            if not has_seat:
+                raise ValueError('No seat upholstery on ' + name)
+    return len(inspected), len(bodies)
+
+
+if __name__ == '__main__' and '--imported' in sys.argv:
+    try:
+        count, bodies = validate_import(root)
+    except (ValueError, KeyError, OSError, subprocess.CalledProcessError) as exc:
+        sys.exit(f'Cabin validation failed: {exc}')
+    print(count, 'distinct imported cabin material slots across', bodies, 'bodies')

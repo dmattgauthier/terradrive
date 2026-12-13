@@ -172,6 +172,7 @@ export function refineFactoryWheel(wheel,spec,materials){
 export function refineVehicle(view,spec){
   for(const [key,m]of Object.entries(view.materials)){
     if(!m?.isMaterial)continue;
+    if(m===view.materials.instrumentMarks)continue;
     // These slots were assigned before the body was refined. Clearing them
     // here would silently replace the authored textiles with generic suede.
     if(m.userData.automotive==='alcantara'&&m.userData.nativeRole?.startsWith('cabin'))continue;

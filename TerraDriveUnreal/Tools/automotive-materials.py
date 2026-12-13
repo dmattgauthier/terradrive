@@ -4,7 +4,8 @@ Executed by import-assets.py. Licensed UAssets remain local; this recipe is
 public. Parents are never edited. Import through Fab > Add to Project first.
 """
 import runpy
-cabin_finish = runpy.run_path(os.path.join(root, 'Tools', 'cabin-finishes.py'))['cabin_finish']
+cabin_recipe = runpy.run_path(os.path.join(root, 'Tools', 'cabin-finishes.py'))
+cabin_finish = cabin_recipe['cabin_finish']
 
 automotive_parents = {
     'paint': 'Exterior/CarPaint/MI_CarPaint_White',
@@ -48,7 +49,7 @@ for record in data['materials']:
     # Key by source material too: chrome, radiator slats and plate backing
     # need different tints even though they use the same Epic master family.
     owner = record.get('automotiveOwner', 'urus') or 'urus'
-    name = ('MI_Urus_' if owner == 'urus' else 'MI_Vehicle_' + owner + '_') + role + '_' + record['id']
+    name = cabin_recipe['automotive_instance_name'](record)
     dest = '/Game/Materials/Automotive/' + name
     instance = lib.load_asset(dest) if lib.does_asset_exist(dest) else tools.create_asset(
         name, '/Game/Materials/Automotive', unreal.MaterialInstanceConstant,

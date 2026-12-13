@@ -264,7 +264,7 @@ test('a verified export regenerates stale lower-body probes and hulls through a 
 
 test('a matching terrain report repairs a truncated physical mask and validates every output', () => withProject(root => {
   copyTools(root, [
-    'bake-terrain-transitions.mjs', 'perimeter-trail.mjs', 'slate-rim-pilot.mjs', 'granite-ground.mjs',
+    'bake-terrain-transitions.mjs', 'terrain-landform.mjs', 'perimeter-trail.mjs', 'slate-rim-pilot.mjs', 'granite-ground.mjs',
     'offroad-courses.mjs', 'read-cached-json.mjs', 'quarry-trail.mjs', 'deep-mud.mjs',
     'vehicle-fidelity.mjs', 'vehicle-geometry.mjs',
   ]);
@@ -335,7 +335,8 @@ test('package-only requires the current completed import and terrain mask', () =
 }));
 
 test('skip cook reuses only the Windows tree recorded by the successful cook', () => withProject(root => {
-  copyTools(root, [...collisionBakers, 'tire-carcass-materials.py']);
+  copyTools(root, [...collisionBakers, 'tire-carcass-materials.py',
+    'Initialize Terra Drive Profile.ps1', 'Start Terra Drive.cmd']);
   publishVehicle(root, 0);
   for (const script of collisionBakers) runNode(root, script);
   const importHash = recordFixtureImport(root);

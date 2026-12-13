@@ -1,5 +1,16 @@
 import {T,box,mesh} from './body-surface.mjs';
 
+// Keep the authored ink colour, but never batch markings with roof fabric.
+// A fresh plain material also avoids copying any upholstery metadata.
+export function instrumentMarks(m){
+  if(!m.instrumentMarks){
+    const marks=new T.MeshStandardMaterial({color:m.headliner.color,roughness:.5,side:T.DoubleSide});
+    marks.userData={vehicleInterior:true,nativeRole:'instrumentMarks'};
+    m.instrumentMarks=marks;
+  }
+  return m.instrumentMarks;
+}
+
 // Cockpit marks are real, low-count geometry so the native OBJ exporter
 // retains them. Their visible side faces the seats (negative local Z).
 function dialMarks(x,y,r,start,end,count){

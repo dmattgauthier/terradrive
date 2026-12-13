@@ -2,7 +2,7 @@
 // never redistributed meshes. Y up, +Z nose, metres above tyre contact plane.
 import {T,box,mesh,surface,mappedPolygon,line,lerp,smooth,station} from './body-surface.mjs';
 import {cellularGrille,panelJoint} from './coachwork-craft.mjs';
-import {gClassSteering,instrumentDial,instrumentDisplay} from './cabin-controls.mjs';
+import {gClassSteering,instrumentDial,instrumentDisplay,instrumentMarks} from './cabin-controls.mjs';
 import {gClassView,gClassRim} from './mercedes-gclass.mjs';
 import {geometryText,refineFactoryWheel} from './vehicle-fidelity.mjs';
 import {SIX_PICKUP,sixOpeningY,buildSixPickup,buildSixRoof} from './g63-six-pickup.mjs';
@@ -282,7 +282,7 @@ export function gClassSixView(spec){
  // distinct through the actual cab glazing.
  named(box(g,trim,[.402,1.435,1.100],[.443,.212,.092],.035),'g63-six-analogue-instrument-binnacle');
  for(const [x,angle] of [[.306,-.87],[.499,-1.47]]){
-  instrumentDial(g,{face:m.gBlackPanel,bezel:metal,marks:m.headliner,needle:metal,center:[x,1.439,1.048],radius:.073,angle});
+  instrumentDial(g,{face:m.gBlackPanel,bezel:metal,marks:instrumentMarks(m),needle:metal,center:[x,1.439,1.048],radius:.073,angle});
  }
  named(box(g,trim,[-.045,1.545,1.080],[.315,.180,.038],.014),'g63-six-separate-command-tablet');
  box(g,m.screen,[-.045,1.545,1.057],[.286,.148,.004]);

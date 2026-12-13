@@ -7,6 +7,11 @@ import unreal
 
 root = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
 source = os.path.join(root, 'SourceAssets')
+# A direct commandlet run must invalidate a previous success too, even for
+# an identical export. Only build-native.ps1 certifies the final export hash.
+import_marker = os.path.join(root, 'Saved', 'import-complete.json')
+if os.path.isfile(import_marker):
+    os.remove(import_marker)
 texture_root = os.path.join(root, '..', 'TerraDrive-v1.13', 'dist', 'assets', 'terrain')
 with open(os.path.join(source, 'import.json'), encoding='utf8') as stream:
     data = json.load(stream)
@@ -330,10 +335,10 @@ for i, asset in enumerate(data['assets']):
         body.set_editor_property('collision_trace_flag', unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
     lib.set_metadata_tag(mesh, 'TerraMeshSchema', str(data['meshSchema']))
     lib.set_metadata_tag(mesh, 'TerraMeshHash', asset.get('sha256',''))
-    save_tire_bindings = is_tire and changed_materials
-    saved = lib.save_loaded_asset(mesh, only_if_is_dirty=not save_tire_bindings)
-    if save_tire_bindings and not saved:
-        raise RuntimeError('Cannot save tire material bindings: ' + asset['name'])
+    save_bindings = changed_materials and (is_tire or asset['name'].endswith('_body'))
+    saved = lib.save_loaded_asset(mesh, only_if_is_dirty=not save_bindings)
+    if save_bindings and not saved:
+        raise RuntimeError('Cannot save mesh material bindings: ' + asset['name'])
     if asset['name'].startswith('scan_native_'):
         close_rock_mesh(mesh,asset['sha256'])
         configure_boulder_collision(mesh,asset['sha256'])
@@ -365,9 +370,23 @@ else:
     lib.save_directory('/Game', only_if_is_dirty=True, recursive=True)
     with open(os.path.join(root, 'Saved', 'material-usage-readback.json'), 'w', encoding='utf8') as stream:
         json.dump({'scanMaterials': material_usage_readback, 'complete': True}, stream, indent=2)
-    unreal.log('TERRA_IMPORT_COMPLETE')
-    os.makedirs(os.path.join(root, 'Saved'), exist_ok=True)
-    with open(os.path.join(root, 'Saved', 'import-complete.json'), 'w', encoding='utf8') as stream:
+    # The per-batch automotive report describes available instances. Only
+    # after every batch can we inspect all saved stock and clearance bodies.
+    reader = unreal.get_default_object(unreal.StaticMeshEditorSubsystem)
+    records = {r['id']: r for r in data['materials']}
+    cabin_bindings = {}
+    for asset in data['assets']:
+        name = asset['name']
+        if not name.endswith('_body'):
+            continue
+        mesh = lib.load_asset('/Game/Meshes/' + name)
+        if not mesh or lib.get_metadata_tag(mesh, 'TerraMeshHash') != asset['sha256']:
+            raise RuntimeError('Missing or stale imported body: ' + name)
+        cabin_bindings[name] = cabin_recipe['read_body_bindings'](mesh, records, reader, edit)
+        mesh = None
+        unreal.SystemLibrary.collect_garbage()
+    with open(import_marker, 'w', encoding='utf8') as stream:
         json.dump({'meshes':len(data['assets']), 'meshSchema':data['meshSchema'],
-            'damageCpuBodies':[a['name'] for a in data['assets'] if a['name'].endswith('_body')],
+            'damageCpuBodies':list(cabin_bindings), 'cabinBindings':cabin_bindings,
             'map':'/Game/Maps/ProvingGround', 'complete':True}, stream)
+    unreal.log('TERRA_IMPORT_COMPLETE')

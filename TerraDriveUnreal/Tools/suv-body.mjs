@@ -1,6 +1,6 @@
 // Native-only coachwork fork; browser source remains immutable.
 import {panelJoint,roundSUVLamp,cellularGrille} from './coachwork-craft.mjs';
-import {instrumentDisplay} from './cabin-controls.mjs';
+import {instrumentDisplay,instrumentMarks} from './cabin-controls.mjs';
 import {moldedOptic,opticFace,passiveRuby} from './vehicle-optics.mjs';
 export function buildSUV(view, geometry, bronco) {
   const { THREE, UP, X_AXIS, clamp, v3, finish, box, roundedBox, roofCap, cylinder, panel, polygon, surface, interpolate, lowerShell, perforatedFace, recessedOpening, sweptBumper, subdivideBendRegions, roundBodyEnds, roundRoofShoulders, frontSkinProjector, curvedLine, roundedOutline, windowPanel, ellipseRing, profile, line, archPoints, sideText, frontText } = geometry;
@@ -705,7 +705,7 @@ function buildSUVCabin(view,geometry,{bronco,half,belt,top,roofHalf,tail,roofFro
   const {THREE,finish,roundedBox,cylinder,polygon,surface,curvedLine,roundedOutline,line,frontText}=geometry;
   const g=view.body,m=view.materials,width=half*1.78,faceZ=.340;
   m.cabinAccent=m.interior.clone();m.cabinAccent.color.set(bronco?'#cb982d':'#923b35');m.cabinAccent.userData.vehicleInterior=true;
-  const soft=m.upholstery,trim=m.interior,accent=m.cabinAccent;
+  const soft=m.upholstery,trim=m.interior,accent=m.cabinAccent,marks=instrumentMarks(m);
   // A rolled upper pad, sloping fascia and lower knee bolster form the dash.
   surface(g,soft,40,14,(u,v)=>{
     const x=(u*2-1)*width*.50,y=belt+.032-.056*(1-v)**2+.009*Math.cos(x/width*Math.PI);
@@ -739,7 +739,7 @@ function buildSUVCabin(view,geometry,{bronco,half,belt,top,roofHalf,tail,roofFro
     roundedBox(g,m.black,0,belt+.048,.489,.303,.013,.065,.012);
     for(let i=0;i<6;i++){
       roundedBox(g,trim,(i-2.5)*.043,belt+.057,.480,.032,.009,.031,.005);
-      roundedBox(g,i===5?accent:m.headliner,(i-2.5)*.043,belt+.063,.477,.009,.002,.006,.001);
+      roundedBox(g,i===5?accent:marks,(i-2.5)*.043,belt+.063,.477,.009,.002,.006,.001);
     }
     const label=new THREE.Group();label.position.set(-width*.294,belt-.105,faceZ-.016);label.rotation.y=Math.PI;g.add(label);
     frontText(label,'BRONCO',0,0,0,.291,.033,'#45494a');
@@ -763,7 +763,7 @@ function buildSUVCabin(view,geometry,{bronco,half,belt,top,roofHalf,tail,roofFro
   for(const [x,y] of knobs){
     cylinder(g,m.grille,x,climateY+y,faceZ-.059,.019,.019,'z',24);
     cylinder(g,m.black,x,climateY+y,faceZ-.071,.014,.009,'z',24);
-    line(g,m.headliner,[x,climateY+y+.006,faceZ-.077],[x,climateY+y+.012,faceZ-.077],.0013);
+    line(g,marks,[x,climateY+y+.006,faceZ-.077],[x,climateY+y+.012,faceZ-.077],.0013);
   }
   for(let row=0;row<2;row++)for(let i=-2;i<=2;i++)roundedBox(g,trim,i*.028,climateY-.012+row*.025,faceZ-.061,.023,.012,.007,.002);
   // Recessed glovebox and pull are visible through the passenger door glass.
@@ -777,17 +777,17 @@ function buildSUVCabin(view,geometry,{bronco,half,belt,top,roofHalf,tail,roofFro
   roundedBox(g,m.black,driverX,gaugeY,faceZ-.022,.297,.137,.082,.026);
   if(bronco){
     roundedBox(g,m.screen,driverX-.038,gaugeY,faceZ-.066,.151,.102,.008,.004);
-    instrumentDisplay(g,m.headliner,[driverX-.038,gaugeY,faceZ-.072],[.151,.102],'status');
+    instrumentDisplay(g,marks,[driverX-.038,gaugeY,faceZ-.072],[.151,.102],'status');
   }else{
     roundedBox(g,m.screen,driverX,gaugeY,faceZ-.066,.071,.086,.008,.005);
-    instrumentDisplay(g,m.headliner,[driverX,gaugeY,faceZ-.072],[.071,.086],'status');
+    instrumentDisplay(g,marks,[driverX,gaugeY,faceZ-.072],[.071,.086],'status');
   }
   for(const dx of bronco?[.090]:[-.094,.094]){
     cylinder(g,m.grille,driverX+dx,gaugeY,faceZ-.063,.049,.010,'z',32);
     cylinder(g,m.black,driverX+dx,gaugeY,faceZ-.070,.044,.008,'z',32);
     for(let i=0;i<11;i++){
       const a=(-.72+i*.144)*Math.PI;
-      line(g,m.headliner,[driverX+dx+Math.sin(a)*.036,gaugeY+Math.cos(a)*.036,faceZ-.076],[driverX+dx+Math.sin(a)*.041,gaugeY+Math.cos(a)*.041,faceZ-.076],.0012);
+      line(g,marks,[driverX+dx+Math.sin(a)*.036,gaugeY+Math.cos(a)*.036,faceZ-.076],[driverX+dx+Math.sin(a)*.041,gaugeY+Math.cos(a)*.041,faceZ-.076],.0012);
     }
     line(g,accent,[driverX+dx,gaugeY,faceZ-.078],[driverX+dx+.025,gaugeY-.022,faceZ-.078],.0017);
   }
@@ -851,7 +851,8 @@ function buildSUVCabin(view,geometry,{bronco,half,belt,top,roofHalf,tail,roofFro
     line(g,bronco?accent:soft,[side*(half-.081),.824,centerZ-.045-(front-rear)*.325],[side*(half-.081),.824,centerZ-.045+(front-rear)*.325],.003);
   }
   // Visible inner roof skin, padded rails, removable-panel latches and mirror.
-  roundedBox(g,trim,0,top-.058,(tail+roofFront)/2,(roofHalf-.065)*2,.023,roofFront-tail-.100,.012);
+  m.headliner.color.copy(trim.color);
+  roundedBox(g,m.headliner,0,top-.058,(tail+roofFront)/2,(roofHalf-.065)*2,.023,roofFront-tail-.100,.012);
   for(const side of [-1,1]){
     line(g,soft,[side*(half-.095),belt+.10,.545],[side*(roofHalf-.080),top-.117,roofFront-.004],.027);
     line(g,soft,[side*(roofHalf-.075),top-.085,roofFront-.035],[side*(roofHalf-.075),top-.085,tail+.102],.026);

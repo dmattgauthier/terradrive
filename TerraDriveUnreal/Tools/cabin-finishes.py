@@ -56,3 +56,40 @@ def cabin_finish(record):
         'Normal Intensity': normal, 'Roughness Min': low, 'Roughness Max': high,
         'UV Tile U': repeat, 'UV Tile V': repeat
     }
+
+
+def automotive_instance_name(record):
+    owner = record.get('automotiveOwner') or 'urus'
+    prefix = 'MI_Urus_' if owner == 'urus' else 'MI_Vehicle_' + owner + '_'
+    return prefix + record['automotive'] + '_' + record['id']
+
+
+def read_body_bindings(mesh, records, reader, edit):
+    """Read the materials in use, ignoring abandoned slots left by OBJ reimport."""
+    slots = mesh.get_editor_property('static_materials')
+    active = {reader.get_lod_material_slot(mesh, 0, i) for i in range(mesh.get_num_sections(0))}
+    bindings = {}
+    for index in sorted(active):
+        if not 0 <= index < len(slots):
+            raise RuntimeError('Invalid section material on ' + mesh.get_name())
+        key = str(slots[index].get_editor_property('imported_material_slot_name'))
+        record = records.get(key)
+        if not record:
+            continue
+        parent, params = cabin_finish(record)
+        if not parent and record.get('role') != 'instrumentMarks':
+            continue
+        instance = mesh.get_material(index)
+        if not instance or key in bindings:
+            raise RuntimeError('Missing or duplicate binding on ' + mesh.get_name() + ' ' + key)
+        binding = bindings[key] = {'instance': instance.get_path_name().split('.')[0]}
+        if parent:
+            tint = edit.get_material_instance_vector_parameter_value(instance, 'Tint')
+            scalars = set(map(str, edit.get_scalar_parameter_names(instance)))
+            binding.update(
+                parent=instance.get_editor_property('parent').get_path_name().split('.')[0],
+                useTint=edit.get_material_instance_static_switch_parameter_value(instance, 'Use Tint'),
+                tint=[tint.r, tint.g, tint.b],
+                scalars={name: edit.get_material_instance_scalar_parameter_value(instance, name)
+                         for name in params if name in scalars})
+    return bindings

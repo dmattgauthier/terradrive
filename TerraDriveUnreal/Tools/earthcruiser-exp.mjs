@@ -3,7 +3,7 @@
 // No downloaded vehicle mesh, image texture, manufacturer CAD or browser edit.
 // Source axes: X width, Y up from the ground, +Z forward; axle midpoint Z=0.
 import * as T from '../../TerraDrive-v1.13/dist/vendor/three.module.js';
-import {instrumentDial,instrumentDisplay} from './cabin-controls.mjs';
+import {instrumentDial,instrumentDisplay,instrumentMarks} from './cabin-controls.mjs';
 import {moldedOptic,opticFace} from './vehicle-optics.mjs';
 import {VEHICLES as BrowserVehicles} from '../../TerraDrive-v1.13/dist/src/vehicles.js';
 import {VehicleView} from '../../TerraDrive-v1.13/dist/src/vehicle-view.js';
@@ -227,7 +227,7 @@ function cab(view){
   instrumentDisplay(g,m.satinMetal,[0,1.553,2.017],[.228,.071],'status');
   box(g,m.dark,[.510,1.574,2.032],[.302,.115,.093],.019).name='exp98-driver-instrument-binnacle';
   for(const [x,radius,angle] of [[.437,.043,-1.28],[.573,.039,-.73]]){
-    instrumentDial(g,{face:m.black,bezel:m.satinMetal,marks:m.headliner,center:[x,1.575,1.983],radius,angle});
+    instrumentDial(g,{face:m.black,bezel:m.satinMetal,marks:instrumentMarks(m),center:[x,1.575,1.983],radius,angle});
   }
   for(const x of [-.70,-.50,.49,.70])box(g,m.black,[x,1.553,2.025],[.125,.057,.012],.006);
   for(const s of [-1,1]){
