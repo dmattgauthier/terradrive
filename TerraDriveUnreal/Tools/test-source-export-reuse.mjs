@@ -109,7 +109,8 @@ function recordFixtureImport(root, probeVersion = 3) {
 }
 
 test('tire fit reuse tracks resize code and suspension geometry', () => withProject(root => {
-  copyTools(root, ['tire-fit.mjs', 'tire-wheelhouse.mjs', 'tire-size-geometry.mjs', 'read-cached-json.mjs']);
+  copyTools(root, ['tire-fit.mjs', 'tire-wheelhouse.mjs', 'tire-size-geometry.mjs', 'read-cached-json.mjs',
+    'stock-chassis.mjs', 'recovery-points.mjs']);
   const asset = (name, contents) => {
     fs.writeFileSync(path.join(root, 'SourceAssets', name + '.obj'), contents);
     return {name, slots: ['M_000'], sha256: digest(contents)};
@@ -263,11 +264,8 @@ test('a verified export regenerates stale lower-body probes and hulls through a 
 }));
 
 test('a matching terrain report repairs a truncated physical mask and validates every output', () => withProject(root => {
-  copyTools(root, [
-    'bake-terrain-transitions.mjs', 'perimeter-trail.mjs', 'slate-rim-pilot.mjs', 'granite-ground.mjs',
-    'offroad-courses.mjs', 'read-cached-json.mjs', 'quarry-trail.mjs', 'deep-mud.mjs',
-    'vehicle-fidelity.mjs', 'vehicle-geometry.mjs',
-  ]);
+  // The quarry imports vehicle geometry and its transitive model helpers.
+  copyTools(root, fs.readdirSync(tools).filter(file => file.endsWith('.mjs')));
   const browser = 'TerraDrive-v1.13';
   for (const file of ['package.json', 'dist/vendor/three.module.js', 'dist/vendor/three.core.js', 'dist/src/vehicle-tessellation.js']) {
     const target = path.join(path.dirname(root), browser, file);
@@ -335,7 +333,8 @@ test('package-only requires the current completed import and terrain mask', () =
 }));
 
 test('skip cook reuses only the Windows tree recorded by the successful cook', () => withProject(root => {
-  copyTools(root, [...collisionBakers, 'tire-carcass-materials.py']);
+  copyTools(root, [...collisionBakers, 'tire-carcass-materials.py',
+    'Initialize Terra Drive Profile.ps1', 'Start Terra Drive.cmd']);
   publishVehicle(root, 0);
   for (const script of collisionBakers) runNode(root, script);
   const importHash = recordFixtureImport(root);

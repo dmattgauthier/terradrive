@@ -7,6 +7,11 @@ import unreal
 
 root = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
 source = os.path.join(root, 'SourceAssets')
+# A direct commandlet run must invalidate a previous success too, even for
+# an identical export. Only build-native.ps1 certifies the final export hash.
+import_marker = os.path.join(root, 'Saved', 'import-complete.json')
+if os.path.isfile(import_marker):
+    os.remove(import_marker)
 texture_root = os.path.join(root, '..', 'TerraDrive-v1.13', 'dist', 'assets', 'terrain')
 with open(os.path.join(source, 'import.json'), encoding='utf8') as stream:
     data = json.load(stream)
@@ -479,9 +484,22 @@ else:
     lib.save_directory('/Game', only_if_is_dirty=True, recursive=True)
     with open(os.path.join(root, 'Saved', 'material-usage-readback.json'), 'w', encoding='utf8') as stream:
         json.dump({'scanMaterials': material_usage_readback, 'complete': True}, stream, indent=2)
-    unreal.log('TERRA_IMPORT_COMPLETE')
-    os.makedirs(os.path.join(root, 'Saved'), exist_ok=True)
-    with open(os.path.join(root, 'Saved', 'import-complete.json'), 'w', encoding='utf8') as stream:
+    # The per-batch automotive report describes available instances. Only
+    # after every batch can we inspect all saved stock and clearance bodies.
+    records = {r['id']: r for r in data['materials']}
+    cabin_bindings = {}
+    for asset in data['assets']:
+        name = asset['name']
+        if not name.endswith('_body'):
+            continue
+        mesh = lib.load_asset('/Game/Meshes/' + name)
+        if not mesh or lib.get_metadata_tag(mesh, 'TerraMeshHash') != asset['sha256']:
+            raise RuntimeError('Missing or stale imported body: ' + name)
+        cabin_bindings[name] = cabin_recipe['read_body_bindings'](mesh, asset, records, carcass_recipe, edit)
+        mesh = None
+        unreal.SystemLibrary.collect_garbage()
+    with open(import_marker, 'w', encoding='utf8') as stream:
         json.dump({'meshes':len(data['assets']), 'meshSchema':data['meshSchema'],
-            'damageCpuBodies':[a['name'] for a in data['assets'] if a['name'].endswith('_body')],
+            'damageCpuBodies':list(cabin_bindings), 'cabinBindings':cabin_bindings,
             'map':'/Game/Maps/ProvingGround', 'complete':True}, stream)
+    unreal.log('TERRA_IMPORT_COMPLETE')

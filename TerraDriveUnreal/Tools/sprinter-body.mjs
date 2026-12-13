@@ -3,6 +3,7 @@ import {silver} from './driving-mirrors.mjs';
 import {floorPressing} from './formed-floor.mjs';
 import {sprinterBlades,sprinterFlank,sprinterRear,sprinterBumper,cargoBox} from './sprinter-trim.mjs';
 import {moldedOptic,opticFace} from './vehicle-optics.mjs';
+import {instrumentMarks} from './cabin-hardware.mjs';
 export function buildSprinter(view, geometry) {
   const { THREE, UP, X_AXIS, clamp, v3, finish, box, roundedBox, roofCap, cylinder, panel, polygon, surface, interpolate, lowerShell, perforatedFace, recessedOpening, sweptBumper, subdivideBendRegions, roundBodyEnds, roundRoofShoulders, frontSkinProjector, curvedLine, roundedOutline, windowPanel, ellipseRing, profile, line, archPoints, sideText, frontText } = geometry;
 
@@ -743,7 +744,7 @@ export function buildSprinter(view, geometry) {
       for(const z of [1.535,1.585])roundedBox(g,m.black,cardX(-side,1.124,0,z)-side*.057,1.124,z,.039,.013,.032,.003);
       if(side>0){
         cylinder(g,m.black,cardX(-side,1.128,0,1.645)-side*.050,1.128,1.645,.015,.018,'y',16);
-        line(g,m.headliner,[.810,1.139,1.639],[.810,1.139,1.651],.0012);
+        line(g,instrumentMarks(m),[.810,1.139,1.639],[.810,1.139,1.651],.0012);
       }
       // A short textured sill belongs to each cab door, while the existing
       // passenger sliding-door step remains in its original position.

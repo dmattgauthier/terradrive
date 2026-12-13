@@ -77,6 +77,20 @@ export function vehicleFinishes(view,spec){
   for(const [key,role]of Object.entries(roles))if(m[key]){
     m[key].userData.automotive=role;m[key].userData.automotiveOwner=spec.bodyStyle;
   }
+  // The exporter's material key includes the role. Split by use even
+  // where the colours match. Some cars intentionally share a slot
+  // between the headliner and thread or the cushion and its insert.
+  const panels=[
+    ['headliner','cabinRoof'],['upholstery','cabinSeat'],
+    ['nativeSeatInsert','cabinInsert'],['nativeSeatStitch','cabinThread']
+  ];
+  for(const [key,use] of panels){
+    const data=m[key]?.userData;
+    if(data?.automotive==='alcantara'&&!data.nativeRole){
+      data.nativeRole=use;
+      data.automotiveOwner=spec.bodyStyle;
+    }
+  }
   // Solid factory colors and road-car black window trim are dielectric.
   m.paint.metalness=0;
   for(const [key,mat]of Object.entries(m)){

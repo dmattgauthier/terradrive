@@ -3,6 +3,10 @@
 Executed by import-assets.py. Licensed UAssets remain local; this recipe is
 public. Parents are never edited. Import through Fab > Add to Project first.
 """
+import runpy
+cabin_recipe = runpy.run_path(os.path.join(root, 'Tools', 'cabin-finishes.py'))
+cabin_finish = cabin_recipe['cabin_finish']
+
 automotive_parents = {
     'paint': 'Exterior/CarPaint/MI_CarPaint_White',
     'carbon': 'Exterior/CarbonFiber/MI_CarbonFiber',
@@ -59,13 +63,14 @@ for record in data['materials']:
         continue
     if role not in automotive_parents:
         raise RuntimeError('Unknown automotive finish: ' + role)
-    parent_path = '/Game/AutomotiveMaterials/Materials/' + automotive_parents[role]
+    cabin_parent, cabin_scalars = cabin_finish(record)
+    parent_path = '/Game/AutomotiveMaterials/Materials/' + (cabin_parent or automotive_parents[role])
     if not lib.does_asset_exist(parent_path):
         raise RuntimeError('Missing Epic Automotive Materials: add the acquired pack to TerraDrive through Epic Launcher/Fab. Required: ' + parent_path)
     # Key by source material too: chrome, radiator slats and plate backing
     # need different tints even though they use the same Epic master family.
     owner = record.get('automotiveOwner', 'urus') or 'urus'
-    name = ('MI_Urus_' if owner == 'urus' else 'MI_Vehicle_' + owner + '_') + role + '_' + record['id']
+    name = cabin_recipe['automotive_instance_name'](record)
     dest = '/Game/Materials/Automotive/' + name
     instance = lib.load_asset(dest) if lib.does_asset_exist(dest) else tools.create_asset(
         name, '/Game/Materials/Automotive', unreal.MaterialInstanceConstant,
@@ -75,6 +80,17 @@ for record in data['materials']:
     scalars = set(str(n) for n in edit.get_scalar_parameter_names(instance))
     vectors = set(str(n) for n in edit.get_vector_parameter_names(instance))
     switch_names = set(str(n) for n in edit.get_static_switch_parameter_names(instance))
+    # Vinyl defaults to its green sample colour even after the Tint vector
+    # has been written. Enable the parameter on our instance before binding.
+    if cabin_parent:
+        if 'Use Tint' not in switch_names:
+            raise RuntimeError('Missing cabin tint switch on ' + name)
+        if not edit.get_material_instance_static_switch_parameter_value(instance, 'Use Tint'):
+            edit.set_material_instance_static_switch_parameter_value(instance, 'Use Tint', True)
+            edit.update_material_instance(instance)
+            vectors = set(str(n) for n in edit.get_vector_parameter_names(instance))
+        if 'Tint' not in vectors or not edit.get_material_instance_static_switch_parameter_value(instance, 'Use Tint'):
+            raise RuntimeError('Disabled cabin tint on ' + name)
     switches_to_disable = ['Add Dust', 'Add Fingerprints', 'Add Stains']
     coat = record.get('bodyCoat', '')
     if coat and (role != 'paint' or coat not in {'solid', *body_coats}):
@@ -95,6 +111,7 @@ for record in data['materials']:
             if edit.get_material_instance_static_switch_parameter_value(instance, parameter):
                 raise RuntimeError('Could not disable automotive switch: ' + parameter)
     values = {'Dust Intensity': 0., 'Fingerprints Intensity': 0., 'Stains Intensity': 0.}
+    values.update(cabin_scalars)
     values.update(automotive_overrides.get(role, {}))
     values.update(body_coats.get(coat, {}))
     # Keep a warm yellow under the clearcoat at grazing angles. The darker

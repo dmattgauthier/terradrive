@@ -3,6 +3,17 @@ import {T,mesh,line} from './body-surface.mjs';
 import {oval,roundRect,turned,relief} from './formed-trim.mjs';
 import {instrumentArt} from './dashboard-art.mjs';
 
+// Keep the switch markings separate from both roof fabric and the printed
+// instrument atlas before the body is batched by material.
+export function instrumentMarks(m){
+  if(!m.instrumentMarks){
+    const marks=new T.MeshStandardMaterial({color:m.headliner.color,roughness:.5,side:T.DoubleSide});
+    marks.userData={vehicleInterior:true,nativeRole:'instrumentMarks'};
+    m.instrumentMarks=marks;
+  }
+  return m.instrumentMarks;
+}
+
 export function cabinMaterials(style){
   const make=(color,kind='',roughness=.48,metalness=0)=>{
     const m=new T.MeshStandardMaterial({color,roughness,metalness});
