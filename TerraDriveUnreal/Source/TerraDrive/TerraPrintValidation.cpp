@@ -81,7 +81,8 @@ void Inspect(ATerraVehicle* V){
 bool CheckBelt(ATerraVehicle* V,int& Samples){
   V->Speed=0;V->SetTracks(true);
   bool Valid=V->Tracks&&V->TrackShoes.Num()==4;
-  const TerraSim::BeltPath Loop(V->Radius);
+  const float Radius=V->SpecValue(TEXT("tireRadius"));
+  const TerraSim::BeltPath Loop(Radius);
   for(float Spin:{3.137f,-2.42f}){
     for(int I=0;I<4;++I)V->WheelState[I].Rotation=Spin+.33f*I;
     V->UpdateTrackShoes();
@@ -93,7 +94,7 @@ bool CheckBelt(ATerraVehicle* V,int& Samples){
       for(int J=0;J<52;++J){
         FTransform Pose;
         if(!Group->GetInstanceTransform(J,Pose,false)){Valid=false;continue;}
-        const auto Point=Loop.At(V->WheelState[I].Rotation*V->Radius+(J/52.f)*Loop.Length);
+        const auto Point=Loop.At(V->WheelState[I].Rotation*Radius+(J/52.f)*Loop.Length);
         Valid&=Pose.GetLocation().Equals(FVector(Point.X*100,0,Point.Z*100),.003)&&Pose.IsValid();
         ++Samples;
       }
@@ -118,13 +119,13 @@ bool Tick(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bool,float)
     const int Model=Run.Belt()?0:Run.Index;
     V->SelectVehicle(Model);V->ResetUpgrades(false);V->SetGarage(false);V->TeleportZone(1);
     V->TestDriverInput=false;V->TestThrottle=V->TestSteer=0;V->TestBrake=1;
-    Run.Radius=V->Radius;
+    Run.Radius=V->SpecValue(TEXT("tireRadius"));
     if(!Run.Belt()&&Model!=2&&Model!=9&&Model!=10){
       int N=0;const bool Valid=CheckBelt(V,N);
       Add(TEXT("moving track bars on four pods, both directions and removal"),Valid,float(N));
     }
     T->ResetSoil();
-    Run.Width[0]=Run.Belt()?.48f:V->Width;
+    Run.Width[0]=Run.Belt()?.48f:V->SpecValue(TEXT("tireWidth"));
     Run.Width[1]=Run.Belt()?.48f:V->SpecValue(TEXT("rearTireWidth"),Run.Width[0]);
     Run.Row[0]=Run.Belt()?16:int(V->SpecValue(TEXT("treadRow")));
     Run.Row[1]=Run.Belt()?16:int(V->SpecValue(TEXT("rearTreadRow")));
