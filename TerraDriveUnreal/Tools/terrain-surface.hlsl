@@ -240,12 +240,43 @@ if(Biome==2||Biome==3)Roughness=lerp(Roughness,.27+rough*.14,film*.84);
 if(Biome==2||Biome==3)Roughness=lerp(Roughness,.32+rough*.10,floorWear*.94*(1-churn*.15));
 if(Biome==0||Biome==2||Biome==3||Biome==5)Roughness=lerp(Roughness,.94,looseBank*.70);
 SurfaceNormal=normalize(n+relief*(Biome==0?.78:.48)*(1-floorWear*.70));
+if(Biome==1){
+  // Light aggregate shows through darker binder in weathered patches.
+  // Fade the centimetre grain before it can sparkle across the straight.
+  float2 chipSlope;
+  float chips=f.grain(p.xy*67+warp*5,chipSlope);
+  float chipDetail=1-smoothstep(.004,.017,pixelFootprint);
+  float weathering=smoothstep(.29,.71,.56*patches+.44*grit);
+  float flecks=(smoothstep(.28,.75,chips)-.5)*chipDetail;
+  color*=lerp(.64,.94,weathering)*(1+flecks*(.31+.32*weathering));
+  Roughness=clamp(Roughness-.09*(1-weathering)+flecks*.18,.56,.98);
+  float3 chipGradient=float3(chipSlope,0);
+  chipGradient-=n*dot(n,chipGradient);
+  SurfaceNormal=normalize(SurfaceNormal-chipGradient*chipDetail*.13);
+}
 if(Biome==2||Biome==3){
   // Rolling exposes a pressed floor; sustained slip smears the wet clay.
   // Banks keep their drier clod texture instead of sharing the glossy floor.
   float smear=floorWear*churn*Wetness;
   Roughness=lerp(Roughness,.23+rough*.08,smear*.75);
   SurfaceNormal=normalize(lerp(SurfaceNormal,n,smear*.40));
+  // Break the broad wet patches into clods and a thin film between them.
+  // Wheel cuts expose wet clay even outside the patches. A steep rut wall
+  // or a raised bank drains, so neither gets the pooled floor highlight.
+  float2 claySlope;
+  float clay=f.grain(p.xy*7.2+warp*2.4,claySlope);
+  float clayDetail=1-smoothstep(.025,.095,pixelFootprint);
+  float clod=(clay-.5)*clayDetail;
+  float rutCut=floorWear*smoothstep(.005,.045,excavation);
+  float supply=max(film,rutCut*Wetness);
+  float drainage=smoothstep(.91,.995,n.z)*(1-looseBank);
+  float glaze=drainage*supply*smoothstep(.18,.72,.46+.21*rutCut+.11*churn-clod);
+  float exposed=clayDetail*(1-glaze)*(1-grassCover)*(1-floorWear*.85);
+  float3 clayGradient=float3(claySlope,0);
+  clayGradient-=n*dot(clayGradient,n);
+  color*=lerp(float3(1,1,1),float3(.53,.58,.63),glaze)*(1+(clay-.5)*exposed*.30);
+  Roughness=lerp(Roughness,.17+rough*.045,glaze);
+  SurfaceNormal=normalize(lerp(SurfaceNormal,n,glaze*.84)-clayGradient*exposed*.21);
 }
 if(Biome==5){
   // Ripple trains curve with the dune and fade on the steep lee slipface.
@@ -312,7 +343,25 @@ if(Biome==6){
   float finePhase=p.x*18.4+p.y*6.8+warp.y*6.5;
   float crust=smoothstep(.26,.71,patches+windward*.15+.19*crest-.24*lee);
   float2 wind=(float2(.22,.085)*cos(phase)*lerp(.52,1,crust)+float2(.16,.06)*cos(finePhase)*nearDetail*crust)*(1-packed)*(1-slush)*(1-c);
-  SurfaceNormal=normalize(n+relief*lerp(1.36,.78,c)*(1-floorWear*.90)+float3(wind,0));
+  // Wind scours shallow, elongated hollows in exposed crust. Shorter
+  // granular clusters survive in sheltered powder. Fade the two length
+  // scales independently before they become smaller than a screen pixel.
+  float2 downwind=float2(.94,.342),crosswind=float2(-.342,.94);
+  float2 snowUV=float2(dot(p.xy,downwind),dot(p.xy,crosswind));
+  float2 scourSlope,frostSlope;
+  float scour=f.grain(snowUV*float2(2.8,8)+warp*4.6,scourSlope);
+  float frost=f.grain(snowUV*31+warp*9,frostSlope);
+  float intact=(1-packed)*(1-slush)*(1-c)*(1-looseBank);
+  float scoured=intact*lerp(.38,1,crust)*(1-smoothstep(.020,.086,pixelFootprint));
+  float crystals=intact*lerp(1,.57,crust)*(1-smoothstep(.005,.022,pixelFootprint));
+  float trough=scoured*(1-smoothstep(.18,.61,scour));
+  float powder=crystals*(frost-.5);
+  color*=lerp(float3(1,1,1),float3(.60,.69,.79),trough)*(1+powder*.26);
+  Roughness=clamp(Roughness-.15*trough+.14*powder,.24,.97);
+  float2 slope=scourSlope*float2(.35,1)*scoured*.30+frostSlope*crystals*.21;
+  float3 snowGradient=float3(downwind*slope.x+crosswind*slope.y,0);
+  snowGradient-=n*dot(n,snowGradient);
+  SurfaceNormal=normalize(n+relief*lerp(1.36,.78,c)*(1-floorWear*.90)+float3(wind,0)-snowGradient);
 }
 if(Biome!=1&&Biome!=4&&looseBank>.01){
   // Small broken clods/grains belong to the raised loose shoulders, not
@@ -329,12 +378,15 @@ if(Biome!=1&&Biome!=4&&packed>.01){
   // Subtle rolling tread impressions in the actual loaded strip, aligned to
   // its last tire tangent. These are filtered normal detail, never additional
   // collision spikes. High slip breaks up a clear tread into churned soil.
-  float2 direction=TireDirection/max(length(TireDirection),.001);
+  // A belly or rocker scrape carries zero heading in the soil stream.
+  // Suppress the tire pattern through its interpolated contact fringe.
+  float heading=length(TireDirection);
+  float2 direction=TireDirection/max(heading,.001);
   float2 side=float2(-direction.y,direction.x);
   float along=dot(p.xy,direction),across=dot(p.xy,side);
   float chevron=sin(across*34);
   float phase=along*48+abs(chevron)*.95;
-  float filtered=1-smoothstep(.020,.085,pixelFootprint);
+  float filtered=(1-smoothstep(.020,.085,pixelFootprint))*smoothstep(.25,.80,heading);
   float tread=(Biome==2||Biome==3?.14:Biome==6?.10:.075)*packed*filtered*(1-churn*.83);
   float2 gradient=direction*cos(phase)+side*cos(phase)*sign(chevron)*cos(across*34)*.67;
   float breakup=(f.noise(p.xy*8.3+19)-.5)*churn*packed*filtered*.15;

@@ -42,7 +42,7 @@ if(!(Test-Path -LiteralPath $report) -or (Get-Item -LiteralPath $report).LastWri
 $result=Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
 $failed=@($result.tests | Where-Object {!$_.pass})
 $errors=@(Select-String -LiteralPath $log -Pattern 'Fatal error|Assertion failed|doesn.t have a valid ShaderMap|LogProceduralComponent: Error|missing usage flag')
-$expected=if($DrivenOnly){16}else{117}
+$expected=if($DrivenOnly){18}else{119}
 if($gameExit -ne 0 -or $failed.Count -or $errors.Count -or @($result.tests).Count -ne $expected){$failed | Format-Table | Out-String | Write-Output;throw ('Native rut verification failed, exit '+$gameExit+': '+$report)}
 if(!$DrivenOnly){foreach($surface in @('firm-dirt','mud','snow','wet-grass','sand','loose-dirt')){
     foreach($view in @('oblique','profile')){
@@ -51,10 +51,10 @@ if(!$DrivenOnly){foreach($surface in @('firm-dirt','mud','snow','wet-grass','san
     }
 }}
 foreach($surface in @('mud','snow')){
-    foreach($view in @('oblique','profile')){
+    foreach($view in @('oblique','profile','tread')){
         $capture=Join-Path $projectRoot ('Build/Windows/TerraDrive/Saved/Screenshots/native-rut-driven-'+$surface+'-'+$view+'.png')
         if(!(Test-Path -LiteralPath $capture) -or (Get-Item -LiteralPath $capture).LastWriteTime -lt $started){throw ('Missing fresh actual-drive rut capture: '+$capture)}
     }
 }
-$captureCount=if($DrivenOnly){4}else{16}
+$captureCount=if($DrivenOnly){6}else{18}
 Write-Output ('PASS Ruts '+@($result.tests).Count+' native checks; '+$captureCount+' fresh captures, fresh report and exit 0')

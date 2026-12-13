@@ -202,11 +202,14 @@ FTerraSample ATerraWorld::Sample(FVector P) const {
   const auto Blend=SurfaceBlend(P.X,P.Y);
   S.PavementCoverage=Blend.Weight[1];
   S.SnowCoverage=Blend.Weight[6];
+  S.MudCoverage=Blend.Weight[2]+.72f*Blend.Weight[3];
+  S.DustCoverage=.84f*Blend.Weight[5]+.12f*Blend.Weight[0];
   S.Mu=S.Rolling=S.Softness=S.MaxSink=0;
   for(int K=0;K<7;++K){const float W=Blend.Weight[K];S.Mu+=Mu[K]*W;S.Rolling+=RR[K]*W;S.Softness+=Soft[K]*W;}
   S.MaxSink=SoilSinkLimit(P.X,P.Y,Blend,S.Surface);
   S.Mu*=Rain?.76f:1.f;
   if(Blend.Weight[0]>0){const float Loose=LooseDirt(P.X,P.Y)*Blend.Weight[0];
+    S.DustCoverage+=Loose*.52f;
     S.Softness+=Loose*.65f;S.Rolling*=1+Loose*2.f;}
   const float Bog=DeepMudWeight(P.X,P.Y);
   if(Bog>0){S.Mu=FMath::Lerp(S.Mu,.38f,Bog);S.Rolling=FMath::Lerp(S.Rolling,.14f,Bog);S.Softness=FMath::Lerp(S.Softness,.98f,Bog);}
@@ -679,6 +682,7 @@ void ATerraWorld::RebuildGround(FIntPoint Key) {
     Mesh->bUseAsyncCooking = true;
     Mesh->SetCollisionProfileName(TEXT("BlockAll"));
     Mesh->ComponentTags.Add(TEXT("TerraGround"));
+    if(Rain)Mesh->SetCustomPrimitiveDataFloat(0,1.f);
   }
   const auto Layout=TerraSim::GroundLayout(Key.X,Key.Y);
   const int D=Layout.Divisions;
@@ -767,6 +771,7 @@ FTerraTile *ATerraWorld::EnsureTile(FIntPoint Key) {
   T.Mesh->RegisterComponent();
   T.Mesh->SetCollisionProfileName(TEXT("BlockAll"));
   T.Mesh->ComponentTags.Add(TEXT("TerraGround"));
+  if(Rain)T.Mesh->SetCustomPrimitiveDataFloat(0,1.f);
   T.Mesh->bUseAsyncCooking = true;
   for (int J = 0; J <= Div; J++)
     for (int I = 0; I <= Div; I++) {
@@ -1063,6 +1068,8 @@ void ATerraWorld::LoadScenery() {
         // material there. Only rock slots change; gate colors remain intact.
         auto* QuarryMaterial=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Materials/Terrain_QuarryBlend"));
         ensureMsgf(QuarryMaterial,TEXT("Granite Trials ground blend material is missing"));
+        C->ComponentTags.Add(TEXT("TerraGraniteSurface"));
+        if(Rain)C->SetCustomPrimitiveDataFloat(0,1.f);
         if(QuarryMaterial)for(int Slot=0;Slot<C->GetNumMaterials();++Slot){
           auto* Original=C->GetMaterial(Slot);
           if(Original&&Original->GetName()==TEXT("Terrain_rock"))C->SetMaterial(Slot,QuarryMaterial);
@@ -1448,7 +1455,17 @@ bool ATerraWorld::HasBlendedGraniteApproach() const {
   }
   return false;
 }
-void ATerraWorld::SetRain(bool Enabled) { Rain = Enabled; }
+void ATerraWorld::SetRain(bool Enabled) {
+  if(Rain==Enabled)return;
+  Rain=Enabled;
+  // A single override per rendered component preserves the shared materials
+  // and the rock/marker slot identities used by the contact queries.
+  TInlineComponentArray<UPrimitiveComponent*> WeatherComponents(this);
+  for(auto* Surface:WeatherComponents){
+    if(Surface->ComponentHasTag(TEXT("TerraGround"))||Surface->ComponentHasTag(TEXT("TerraGraniteSurface")))
+      Surface->SetCustomPrimitiveDataFloat(0,Rain?1.f:0.f);
+  }
+}
 FTerraSoilCollisionStats ATerraWorld::SoilCollisionStats() const {
   FTerraSoilCollisionStats Stats;
   for(const auto& Pair:Detail)if(auto* Mesh=Cast<UTerraSoilMeshComponent>(Pair.Value.Mesh)){

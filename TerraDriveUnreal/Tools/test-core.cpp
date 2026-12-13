@@ -1,5 +1,6 @@
 #include "../Source/TerraDrive/TerraSimCore.h"
 #include "../Source/TerraDrive/TerraTireCarcass.h"
+#include "../Source/TerraDrive/TerraTireFilm.h"
 #include "../Source/TerraDrive/TerraTreadContact.h"
 #include "../Source/TerraDrive/TerraUpgrades.h"
 #include "../Source/TerraDrive/TerraContact.h"
@@ -240,6 +241,39 @@ int main(){
         check(std::abs((stockForce/2570)/(stockForce/2100)-2100.f/2570.f)<.00001f,"the same wheel-end hardware decelerates a heavier conversion less at equal pedal pressure");
     }
     {
+        using TerraSim::TireFilm;
+        const auto muddy=[](int steps,float speed,float load){
+            TireFilm film;
+            for(int i=0;i<steps;i++)film.Roll(1.f/steps,speed,load,5000,1,0,0,0,false);
+            return film;
+        };
+        const auto loaded=muddy(20,8,5000);
+        check(loaded.Mud>.96f&&loaded.Snow==0&&loaded.Dust==0&&loaded.Wet>.7f,"loaded mud contact coats tread selectively");
+        check(std::abs(loaded.Mud-muddy(120,-8,5000).Mud)<1.e-6f,"film follows distance independent of direction and frame rate");
+        check(muddy(20,0,5000).Mud==0&&muddy(20,8,0).Mud==0,"parked and airborne wheels stay clean");
+        check(muddy(20,8,500).Mud<loaded.Mud,"lightly supported tire picks up less material");
+        TireFilm mixed,dust,wet;
+        for(int i=0;i<60;i++){
+            mixed.Roll(.05f,5,5000,5000,.25f,.75f,0,0,false);
+            dust.Roll(.05f,5,5000,5000,0,0,.85f,0,false);
+            wet.Roll(.05f,5,5000,5000,0,0,.85f,0,true);
+        }
+        check(std::abs(mixed.Mud-.25f)<.001f&&std::abs(mixed.Snow-.75f)<.001f,"terrain blend reaches both film channels");
+        check(wet.Wet>.8f&&wet.Dust<dust.Dust*.2f&&dust.Dust>.8f,"rain suppresses dry fines");
+        TireFilm rinsed=loaded,road=loaded;
+        for(int i=0;i<20;i++){
+            rinsed.Roll(.05f,6,5000,5000,0,0,0,.12f,false);
+            road.Roll(.05f,6,5000,5000,0,0,0,0,false);
+            mixed.Roll(.05f,6,5000,5000,0,0,0,0,false);
+        }
+        check(rinsed.Mud<.01f&&rinsed.Wet>.99f&&road.Mud>.8f&&road.Mud<loaded.Mud,"water rinses clay faster than clean pavement");
+        check(mixed.Snow/.75f<mixed.Mud/.25f,"snow sheds faster than clay on hard ground");
+        for(unsigned low=0;low<256;low++)for(unsigned high:{0u,1u,127u,255u}){
+            const unsigned packed=unsigned(TireFilm::Pack(low/255.f,high/255.f));
+            check((packed&255u)==low&&(packed>>8)==high,"tread film material byte layout");
+        }
+    }
+    {
         const TerraSim::TreadPoint Ledge[]={{-30,-10,-115},{17,0,-72},{35,10,-115}};
         TerraSim::TreadContact Contact;
         TerraSim::ContactAgainstTreadTriangle(Ledge,63.5f,20.f,Contact);
@@ -285,6 +319,33 @@ int main(){
                 std::abs(Banked.Travel-(ExpectedTravel-.125f*HalfWidth))<.001f,
                 "banked incline preserves real shoulder contact");
         }
+    }
+    {
+        // Wheel coordinates, ground z = grade*x + bank*y. At 10 m/s on
+        // grade=.5 and bank=.25, the former projected heading reported
+        // 1.085 m/s of sideways slip for a wheel rolling straight uphill.
+        for(double grade:{-4.,-.5,0.,.5,4.})for(double bank:{-.25,0.,.25}){
+            const double length=std::sqrt(1+grade*grade+bank*bank);
+            const double nx=-grade/length,ny=-bank/length,nz=1/length;
+            const auto roll=TerraSim::TireRollingTangent(nx,nz);
+            check(roll.Forward>0&&std::abs(roll.Forward*roll.Forward+roll.Up*roll.Up-1)<1.e-12&&
+                  std::abs(roll.Forward*nx+roll.Up*nz)<1.e-12,
+                  "rolling line is a forward unit tangent on flat, banked and steep contacts");
+            // Same normal x rolling line convention as the vehicle solver.
+            const double sx=ny*roll.Up,sy=nz*roll.Forward-nx*roll.Up,sz=-ny*roll.Forward;
+            check(sy>0&&std::abs(sx*sx+sy*sy+sz*sz-1)<1.e-12,
+                  "contact lateral axis points toward the positive axle and preserves speed");
+            // A velocity directly across the grade follows (0,1,bank).
+            check(std::abs(sy+bank*sz-length/std::sqrt(1+grade*grade))<1.e-12,
+                  "true sideways motion on a bank still creates lateral slip");
+            for(double speed:{-10.,10.}){
+                const double vx=speed/std::sqrt(1+grade*grade),vz=vx*grade;
+                check(std::abs(vx*roll.Forward+vz*roll.Up-speed)<1.e-12&&std::abs(vx*sx+vz*sz)<1.e-12,
+                      "forward and reverse pure rolling produce neither drive nor side slip");
+            }
+        }
+        const auto axial=TerraSim::TireRollingTangent(0,0);
+        check(axial.Forward==1&&axial.Up==0,"an axial normal has a finite in-plane fallback");
     }
     {
         // Representative loaded passenger tire and a tall off-road fit.

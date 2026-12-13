@@ -13,6 +13,7 @@ struct FTerraSample {
         MaxSink = .025f, Packing = 0, RutDepth = 0, Displacement = 0,Churn=0;
   uint8 Surface = 0;
   float PavementCoverage = 0, SnowCoverage = 0;
+  float MudCoverage = 0, DustCoverage = 0;
   FVector Normal = FVector::UpVector;
 };
 struct FTerraSurfaceBlend { float Weight[7]={0,0,0,0,0,0,0}; };

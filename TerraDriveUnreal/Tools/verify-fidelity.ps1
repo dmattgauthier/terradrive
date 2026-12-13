@@ -119,6 +119,8 @@ try{
   if($fitCount -lt 1 -or $fitLogs.Count -ne $fitCount -or ($GraniteVehicle -lt 0 -and $fitCount -ne 40)){throw 'Granite test did not complete its tire catalog'}
   $taskExpected=1+5*$fitCount
  }
+ if($Mode -eq 'Ruts'){$taskExpected=119}
+ if($Mode -eq 'Detail'){$taskExpected=19}
  if($SavedBuild){$taskExpected+=9} # One saved-profile check per real-time pose.
  if($QuarrySurvey){$taskExpected+=9}
  if($ArtVehicle -ge 0){$taskExpected=11}
@@ -233,6 +235,7 @@ try{
  if($Mode -eq 'RolloverPerformance'){foreach($taskZone in @(0,2,6)){foreach($taskRoll in @(0,90,180)){$taskExpectedCaptures+=('roll-perf-v'+$PerformanceVehicle+'-z'+$taskZone+'-r'+$taskRoll+'.png')}}}
  if($Mode -eq 'Recovery'){foreach($taskCase in 0..3){foreach($taskPose in @('before','after')){$taskExpectedCaptures+=('native-recovery-'+$taskCase+'-'+$taskPose+'.png')}}}
  if($Mode -eq 'Ruts'){
+  $taskExpectedCaptures+=@('native-rut-driven-mud-tread.png','native-rut-driven-snow-tread.png')
   foreach($taskSurface in @('firm-dirt','mud','snow','wet-grass','sand','loose-dirt','driven-mud','driven-snow')){foreach($taskView in @('oblique','profile')){$taskExpectedCaptures+=('native-rut-'+$taskSurface+'-'+$taskView+'.png')}}
  }
  if($Mode -eq 'Transitions'){
@@ -241,7 +244,7 @@ try{
  if($Mode -eq 'RutTransitions'){
   foreach($taskPair in @('dirt-asphalt','dirt-mud','dirt-wetland','dirt-rock','dirt-sand','dirt-snow','mud-rock')){foreach($taskView in @('oblique','profile')){$taskExpectedCaptures+=('native-rut-transition-'+$taskPair+'-'+$taskView+'.png')}}
  }
- if($Mode -eq 'Detail'){foreach($taskView in @('snow-drifts-wide','snow-scan-close','snow-slush-edge','snowbanks','meadow-wide','meadow-close')){$taskExpectedCaptures+=('native-detail-'+$taskView+'.png')}}
+ if($Mode -eq 'Detail'){foreach($taskView in @('snow-drifts-wide','snow-scan-close','snow-slush-edge','snowbanks','meadow-wide','meadow-close','tarmac-dry','tarmac-rain')){$taskExpectedCaptures+=('native-detail-'+$taskView+'.png')}}
  if($Mode -eq 'Movement'){
   $taskPlan=Get-Content -LiteralPath (Join-Path $taskOutput 'momentum-fixtures.json') -Raw|ConvertFrom-Json
   $taskVehicles=@($taskPlan.riseVehicles|Sort-Object -Unique)

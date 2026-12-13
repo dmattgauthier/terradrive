@@ -5,6 +5,7 @@
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Components/BoxComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
 #include "Engine/OverlapResult.h"
 #include "GameFramework/PlayerController.h"
@@ -35,6 +36,7 @@ const int Zones[]={3,7},Surfaces[]={2,6};
 const TCHAR *Names[]={TEXT("actual mud"),TEXT("actual snow")};
 const TCHAR *Oblique[]={TEXT("native-rut-driven-mud-oblique.png"),TEXT("native-rut-driven-snow-oblique.png")};
 const TCHAR *Close[]={TEXT("native-rut-driven-mud-profile.png"),TEXT("native-rut-driven-snow-profile.png")};
+const TCHAR *Tread[]={TEXT("native-rut-driven-mud-tread.png"),TEXT("native-rut-driven-snow-tread.png")};
 
 bool GentlePure(ATerraWorld *T,FVector P,int Trial) {
   const auto S=T->Sample(P);const auto B=T->SurfaceBlend(P.X,P.Y);
@@ -230,6 +232,20 @@ void Evaluate(ATerraVehicle *V,TFunctionRef<void(const FString&,bool,float)> Che
   State.Focus.Z=T->Height(State.Focus.X,State.Focus.Y);
   const double Error=FMath::Abs(T->DepressedVolume-T->DisplacedVolume-T->CompactedVolume);
   Add(TEXT("stock Jeep trial uses pure gentle unobstructed terrain"),State.Fixture&&Matching);
+  float LeastFilm=1.f,MostOther=0.f;
+  bool Bound=true;
+  for(int I=0;I<4;++I){
+    const auto& Tire=V->Wheels[I];
+    const auto& Data=Tire->GetCustomPrimitiveData().Data;
+    Bound&=Data.IsValidIndex(35)&&Tire->GetCustomPrimitiveDataIndexForVectorParameter(TEXT("CarcassH4"))==32;
+    if(!Bound)break;
+    const int Packed=int(Data[34]);
+    const float Mud=(Packed&255)/255.f,Snow=((Packed>>8)&255)/255.f;
+    LeastFilm=FMath::Min(LeastFilm,State.Trial?Snow:Mud);
+    MostOther=FMath::Max(MostOther,State.Trial?Mud:Snow);
+  }
+  Add(TEXT("all four tire materials receive the driven surface and exclude the other"),
+      Bound&&LeastFilm>.45f&&MostOther<.08f,LeastFilm);
   Add(TEXT("motor drive advances at least six forward metres without intervention"),State.ForwardM>=6&&State.MaxRollbackM<.25f&&State.PeakSpeed>.2f&&FMath::Abs(V->Speed)<.4f,State.ForwardM);
   Add(TEXT("loaded wheel footprints follow finite supported tire centres"),Finite&&MinLoadedFraction>.90f&&MaxAnchorError<.10f&&V->ObjectBodyHits==0,MaxAnchorError);
   Add(TEXT("physical rut depth stays within the configured surface sink limit"),Finite&&DepthBounded&&MaxDepth>.003f,MaxDepth);
@@ -273,6 +289,14 @@ bool Tick(ATerraVehicle *V,float Dt,TFunctionRef<void(const FString&,bool,float)
   if(State.Phase==5&&State.Time>=.2f){Frame(V,true);State.Time=0;State.Phase=6;return false;}
   if(State.Phase==6&&State.Time>=.8f){Capture(Close[State.Trial]);State.Time=0;State.Phase=7;return false;}
   if(State.Phase==7&&State.Time>=.2f) {
+    const FVector Focus=V->Wheels[2]->GetComponentLocation()-FVector(0,0,12);
+    const FVector Eye=Focus-State.Side*142-State.Forward*104+FVector(0,0,31);
+    State.Camera->SetActorLocationAndRotation(Eye,(Focus-Eye).Rotation());
+    State.Camera->GetCameraComponent()->SetFieldOfView(52);
+    State.Time=0;State.Phase=8;return false;
+  }
+  if(State.Phase==8&&State.Time>=.8f){Capture(Tread[State.Trial]);State.Time=0;State.Phase=9;return false;}
+  if(State.Phase==9&&State.Time>=.2f) {
     if(++State.Trial<2){State.Phase=0;State.Time=0;return false;}
     if(auto *PC=Cast<APlayerController>(V->GetController()))PC->SetViewTarget(V);
     if(State.Camera.IsValid())State.Camera->Destroy();State.Camera.Reset();State.Phase=99;

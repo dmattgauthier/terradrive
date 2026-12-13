@@ -87,6 +87,79 @@ float hi = remaining;
 return deformation + pinch * hi;
 """
 
+# Interpolate the unloaded mesh position so deposits rotate with the rubber
+# through deformation, including at UV seams and on individually molded lugs.
+FINISH = r"""
+FilmRoughness = DryRoughness;
+if (H4.z + H4.w == 0.0) return Tint;
+uint2 pair = uint2(H4.zw);
+float4 layer = float4(pair.x & 255u, pair.x >> 8, pair.y & 255u, pair.y >> 8) / 255.0;
+float coverage = dot(layer.xyz, float3(1,1,1));
+float3 ratio = layer.xyz / max(coverage, .001);
+float r = length(RestCM.xz);
+float wall = saturate((r - Shape.x) / max(Shape.y - Shape.x, 1.0));
+float shoulder = smoothstep(.44, .93, wall);
+// Tread faces wipe clean first. Clay and snow sit between the blocks.
+float recess = smoothstep(.09, .84, Shape.y-r) * shoulder;
+float3 p = RestCM;
+float2 plane = p.xz + p.y * float2(.73, -.62);
+float footprint = max(length(ddx(p)), length(ddy(p)));
+struct TireGrain {
+    float4 hash(float2 tile) {
+        float4 h = frac((tile.x + float4(0,1,0,1)) * .1031 +
+                        (tile.y + float4(0,0,1,1)) * .1379);
+        h *= h + 33.33;
+        return frac(h * (h + 7.31));
+    }
+    float noise(float2 uv) {
+        float4 h = hash(floor(uv));
+        float2 f = frac(uv);
+        f = f*f*(3.0-2.0*f);
+        return lerp(lerp(h.x,h.y,f.x), lerp(h.z,h.w,f.x), f.y) - .5;
+    }
+};
+TireGrain g;
+float blotch = g.noise(plane*.31) * (1-smoothstep(1.2,3.2,footprint));
+float crumb = g.noise((p.zx - p.y*.45)*1.38) * (1-smoothstep(.23,.76,footprint));
+float speck = g.noise(plane*5.0) * (1-smoothstep(.06,.21,footprint));
+float grain = .64*blotch + .44*crumb + .26*speck;
+float edge = smoothstep(.04,.64,wall + grain*.55);
+float deposit = .07 + .29*shoulder + .62*recess + grain;
+float residue = smoothstep(.24,.68,deposit + .23*(coverage-1));
+float mask = edge * saturate(coverage) * (.09+.91*residue) * (.43+.57*shoulder);
+float wet = layer.w * edge * saturate(.35+.74*shoulder+grain);
+float3 earth = lerp(float3(.125,.070,.037), float3(.048,.024,.012), layer.w);
+float3 solids = earth*ratio.x + float3(.49,.57,.64)*ratio.y + float3(.24,.157,.077)*ratio.z;
+float3 rubber = Tint * (1-.32*wet);
+FilmRoughness = lerp(lerp(DryRoughness,.28,wet),dot(ratio,float3(.67-.32*layer.w,.77,.91)),mask);
+return lerp(rubber, solids * (1+grain*.51), mask);
+"""
+
+def build_finish(material, local, vectors, color, rough):
+    position = EDIT.create_material_expression(material, unreal.MaterialExpressionVertexInterpolator, -520, 600)
+    if not EDIT.connect_material_expressions(local, '', position, 'VS'):
+        raise RuntimeError('Cannot interpolate tire position')
+    finish = EDIT.create_material_expression(material, unreal.MaterialExpressionCustom, 0, 200)
+    finish.set_editor_property('code', FINISH)
+    finish.set_editor_property('output_type', unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+    bindings = [('RestCM', position, ''), ('Shape', vectors['Shape'], 'RGBA'),
+                ('H4', vectors['H4'], 'RGBA'), ('Tint', color, 'RGB'), ('DryRoughness', rough, '')]
+    inputs = []
+    for pin, _, _ in bindings:
+        item = unreal.CustomInput()
+        item.set_editor_property('input_name', pin)
+        inputs.append(item)
+    finish.set_editor_property('inputs', inputs)
+    output = unreal.CustomOutput()
+    output.set_editor_property('output_name', 'FilmRoughness')
+    output.set_editor_property('output_type', unreal.CustomMaterialOutputType.CMOT_FLOAT1)
+    finish.set_editor_property('additional_outputs', [output])
+    for pin, source, channel in bindings:
+        if not EDIT.connect_material_expressions(source, channel, finish, pin):
+            raise RuntimeError('Cannot bind tire finish ' + pin)
+    connect(finish, '', material, unreal.MaterialProperty.MP_BASE_COLOR)
+    connect(finish, 'FilmRoughness', material, unreal.MaterialProperty.MP_ROUGHNESS)
+
 def connect(node, output, material, property_name):
     if not EDIT.connect_material_property(node, output, property_name):
         raise RuntimeError('Cannot connect tire material property ' + str(property_name))
@@ -107,8 +180,6 @@ def build_tire_carcass_materials(manifest):
         rough = EDIT.create_material_expression(material, unreal.MaterialExpressionScalarParameter, -330, 260)
         rough.set_editor_property('parameter_name', 'RubberRoughness')
         rough.set_editor_property('default_value', .92)
-        connect(color, 'RGB', material, unreal.MaterialProperty.MP_BASE_COLOR)
-        connect(rough, '', material, unreal.MaterialProperty.MP_ROUGHNESS)
 
         normal_texture = LIB.load_asset(NORMAL)
         if not normal_texture:
@@ -135,8 +206,10 @@ def build_tire_carcass_materials(manifest):
         deformation.set_editor_property('inputs', inputs)
         if not EDIT.connect_material_expressions(local, '', deformation, 'Local'):
             raise RuntimeError('Cannot bind tire mesh relative position')
+        vectors = {}
         for index, pin in enumerate(('Plane', 'Push', 'Shape', 'Rock', 'H0', 'H1', 'H2', 'H3', 'H4')):
             vector = EDIT.create_material_expression(material, unreal.MaterialExpressionVectorParameter, -710, -330 + 110*index)
+            vectors[pin] = vector
             vector.set_editor_property('parameter_name', 'Carcass' + pin)
             vector.set_editor_property('default_value', unreal.LinearColor(0, 0, 0, 0))
             vector.set_editor_property('use_custom_primitive_data', True)
@@ -144,6 +217,7 @@ def build_tire_carcass_materials(manifest):
             if not EDIT.connect_material_expressions(vector, 'RGBA', deformation, pin):
                 raise RuntimeError('Cannot bind tire ' + pin)
         connect(deformation, '', material, unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+        build_finish(material, local, vectors, color, rough)
         LIB.set_metadata_tag(material, 'TerraCarcassSignature', signature)
         EDIT.recompile_material(material)
         if not LIB.save_loaded_asset(material):
