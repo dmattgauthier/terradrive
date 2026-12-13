@@ -32,7 +32,7 @@ struct FTerraMeadow {
   TMap<FIntPoint,FPress> Pressed;
 
   static FIntPoint Cell(FVector P,float Width=Pitch){
-    return {FMath::FloorToInt(P.X/Width),FMath::FloorToInt(P.Y/Width)};
+    return {FMath::FloorToInt32(P.X/Width),FMath::FloorToInt32(P.Y/Width)};
   }
 
   bool Install(ATerraWorld& Park){

@@ -40,7 +40,7 @@ struct FStudy {
   FStudy(ATerraVehicle& V):Park(*V.Terrain),Car(V){}
 
   static FIntPoint Key(FVector P){
-    return {FMath::RoundToInt(P.X),FMath::RoundToInt(P.Y)};
+    return {FMath::RoundToInt32(P.X),FMath::RoundToInt32(P.Y)};
   }
   FVector Ground(float X,float Y)const{return FVector(X,Y,Park.Height(X,Y));}
   void Look(FVector Eye,FVector Aim,float Lens=55){
