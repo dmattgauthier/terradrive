@@ -37,12 +37,19 @@ const bounds=[
 ];
 for(let i=16;i<bytes.length;i+=9){
  const d=bytes.readFloatLE(i+4);
- assert.ok(Number.isFinite(d)&&d>=0&&d<.68);
+ assert.ok(Number.isFinite(d)&&d>=0);
  if(d===0)continue;
  ++wetCount;
  const k=(i-16)/9,x=Math.floor(k/1601)/2-400,y=(k%1601)/2-400;
  const bound=bounds.find(([,,,level,x0,x1,y0,y1])=>x>=x0&&x<=x1&&y>=y0&&y<=y1);
  assert.ok(bound,'liquid column outside mesh extents');
+ // West of the graded bog, the original ground at (-172,-51) is 2.4674 m.
+ // Compare deep samples against the independent continuous terrain instead
+ // of truncating the water at the old 68 cm test limit.
+ if(d>=.68){
+  assert.ok(x>=-173&&x<=-170&&y>=-55&&y<=-48&&bound[2]==='mud');
+  assert.ok(Math.abs(source.heightAt(-y,x)+d-bound[3])<.000001);
+ }
  assert.equal(source.biomeAt(-y,x),bound[2]);
  maxStageError=Math.max(maxStageError,Math.abs(bed(x,y)+d-bound[3]));
 }
@@ -71,6 +78,8 @@ for(const [name,role,biome,stage,x0,x1,y0,y1,lo,hi] of bounds){
   }
  }
  assert.ok(area>lo&&area<hi&&volume>90);
+ const expectedMax=biome==='mud'?stage-source.heightAt(51,-172):.45745223;
+ assert.ok(Math.abs(maximum-expectedMax)<.00001,'unexpected deepest column in '+name);
  assert.equal(exposed,0,'open sides in '+name);
  let meshArea=0,meshVolume=0;
  const positions=[null];
