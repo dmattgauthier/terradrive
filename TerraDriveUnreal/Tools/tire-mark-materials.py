@@ -20,10 +20,13 @@ def make_paved_skid():
     custom.set_editor_property('inputs', pins)
     uv = edit.create_material_expression(m, unreal.MaterialExpressionTextureCoordinate, -650, 100)
     ink = edit.create_material_expression(m, unreal.MaterialExpressionVertexColor, -650, 260)
-    if not (edit.connect_material_expressions(uv, '', custom, 'UV') and
-            edit.connect_material_expressions(ink, 'RGB', custom, 'Deposit') and
-            edit.connect_material_property(custom, '', unreal.MaterialProperty.MP_OPACITY)):
-        raise RuntimeError('Cannot bind tire mark vertex data')
+    if not edit.connect_material_expressions(uv, '', custom, 'UV'):
+        raise RuntimeError('Cannot bind tire mark coordinates')
+    # VertexColor exposes RGB on its unnamed output, as in body-ground-material.py.
+    if not edit.connect_material_expressions(ink, '', custom, 'Deposit'):
+        raise RuntimeError('Cannot bind tire mark deposit, taper and scrub')
+    if not edit.connect_material_property(custom, '', unreal.MaterialProperty.MP_OPACITY):
+        raise RuntimeError('Cannot bind tire mark opacity')
     for prop, value, y in [(unreal.MaterialProperty.MP_BASE_COLOR, .023, -360),
                            (unreal.MaterialProperty.MP_ROUGHNESS, .89, -210),
                            (unreal.MaterialProperty.MP_SPECULAR, .09, -60)]:
