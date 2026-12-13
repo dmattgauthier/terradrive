@@ -4,12 +4,16 @@ import fs from 'node:fs';
 import * as T from '../../TerraDrive-v1.13/dist/vendor/three.module.js';
 import {G580,G63} from './native-vehicles.mjs';
 import {prepareNativeVehicle} from './vehicle-realism.mjs';
-import {gClassCoachworkPoint} from './mercedes-gclass.mjs';
+import {gClassCoachworkPoint,GCLASS_REFERENCE_SPECS} from './mercedes-gclass.mjs';
 
 // The detailed standard-body fixture remains useful for the common donor
 // skins. Current portal variants have their own independently scaled probes
 // in validate-gclass-variants; do not apply old ride-height rays to them.
-const standardG63={...G63,name:'Standard G63 donor geometry fixture',gClassVariant:'standard',height:1.979,tireRadius:.3974,tireWidth:.295,tireSize:'295/40R22',rimDiameterInches:22,tireType:'road-performance'};
+const donor=GCLASS_REFERENCE_SPECS.g63;
+const standardG63={...G63,name:'Standard G63 donor geometry fixture',gClassVariant:'standard',
+  wheelbase:donor.wheelbase,trackFront:donor.trackFront,trackRear:donor.trackRear,
+  height:1.979,tireRadius:donor.tireRadius,tireWidth:donor.tireWidth,tireSize:donor.tireSize,
+  rimDiameterInches:22,tireType:'road-performance'};
 const rows=[];
 for(const spec of [G580,standardG63]){
   const {view,parts}=prepareNativeVehicle(spec),ev=spec.bodyStyle==='g580',tests=[];
