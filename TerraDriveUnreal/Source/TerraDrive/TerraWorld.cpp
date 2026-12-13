@@ -185,7 +185,7 @@ FTerraSample ATerraWorld::Sample(FVector P) const {
   FTerraSample S;
   S.Height = Height(P.X, P.Y);
   S.Displacement=(S.Height-BaseHeight(P.X,P.Y))/100;
-  S.RutDepth = FMath::Max(0.f,BaseHeight(P.X,P.Y)-S.Height)/100;
+  S.RutDepth = FMath::Max(0.f,-S.Displacement);
   S.Surface = SurfaceAt(P.X, P.Y);
   S.Normal = GroundNormal(P);
   static const float Mu[] = {.72, .98, .48, .36, .84, .58, .30},
@@ -207,16 +207,8 @@ FTerraSample ATerraWorld::Sample(FVector P) const {
   if(Bog>0){S.Mu=FMath::Lerp(S.Mu,.38f,Bog);S.Rolling=FMath::Lerp(S.Rolling,.14f,Bog);S.Softness=FMath::Lerp(S.Softness,.98f,Bog);}
   // Thin soil at a rock/pavement edge cannot excavate the rigid substrate.
   if(S.Surface==1||S.Surface==4){S.Softness=0;S.MaxSink=0;}
-  if (N) {
-    int I = FMath::Clamp(FMath::RoundToInt((P.X / 100 - Origin) / Step), 0,
-                         N - 1),
-        J = FMath::Clamp(FMath::RoundToInt((P.Y / 100 - Origin) / Step), 0,
-                         N - 1);
-    // A zero source depth means dry ground, not a water plane at its old
-    // surface. Ruts only deepen water that actually existed before excavation.
-    const float StandingWater=Water[I*N+J];
-    S.Water=StandingWater>0 ? FMath::Max(0.f,100*StandingWater+BaseHeight(P.X,P.Y)-S.Height):0.f;
-  }
+  const float Stage=StandingLevel(P.X,P.Y);
+  S.Water=Stage>0?FMath::Max(0.f,Stage-S.Height):0.f;
   FIntPoint K(FMath::FloorToInt(P.X / TileCM), FMath::FloorToInt(P.Y / TileCM));
   const auto *T = Detail.Find(K);const auto *Cached=T?nullptr:SoilCache.Find(K);
   if (T||Cached) {
@@ -1220,6 +1212,8 @@ void ATerraWorld::LoadScenery() {
     C->SetCullDistances(Solid?8000:3500,Solid?22000:11000);
     if(O->GetStringField(TEXT("asset")).StartsWith(TEXT("native_boulder")))C->SetMaterial(0,Materials[4]);
     C->RegisterComponent();Scenery.Add(C);
+    const FString Asset=O->GetStringField(TEXT("asset"));
+    if(Asset==TEXT("native_deep_mud_water")||Asset==TEXT("native_willow_ford"))BindWater(C);
     for(auto I:O->GetArrayField(TEXT("instances"))){
       auto A=I->AsObject();const auto Q=A->GetArrayField(TEXT("q"));
       FVector Position=Vec(A->GetArrayField(TEXT("p")));
@@ -1340,6 +1334,7 @@ void ATerraWorld::Tick(float Dt) {
   Super::Tick(Dt);
   if (!Ready)
     return;
+  UpdateWakes(Dt);
   ++SoilWorldTick;
   UpdateSky(Dt);
   UpdateMeadow();
@@ -1449,6 +1444,7 @@ FTerraSoilCollisionStats ATerraWorld::SoilCollisionStats() const {
   return Stats;
 }
 void ATerraWorld::ResetSoil() {
+  ClearWakes();
   // Only chunks with fine-surface cutouts need restoring. Recreating every
   // untouched chunk launches thousands of redundant collision cooks.
   TSet<FIntPoint> Restore;

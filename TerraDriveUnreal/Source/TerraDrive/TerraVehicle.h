@@ -206,6 +206,13 @@ public:
   float BodyGroundSlidingFriction=.10f,BodyGroundStaticFriction=.12f;
   int BodyGroundContactCount=0;
   float RouteTime = 0, LastTireForceN = 0;
+  struct FFordReadback {
+    float UpliftN=0,WheelUpliftN=0,BodyUpliftN=0,DragW=0,ImmersionM=0;
+    float TorqueLoss=0;
+    float SpinNm[MaxWheels]={};
+    int WetWheels=0;
+  };
+  FFordReadback Ford;
   FString RouteStatus;
   int SprayEmitted = 0, SprayExpired = 0;
   int SprayKindEmitted[6]={};
@@ -366,6 +373,9 @@ private:
   bool PrepareDamageMesh();
   bool TireCarcassEnabled=true;
   float TireSectionWidth(int Wheel) const;
+  float CabinWater=0;
+  void SimulateFording(float Dt);
+  float WaterAtIntake() const;
   void SetTireCarcassVisual(int Wheel,const FVector& Normal,float PlaneDistanceCM,float DeflectionM,bool ConformToTerrain=false);
   void RefreshGarageTirePose();
   struct FPanelImpact {

@@ -6,6 +6,8 @@
 #include "../Source/TerraDrive/TerraUpgrades.h"
 #include "../Source/TerraDrive/TerraContact.h"
 #include "../Source/TerraDrive/TerraUnits.h"
+#include "../Source/TerraDrive/TerraFord.h"
+#include "../Source/TerraDrive/TerraWetPavement.h"
 #include "../Source/TerraDrive/TerraDriving.h"
 #include "../Source/TerraDrive/TerraRoadLoad.h"
 #include "../Source/TerraDrive/TerraRollCoupling.h"
@@ -1402,6 +1404,91 @@ int main(){
                 "brakes hold a slope through only the loaded tires, and still slide when available grip is insufficient");
             check(bounded,"slope holding never creates friction beyond the loaded tire budget");
         }
+    }
+    {
+        using namespace TerraWetRoad;
+        check(FilmMM(false,1,1)==0&&FilmMM(true,0,1)==0&&FilmMM(true,1,.80f)==0,
+              "no rain film on dry, unsealed or steep ground");
+        const float film=FilmMM(true,1,1);
+        check(film==2&&FilmMM(true,.5f,1)==1,"film scales with the sealed fraction");
+        check(Retention(film,20/3.6f,0)==1&&std::abs(Retention(film,100/3.6f,0)-.8715f)<1.e-6f,
+              "2 mm wet-asphalt adhesion endpoints");
+        check(std::abs(Retention(film,80/3.6f,0)-.9196875f)<1.e-6f&&
+              std::abs(Retention(1,80/3.6f,0)-.95984375f)<1.e-6f,
+              "film speed and transition coverage applied once");
+        float Last=1;
+        for(int speed=0;speed<=70;++speed){
+            const float k=Retention(film,speed,0);
+            check(k<=Last&&k>=.87149f&&Retention(0,speed,0)==1&&
+                  std::abs(k-Retention(film,speed*.6f,speed*-.8f))<1.e-6f&&k==Retention(film,-speed,0),
+                  "bounded wet penalty along any heading, dry surface unchanged");
+            Last=k;
+        }
+        const auto Roll=Spray(2,.205f,20,3000),Wide=Spray(2,.35f,20,3000);
+        check(Spray(0,.205f,20,3000).Rate==0&&Spray(2,.205f,0,3000).Rate==0&&
+              Spray(2,.205f,20,0).Rate==0,"water throws require load, film and motion");
+        check(Roll.Kind==1&&Roll.Rate>0&&Wide.Rate>Roll.Rate&&Spray(2,.205f,-20,3000).Rate==Roll.Rate,
+              "wider tires lift more spray in either direction");
+    }
+    {
+        using namespace TerraFord;
+        const double r=.41,h=.206,w=.248,pi=std::acos(-1.);
+        check(DiskArea(r,-r)==0&&std::abs(DiskArea(r,0)-pi*r*r*.5)<1.e-10,
+              "dry and half submerged circular sections");
+        const auto half=Wheel(r,h,w,-r,0),full=Wheel(r,h,w,-r,r);
+        check(std::abs(half.UpliftN()*2-full.UpliftN())<1.e-6&&std::abs(full.UpliftN()-885.77636)<.001,
+              "immersed tire displaces the annulus and the occupied part of the rim");
+        check(Wheel(r,h,w,-2,-r).Volume==0&&Wheel(r,h,w,r,2).Volume==0&&
+              Wheel(r,h,w,.2,.1).Volume==0,"clear of water or solid ground above the waterline");
+        check(std::abs(Wheel(r,h,w,-r,-.085).Volume+Wheel(r,h,w,-.085,0).Volume-half.Volume)<1.e-10,
+              "the bed subtracts the buried circular segment");
+        check(std::abs(Wheel(r,h,w*2,-r,0).Volume-2*half.Volume)<1.e-10&&
+              std::abs(half.Front-r*w)<1.e-12&&half.Side>half.Front,
+              "width scales volume and frontal area, broadside load uses the disk");
+        check(Wheel(r,h,w,-r,0,true).UpliftN()<half.UpliftN(),"open track is not an air-filled tire");
+        double previous=0;
+        for(int i=0;i<=60;++i){
+            const double depth=r*2*i/60;
+            const auto shape=Wheel(r,h,w,-r,depth-r);
+            check(std::isfinite(shape.Volume)&&shape.Volume>=previous&&shape.Volume<=full.Volume+1.e-12,
+                  "immersed volume increases with water column and remains bounded");
+            previous=shape.Volume;
+        }
+        check(WaterDrag(0,half.Front,.88,500,.016)==0&&WaterDrag(15,0,1,500,.016)==0,
+              "no resistance in still water at rest or without immersion");
+        for(double initial:{-18.,-6.,3.,30.,48.}){
+            for(int hz:{20,30,60,120}){
+                double v=initial;
+                for(int j=0;j<hz;++j){
+                    const double force=WaterDrag(v,.31,1.1,275,1./hz);
+                    v+=force/(275*hz);
+                }
+                const double exact=initial/(1+.5*Density*.31*1.1*std::abs(initial)/275.);
+                check(std::abs(v-exact)<1.e-9&&v*initial>0&&std::abs(v)<std::abs(initial),
+                      "quadratic water drag matches closed-form velocity over one second");
+            }
+        }
+        const double block=Shell(1.1,1,.1,1.,1.).UpliftN();
+        check(std::abs(block-1077.16)<.1&&Shell(2,.5,.2,.4,1.).UpliftN()<block,
+              "partially flooded body displaces less than a sealed volume");
+        check(BodyCd(0,1)==0&&BodyCd(.55,1.42)>1.3&&BodyCd(.55,1.42)<1.7&&BodyCd(.55,8.)>=1.1,
+              "estimated broadside drag stays within flume coefficient ranges");
+        for(int hz:{20,30,60,120}){
+            double upright=0,tipped=0;
+            for(int j=0;j<10*hz;++j){
+                upright=Vent(upright,1.,1.,1./hz);tipped=Vent(tipped,1.,0.,1./hz);
+            }
+            check(std::abs(upright-(1-std::exp(-10./32.)))<1.e-10&&tipped>upright&&tipped<=1.,
+                  "loss of trapped air follows elapsed immersion and attitude");
+            check(Vent(tipped,0,1,10)<.20,"draining after exit restores the air volume");
+        }
+        const Node n[9]={{3.15,.03},{100,77},{3.20,0},{100,77},{100,77},{100,77},
+                         {3.21,0},{100,77},{3.28,0}};
+        const auto stage=[&](double x,double y){return Level(x,y,3,0,.5,[&](int k){return n[k];});};
+        check(std::abs(stage(.2,.2)-3.18)<1.e-7&&stage(.58,.04)==0&&stage(.04,.53)>0,
+              "triangle-clipped water uses ground seam, metre nodes and Unreal row order");
+        check(stage(.71,.7)==0&&stage(-.1,0)==0&&stage(1,.5)==0,
+              "dry triangle and outside grid stay dry after ruts");
     }
     check(TerraSim::SupportedBrakeMass(2250,0,20000)==0,"an unloaded tire supplies no slope holding force");
     check(TerraSim::SupportedBrakeMass(2250,0,0)==0,"an airborne vehicle receives no artificial brake support");

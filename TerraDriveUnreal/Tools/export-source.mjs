@@ -28,7 +28,8 @@ import {addTerrainChallenges} from './terrain-challenges.mjs';
 import {geometryText} from './vehicle-fidelity.mjs';
 import {applySlateRimExtension,applySlateRimPilot,applySlateRimWorkings} from './slate-rim-pilot.mjs';
 import {refineRockPlacements} from './rock-fidelity.mjs';
-import {DEEP_MUD,deepMudWaterAsset,adventureRoutes} from './deep-mud.mjs';
+import {DEEP_MUD,adventureRoutes} from './deep-mud.mjs';
+import {fillBasins} from './standing-water.mjs';
 import {OffroadWorld} from '../../TerraDrive-v1.13/dist/src/world.js';
 import {createTrackModule} from '../../TerraDrive-v1.13/dist/src/track-view.js';
 import {SURFACE_RESPONSE_PROFILES} from '../../TerraDrive-v1.13/dist/src/surface-response.js';
@@ -236,7 +237,6 @@ for(let i=0;i<3;++i){
 const environment=environmentModels(terrain,routes,terrain.zones),scans=scannedEnvironment(root,terrain,routes),trail=quarryTrail(terrain,scans,quarry.base);routes.push(trail.route);
 routes.push(...adventureRoutes(terrain));
 const fab=fabScenery(root,terrain,routes,quarry.base),rockFidelity=refineRockPlacements(terrain,scans,environment,fab);
-const mudWater=deepMudWaterAsset(terrain);environment.assets.push(mudWater);environment.placements.push(mudWater.placement);
 environment.assets.push(...scans.assets);environment.placements.push(...scans.placements);for(const a of environment.assets)exportObj(a.name,a.group);
 const trailDistance=p=>Math.min(...trail.samples.map(s=>Math.hypot(s.x*100-p[0],s.y*100-p[1])));
 for(let i=trees.length-1;i>=0;--i)if(trailDistance(trees[i].p)<340+trees[i].radius){
@@ -288,6 +288,7 @@ applySlateRimPilot(manifest,field);
 applySlateRimExtension(manifest,field);
 addTerrainChallenges(manifest,field);
 applySlateRimWorkings(manifest,field);
+fillBasins(manifest,field,exportObj);
 // Fit the exact exported coachwork before publishing either manifest.
 await bakeTireFits(root,manifest);
 addRanges(manifest,field,exportObj);

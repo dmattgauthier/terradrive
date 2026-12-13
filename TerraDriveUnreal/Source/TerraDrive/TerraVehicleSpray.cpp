@@ -1,5 +1,6 @@
 #include "TerraVehicle.h"
 #include "TerraSpray.h"
+#include "TerraWetPavement.h"
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -13,6 +14,10 @@ void ATerraVehicle::UpdateSpray(float Dt) {
     const bool Loose=Terrain->IsLooseGround(W.Contact);
     const bool Grass=(W.Ground.Surface==0||W.Ground.Surface==3)&&Terrain->VegetationCoverage(W.Contact)>.2f;
     auto R=TerraSpray::Evaluate(W.Ground.Surface,Loose,Grass,W.Ground.Water*.01f,W.Load,W.Slip,W.Omega*Radius,W.LongSpeed,Driven);
+    if(W.Ground.Surface==1&&Terrain->Rain&&!Tracks){
+      const float Film=TerraWetRoad::FilmMM(true,W.Ground.PavementCoverage,W.Ground.Normal.Z);
+      R=TerraWetRoad::Spray(Film,TireSectionWidth(I),W.LongSpeed,W.Load);
+    }
     if(W.Constructed&&W.Ground.Surface==4)continue;
     SprayBudget[I]+=Dt*R.Rate;const int Count=FMath::FloorToInt(SprayBudget[I]);SprayBudget[I]-=Count;
     for(int J=0;J<Count&&Parcels.Num()<900;++J){

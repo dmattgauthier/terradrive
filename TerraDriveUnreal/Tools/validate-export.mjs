@@ -6,6 +6,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {Terrain} from './native-terrain.mjs';
 import {makePerimeterTrail,perimeterMask} from './perimeter-trail.mjs';
+import {waterColumn} from './floodplain.mjs';
 import {terrainChallengeRelief,terrainChallengeSurface} from './terrain-challenges.mjs';
 import {inQuarry} from './offroad-courses.mjs';
 import {slateRimWorkingProfile} from './slate-rim-pilot.mjs';
@@ -55,7 +56,10 @@ assert.ok(data.fabScenery.groups.reduce((sum,g)=>sum+g.instances.length,0)>100);
 assert.equal(b.readUInt32LE(0),0x54445256);assert.equal(b.readUInt32LE(4),1601);
 assert.equal(b.length,16+1601*1601*9);
 const terrain=new Terrain(),perimeter=makePerimeterTrail((x,y)=>terrain.heightAt(-y,x));let maxError=0;
-const expectedHeightAt=(x,y,at,surface=b[at+8])=>perimeter.grade(x,y,terrain.heightAt(-y,x),surface,b.readFloatLE(at+4))+terrainChallengeRelief(x,y);
+const expectedHeightAt=(x,y,at,surface=b[at+8])=>{
+ const h=terrain.heightAt(-y,x);
+ return perimeter.grade(x,y,h,surface,waterColumn(x,y,h))+terrainChallengeRelief(x,y);
+};
 const workingsAt=slateRimWorkingProfile(data);
 for(let i=0;i<1000;i++){
  const row=(i*383+19)%1601,col=(i*701+31)%1601,offset=16+(row*1601+col)*9;
@@ -65,7 +69,7 @@ for(let i=0;i<1000;i++){
  const expectedHeight=expectedHeightAt(z,-x,offset,surface)+(working?.relief??0);
  maxError=Math.max(maxError,Math.abs(b.readFloatLE(offset)-expectedHeight));
  assert.equal(b[offset+8],working?.relief>.41&&working.rock>.65?4:surface);
- assert.ok(Math.abs(b.readFloatLE(offset+4)-s.waterDepth)<1e-5);
+ assert.ok(Math.abs(b.readFloatLE(offset+4)-waterColumn(z,-x,expectedHeight))<1e-5);
 }
 assert.ok(maxError<1e-4);assert.equal(data.vehicles.length,12);assert.equal(data.zones.length,9);
 // Existing garage IDs retain their positions; new reference models append.

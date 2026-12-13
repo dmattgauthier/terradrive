@@ -4,7 +4,8 @@ import {copperDunes} from './copper-dunes.mjs';
 import {Terrain as BrowserTerrain} from '../../TerraDrive-v1.13/dist/src/terrain.js';
 import * as T from '../../TerraDrive-v1.13/dist/vendor/three.module.js';
 import {QUARRY_TRAIL_POINTS} from './quarry-trail.mjs';
-import {deepMudWeight,deepMudHeight,DEEP_MUD} from './deep-mud.mjs';
+import {deepMudWeight,deepMudHeight} from './deep-mud.mjs';
+import {formBank,waterColumn} from './floodplain.mjs';
 export class Terrain extends BrowserTerrain {
  constructor(){
   super();
@@ -29,6 +30,7 @@ export class Terrain extends BrowserTerrain {
   let original=super.heightAt(x,z);const px=z,py=-x;
   if(this.duneOffset&&px<60&&py< -110)return original+this.duneOffset(px,py);
   if(px> -149&&px< -65&&py> -77&&py< -25)original=deepMudHeight(px,py,original);
+  original=formBank(px,py,original);
   if(!this.gradeLine||px<70||px>300||py< -375||py> -140)return original;
   let best=Infinity,grade=original,along=0,index=0;
   for(let i=1;i<this.gradeLine.length;i++){
@@ -47,10 +49,10 @@ export class Terrain extends BrowserTerrain {
  }
  sample(x,z){
   const sample=super.sample(x,z);
-  const wet=deepMudWeight(z,-x);
-  if(wet>0){
-   sample.height=this.heightAt(x,z);sample.surface='mud';
-   sample.waterDepth=Math.max(sample.waterDepth||0,(DEEP_MUD.waterLevel-sample.height)*wet);
+  if((z>=70&&z<=226&&x>=-84&&x<=36)||(z>=-184&&z<=-46&&x>=1&&x<=95)){
+   sample.height=this.heightAt(x,z);
+   if(deepMudWeight(z,-x)>0)sample.surface='mud';
+   sample.waterDepth=waterColumn(z,-x,sample.height);
   }
   const onDune=sample.surface==='sand'&&this.duneOffset;
   if(!onDune&&(!this.gradeLine||z<70||z>300||x<140||x>375))return sample;

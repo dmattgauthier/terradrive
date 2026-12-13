@@ -1,6 +1,7 @@
 import * as T from '../../TerraDrive-v1.13/dist/vendor/three.module.js';
 import {QUARRY_TRAIL_POINTS} from './quarry-trail.mjs';
 import {deepMudWeight} from './deep-mud.mjs';
+import {formBank} from './floodplain.mjs';
 import {inQuarry} from './offroad-courses.mjs';
 
 // Native X/Y metres. Each control point belongs to the next signed sector.
@@ -99,7 +100,10 @@ export function makePerimeterTrail(heightAt) {
     if (p.sector===7||p.sector===9) relief+=.31*Math.sin(s*.57)*Math.sin(side*.76)*(.65+.35*Math.cos(s*.19));
     const shape=-.022*Math.abs(side)+phase*relief;
     const edge = .17*Math.exp(-((p.distance-4.6)**2)/2.6)*(.65+.35*phase*Math.sin(s*.39));
-    return original+mask*clamp(p.grade+shape+edge-original,-1.4,1.4);
+    // Blend out of the graded lane as it enters water, with no 6 cm
+    // step at the first fully submerged sample. Do not dig through a rim.
+    const cut=mask*(1-smoothstep(water,0,.06))*clamp(p.grade+shape+edge-original,-1.4,1.4);
+    return cut<0?Math.min(original,formBank(x,y,original+cut)):original+cut;
   }
   return {samples,lengthM,locate,grade};
 }

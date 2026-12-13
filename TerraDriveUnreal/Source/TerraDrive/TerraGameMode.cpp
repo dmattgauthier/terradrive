@@ -53,6 +53,7 @@
 #include "TerraInterfaceValidation.h"
 #include "TerraRutValidation.h"
 #include "TerraRutTransitionValidation.h"
+#include "TerraFordValidation.h"
 #include "TerraPerimeterValidation.h"
 #include "TerraHabitatValidation.h"
 #include "TerraChallengeValidation.h"
@@ -321,6 +322,9 @@ void ATerraGameMode::Tick(float Dt) {
   if(FParse::Param(FCommandLine::Get(),TEXT("TerraSprayOnly"))){
     if(TerraSprayValidation::Tick(V,Dt,Check,Capture))FinishValidation();
     return;
+  }
+  if(Stage==0&&FParse::Param(FCommandLine::Get(),TEXT("TerraTransitionsOnly"))){
+    if(!TerraFordValidation::Tick(V,Dt,Check,Capture))return;
   }
   if(FParse::Param(FCommandLine::Get(),TEXT("TerraRutTransitionOnly"))){
     if(TerraRutTransitionValidation::Tick(V,Dt,Check,Capture))FinishValidation();

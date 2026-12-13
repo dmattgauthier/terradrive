@@ -6,6 +6,7 @@
 #include "TerraCenter.h"
 #include "TerraMonsterMass.h"
 #include "TerraTandem.h"
+#include "TerraWetPavement.h"
 #include "TerraDriving.h"
 #include "TerraRoadLoad.h"
 #include "Camera/CameraComponent.h"
@@ -210,6 +211,8 @@ void ATerraVehicle::SelectVehicle(int Index, bool StoreCurrentProfile) {
   if (!Terrain || !Terrain->Data)
     return;
   auto &List = Terrain->Data->GetArrayField(TEXT("vehicles"));
+  CabinWater=0;
+  Ford={};
   const int PreviousRoute = RouteIndex;
   Terrain->BreakTireMarks();
   if(StoreCurrentProfile&&Spec.IsValid()&&Initialized){
@@ -382,6 +385,9 @@ void ATerraVehicle::TeleportZone(int Index) {
   FVector P =
       Terrain->Spawns[Zone] + FVector(0, 0, CG * 100 + 12 + Tuning.Lift * 100 + (Radius-Number(TEXT("tireRadius"),.42f))*100);
   Chassis->SetPhysicsLinearVelocity(FVector::ZeroVector);
+  // A running gear change can be requested before the next physics tick.
+  // Keep the cached speed in sync with the vehicle we just stopped.
+  Speed=0;
   Chassis->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector);
   Gear=0;ResetDriveMemory();
   SetActorLocationAndRotation(P, FRotator::ZeroRotator, false, nullptr,
@@ -821,7 +827,7 @@ void ATerraVehicle::Simulate(float Dt) {
   // The wheel limiter supplies just enough torque to balance tire reaction
   // at redline. A cut from the previous tick alternated drive and coasting.
   if(!HasPropulsionEnergy())TotalTorque=0;
-  const float WaterDepth=Terrain->Sample(GetActorLocation()).Water/100;
+  const float WaterDepth=WaterAtIntake();
   TotalTorque*=1-FMath::Clamp((WaterDepth-Tuning.WaterDepth)*1.1f,0.f,.65f);
   if (Tracks && FMath::Abs(Speed) > 12)
     TotalTorque = 0;
@@ -920,7 +926,10 @@ void ATerraVehicle::Simulate(float Dt) {
     const float StaticLoad=Mass*9.81f*AxleLoadFraction(I/2)*.5f;
     const float Placard=Number(Front?TEXT("stockPSIFront"):TEXT("stockPSIRear"),Number(TEXT("stockPSI"),35));
     const auto Air=TerraSim::EvaluateTirePressure(WheelPressure(I),Placard,StaticLoad,Number(TEXT("mass"),2100)*9.81f*AxleLoadFraction(I/2)*.5f,Speed,W.Ground.Softness,Tracks);
-    const float BaseGrip=TerraSim::TerrainGrip(W.Ground.Mu,W.Load,StaticLoad,Placard,Placard,
+    const float RoadFilm=Tracks?0.f:TerraWetRoad::FilmMM(
+        Terrain->Rain,W.Ground.PavementCoverage,W.Ground.Normal.Z);
+    const float BaseGrip=TerraWetRoad::Retention(RoadFilm,W.LongSpeed,W.LateralSpeed)*
+        TerraSim::TerrainGrip(W.Ground.Mu,W.Load,StaticLoad,Placard,Placard,
         W.Ground.MaxSink>0,Tracks,W.Ground.Packing,W.Slip,W.Ground.Water/100,W.LongSpeed)*Tuning.Grip*
         (Tracks?TerraSim::TrackGripScale(W.Ground.SnowCoverage):1.f);
     const float Sealed=Tracks?0.f:W.Ground.PavementCoverage;
@@ -1021,6 +1030,8 @@ void ATerraVehicle::Simulate(float Dt) {
     FrontBrakeShare=TerraSim::FrontServiceBrakeShare(Speed,BrakeDemandG,GripForce/(Mass*9.81f),FrontWeight,RideCG,SteeringSpan,Count);
   }
   float Stiffness[MaxWheels]={}, Drag[MaxWheels]={}, Lateral[MaxWheels]={}, LongLimit[MaxWheels]={};
+  SimulateFording(Dt);
+  Ford.TorqueLoss=FMath::Clamp((WaterDepth-Tuning.WaterDepth)*1.1f,0.f,.65f);
   float PassiveDrag[MaxWheels]={}, BrakeDrag[MaxWheels]={}, RegenRequest[MaxWheels]={};
   for(int I=0;I<Count;++I){
     auto &W=WheelState[I];
@@ -1045,6 +1056,12 @@ void ATerraVehicle::Simulate(float Dt) {
       Coast.Rolling(Speed,Number(TEXT("mass"),2100),W.Ground.PavementCoverage,W.Ground.Rolling);
     PassiveDrag[I]=(Rolling+Rut+Air.RollingCoefficientAdd)*W.Load*R+EngineBrake;
     Drag[I]=PassiveDrag[I]+BrakeDrag[I];
+    // Account for the water in both total resistance and the part ABS
+    // cannot release. A tire above the bed can still be turning in water.
+    if(Ford.SpinNm[I]>0){
+      PassiveDrag[I]+=Ford.SpinNm[I];
+      Drag[I]+=Ford.SpinNm[I];
+    }
     const float Limit=W.Grip*W.Load,SideLimit=W.SideGrip*W.Load;
     const float LateralRate=W.Load*5.5f*W.CorneringResponse/FMath::Max(2.f,FMath::Abs(W.LongSpeed));
     const float LateralResponse=1+LateralRate*Dt*TerraSim::ContactCoupling/Share;
@@ -1309,8 +1326,6 @@ void ATerraVehicle::Simulate(float Dt) {
         W.LastSoil=SoilPoint;W.LastSoilForward=SoilForward;
         W.LastSoilLoad=W.SoilLoad;W.LastSoilSlip=W.SoilSlip;W.SoilConnected=true;
       }
-      const float Water=W.Ground.Water/100;
-      if (Water>.01f) Chassis->AddForceAtLocation((-W.PointVelocity*Water*260+FVector::UpVector*Water*350)*100,W.Contact);
     }
     if(!W.ContactValid||W.Load<50||W.Constructed)W.SoilConnected=false;
     if(W.ContactValid&&!Overturned&&!Tracks){
