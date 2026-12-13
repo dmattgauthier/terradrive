@@ -1,6 +1,24 @@
 # Native vehicle verification
 
-This report accompanies the [vehicle reference and fitting notes](reference-coachwork.md). The Windows package uses the geometry, material recipes and C++ at the revision below. The original binary predates the validation-only changes and the standard donor correction described below.
+This report accompanies the [vehicle reference and fitting notes](reference-coachwork.md).
+
+## PR #23 review fixes
+
+The Win64 Development build used revision `99c674d25432c79e3e2c3529840f592d661f9c0d` (Git tree `TerraDriveUnreal` at `e118b6f72e4d162bedc7d3d7fe328aad7fe37e05`). Executable SHA-256 was `41c9194efed5ce2252d11e1ddd45d6c3f3c14c84a07461b0b5292d59fc7df6d3`. All five cooked package files matched the original package by SHA-256. Only the executable and build metadata changed in the isolated test copy.
+
+- **RainGlass** passed 102 checks. Vertex distance alone missed the interior of the 6×6 rear window. Selecting glass triangles by closest point produced 11.9113 cm² of projected fracture triangles spanning the center of the pane after a 9 m/s strike.
+- **Cockpit** passed 250 checks. The factory POWER gauges previously stayed at zero with a gasoline engine installed. From rest at 60% throttle, peak readings were 19.82% for the HUMMER (stage 1) and 51.62% for the G 580 (stage 2). Both tracked delivered wheel power divided by installed rated power within 0.2 percentage points. The charge arcs stayed off.
+- **Interface** passed the same 170 checks through both `verify-energy.ps1` and `verify-fidelity.ps1`. Both now require the four rear steering binding checks. On the new report, `test-interface-coverage.ps1` rejected a 166-row sample and a 170-row sample with one binding check replaced by a duplicate.
+- **Damage** passed 294 checks across 12 vehicles with 57 verified captures. The coverage test rejected all three corrupted reports.
+- **EnergyLock** initially passed 134 of 135 checks. The preserved failure shows a version 6 fixture containing 14 upgrade slots per car. The corrected fixture uses nine cars with 13 slots each, removes the newer fuel fields and checks that distinct engine stages survive migration. The save loader is unchanged.
+
+Only `TerraEnergyLockValidation.cpp` changed for the rerun at `b895f8d84556274a2bb29446163b4cf7fc488f3d` (Git tree `TerraDriveUnreal` at `aa79ac415793af235b8b39e7807417b0858163f2`). EnergyLock passed all 135 checks on executable SHA-256 `50c4b0ac4dac64e3f17170322a90bcce2aac42b8c264a5c6f0c9833f1e9438f9`. The other four suites ran on the first executable.
+
+These five suites passed 951 checks counting Interface once. Runs were serial, offscreen and bounded with isolated settings, a 14 or 20 FPS cap and a 77 °C guard. Peak GPU temperature was 58.15 °C. Four player files retained their original hashes. These runs establish functional behavior only. The original 15-suite results below are historical.
+
+## Original vehicle package
+
+The original binary predates the review fixes, validation changes and standard donor correction.
 
 | Package input or output | Git ID or SHA-256 |
 | --- | --- |
