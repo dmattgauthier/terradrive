@@ -132,7 +132,7 @@ bool Tick(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bool,float)
         double Gap=0;
         const bool Seated=Installed(V,Side,Gap);
         Test(Side?TEXT("left emitter in cooked section"):TEXT("right emitter in cooked section"),Seated,Gap);
-        const auto* Beam=V->DippedBeams[Side].Get();
+        auto* const Beam=V->DippedBeams[Side].Get();
         const auto* Mask=Beam->GetMaterial(0);
         Aim&=Mask&&Mask->GetName()==(Run.Car==11?TEXT("Native_DippedLeft"):TEXT("Native_DippedRight"))&&
              Beam->Intensity==V->BeamIntensity&&Beam->Intensity>0&&Beam->OuterConeAngle==35.f&&
