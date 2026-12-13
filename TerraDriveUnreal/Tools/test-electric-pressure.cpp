@@ -1,5 +1,8 @@
 #include "../Source/TerraDrive/TerraElectric.h"
+#include "../Source/TerraDrive/TerraDriving.h"
 #include "../Source/TerraDrive/TerraPressure.h"
+#include "../Source/TerraDrive/TerraTireCarcass.h"
+#include "../Source/TerraDrive/TerraAxleAir.h"
 #include "../Source/TerraDrive/TerraSimCore.h"
 #include "../Source/TerraDrive/TerraContact.h"
 #include <algorithm>
@@ -107,6 +110,57 @@ int main() {
     Check(two.Axle[0]>0&&two.Axle[1]>0&&two.Wheel[0]==0&&two.Wheel[3]==0,"dual motors retain a mechanical differential within each axle");
     Check(fourIndependent.Axle[0]==0&&fourIndependent.Axle[1]==0&&fourIndependent.Wheel[0]>0&&fourIndependent.Wheel[3]>0,
         "quad motors drive each wheel without imposing shared axle angular speed");
+    {
+        auto suv=FactoryElectricConfig(3,618931,15592,13.26f,16000);
+        suv.RearReduction=10.49f;
+        const float speed[]={63,63,63,63};
+        auto drive=ElectricDriveTorque(suv,zero,1,1);
+        Check(Near(TotalTorque(drive),15592,.01f)&&Near(drive.Axle[0]/drive.Wheel[2],13.26f/10.49f),
+            "equal shaft peaks are scaled to the two different axle ratios");
+        drive=ElectricDriveTorque(suv,speed,1,1);
+        Check(Near(drive.MotorRPM[0],63*13.26f*60/6.28318531f,.01f)&&
+              Near(drive.MotorRPM[2],63*10.49f*60/6.28318531f,.01f),
+            "each drive reports the actual motor speed at the same wheel speed");
+        Check(Near(drive.MechanicalPowerW,suv.PowerW*suv.Efficiency,1),
+            "one front and two rear motors share the same total power envelope");
+        suv.NormalBaseOmega=70*.44704f/.4421f*10.49f;
+        const auto normal=ElectricDriveTorque(suv,zero,1,1);
+        Check(TotalTorque(normal)>9010&&TotalTorque(normal)<9060&&
+            Near(normal.Axle[0]/normal.Wheel[2],13.26f/10.49f),
+            "normal-mode shaft current bounds drive torque before peak power");
+        for(float mph:{12.f,44.f,55.f,69.f,70.f,80.f}){
+            const float w=mph*.44704f/.4421f,wheels[]={w,w,w,w};
+            const auto d=ElectricDriveTorque(suv,wheels,1,1);
+            const float fraction=d.MechanicalPowerW/(suv.PowerW*suv.Efficiency);
+            Check(fraction>0&&fraction<1.00001f&&(mph<70?fraction<.9999f:fraction>.9999f),
+                "only the front motor reaches its power limit before 70 mph");
+        }
+        suv.TopMph=106;
+        Check(suv.RoadLimit(true)==106&&suv.RoadLimit(false)==106,"a single-speed SUV has one road limit");
+        auto wagen=FactoryElectricConfig(4,432000,13711.92f,12.4f,16000);
+        wagen.TopMph=112;wagen.LowMph=53;
+        for(int sign : {-1,1})for(bool low : {true,false})for(float radius : {.3915f,.475f}){
+            const float mph=low?53.f:112.f,gear=low?2.f:1.f,v=mph*.44704f;
+            const float w=sign*v/radius;
+            const float split[]={w*.91f,w*.97f,w,w*1.02f};
+            Check(wagen.RoadLimit(low)==mph,"speed limit follows the selected range");
+            const float demand=RoadGovernor(v*sign,sign,wagen.RoadLimit(low));
+            Check(ChannelMagnitude(ElectricDriveTorque(wagen,split,demand,sign,gear))==0,
+                "the governor also closes the slower motors at the vehicle limit");
+            Check(ChannelMagnitude(ElectricRegen(wagen,split,1,0,1,gear))>0,
+                "road-speed limiting leaves regenerative torque available");
+            Check(RoadGovernor(v*sign,-sign,wagen.RoadLimit(low))==1,
+                "countertorque is available on overrun");
+            const float below=RoadGovernor((v-.3f)*sign,sign,wagen.RoadLimit(low));
+            Check(std::abs(below-.5f)<.0001f&&ChannelMagnitude(ElectricDriveTorque(wagen,split,below,sign,gear))>0,
+                "the calibrated governor band is independent of wheel slip and tire radius");
+        }
+        const float counter[]={35,35,-18,42};
+        const auto reverseDrive=ElectricDriveTorque(suv,counter,.4f,-1);
+        Check(reverseDrive.Axle[0]<0&&reverseDrive.Wheel[2]<0&&reverseDrive.Wheel[3]<0&&
+              reverseDrive.MotorRPM[3]>reverseDrive.MotorRPM[2],
+              "rear motor speeds remain independent in reverse");
+    }
     const auto triple=FactoryElectricConfig(3,619000,15592,10,16000);
     const auto three=ElectricDriveTorque(triple,zero,1,1);
     Check(three.Axle[0]>0&&three.Axle[1]==0&&three.Wheel[0]==0&&three.Wheel[2]>0&&three.Wheel[3]>0,
@@ -270,6 +324,59 @@ int main() {
         AdvanceTirePressure(35,-100,10000,fastAir,0,true,bounds)==bounds.MinimumPSI,"extreme requested targets stop at supported pressure bounds");
     Check(AdvanceTirePressure(35,20,nan,fastAir,0,true,bounds)==35&&std::isfinite(AdvanceTirePressure(nan,inf,1,fastAir,0,true,bounds,nan)),
         "invalid air timing, target and tire volume inputs remain finite without a pressure teleport");
+    {
+        using CT=ThreeCircuitAir;
+        const TirePressureBounds sixBounds={CT::Sand,65.f,CT::Road};
+        Check(Near(ClampTirePressure(0,sixBounds),7.2519f),"factory 0.5 bar on the 37 inch double beadlocks");
+        Check(Near(CT::BearingPSI(CT::Road)/CT::BearingPSI(CT::Sand),3),"nominal loaded patch triples");
+        Check(CT::TireL>85&&CT::TireL<125&&CT::TankL==80,"six separate tire cavities and four air tanks");
+        Check(MakeTireCarcass(CT::Sand,.4699f,.2286f,.3175f).StiffnessNPerM<
+              MakeTireCarcass(8.f,.4699f,.2286f,.3175f).StiffnessNPerM,"no hidden 8 PSI floor on compliant tires");
+        for(int hz:{20,30,60,120}){
+            CT air;
+            const float dt=1.f/hz;
+            air.Prime(CT::Sand,CT::Road);
+            const auto full=air.Storage;
+            air.Advance(dt,0,false,sixBounds);
+            air.Advance(dt,20,true,sixBounds);
+            air.Advance(-dt,0,true,sixBounds);
+            Check(air.Actual[0]==CT::Sand&&air.Storage==full,"no transfer without power, time or permitted speed");
+            int ticks=0;
+            while(air.Actual[0]<CT::Road-.0001f&&ticks<30*hz){
+                air.Advance(dt,0,true,sixBounds);++ticks;
+            }
+            const float volume=TireAirVolumeScale(.4699f,.3175f);
+            const double supplied=double(ticks)*dt*6*CT::TireL*.30/volume;
+            const double used=6.*CT::TireL*(CT::Road-CT::Sand);
+            Check(std::abs(full+supplied-air.Storage-used)<used*.0005,"air delivered equals compressor flow and tank draw");
+            Check(ticks*dt>18.9f&&ticks*dt<20&&Near(air.Actual[0],CT::Road),"charged 6x6 rises from 0.5 to 1.8 bar under 20 s");
+            Check(air.Actual[0]==air.Actual[1]&&air.Actual[0]==air.Actual[2],"linked axles get equal flow");
+            const double remaining=air.Storage;
+            air.Advance(dt,0,false,sixBounds);
+            Check(air.Storage==remaining&&remaining>0&&remaining<.3*full,"power cut preserves depleted reserve");
+            air.Link(CT::Sand);
+            for(int n=0;n<44*hz;++n)air.Advance(dt,0,true,sixBounds);
+            Check(air.Actual[2]==CT::Sand&&air.Storage>remaining&&air.Storage<full,"bleed vents to atmosphere while tanks recharge");
+            air.Link(CT::Road);
+            int second=0;
+            while(air.Actual[0]<CT::Road-.0001f&&second<100*hz){
+                air.Advance(dt,0,true,sixBounds);++second;
+            }
+            Check(second>ticks*1.4f&&second<60*hz,"immediate second fill needs compressor assistance");
+            for(int n=0;n<100*hz;++n)air.Advance(dt,0,true,sixBounds);
+            Check(air.Storage==full,"finite tank capacity at rest");
+            for(int axle=0;axle<3;++axle){
+                air.Select(1);
+                Check(air.Selection==axle&&air.Change(-2.f*(axle+1),CT::Road,CT::Road,sixBounds),"axle target selected");
+                for(int n=0;n<18*hz;++n)air.Advance(dt,2,true,sixBounds);
+                for(int i=0;i<3;++i)Check(Near(air.Actual[i],CT::Road-(i<=axle?2.f*(i+1):0.f)),"unselected axles retain their setpoints");
+            }
+            air.Select(1);
+            Check(air.Selection==-1&&!air.Change(2,CT::Road,CT::Road,sixBounds),"fourth step returns to all tires");
+            air.Select(-1);
+            Check(air.Selection==2,"reverse selection wraps to rear circuit");
+        }
+    }
     std::cout<<"PASS "<<checks<<" electric and pressure checks\n";
     return 0;
 }

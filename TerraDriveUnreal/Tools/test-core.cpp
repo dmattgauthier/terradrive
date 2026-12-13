@@ -6,6 +6,9 @@
 #include "../Source/TerraDrive/TerraContact.h"
 #include "../Source/TerraDrive/TerraUnits.h"
 #include "../Source/TerraDrive/TerraDriving.h"
+#include "../Source/TerraDrive/TerraRoadLoad.h"
+#include "../Source/TerraDrive/TerraRollCoupling.h"
+#include "../Source/TerraDrive/TerraPressure.h"
 #include "../Source/TerraDrive/TerraTandem.h"
 #include "../Source/TerraDrive/TerraSoilVariation.h"
 #include "../Source/TerraDrive/TerraBodyFilm.h"
@@ -232,6 +235,17 @@ int main(){
             const float tandem=TransmissionWheelSpeed(sign*18,sign*4,TerraSim::TandemMiddleShare,true,true);
             check(std::abs(TransmissionWheelSpeed(front,tandem,.3f,true,true)-sign*14.4f)<.0001f,"six-wheel through-drive combines both rear carriers at the installed split");
         }
+        using TerraSim::RoadGovernor;
+        for(int sign:{-1,1}){
+            for(float limit:{82.f,99.419f,100.f,130.488f}){
+                const float v=limit*.44704f;
+                check(RoadGovernor(sign*(v-1),sign,limit)==1,"unrestricted below road limit");
+                check(std::abs(RoadGovernor(sign*(v-.3f),sign,limit)-.5f)<.0001f,"continuous approach to road speed threshold");
+                check(RoadGovernor(sign*v,sign,limit)==0,"driving torque ends at factory speed");
+                check(RoadGovernor(sign*(v+2),-sign,limit)==1,"opposing torque retained on a downhill overrun");
+                check(RoadGovernor(sign*(v+2),sign,0)==1,"no implicit limit from other vehicles");
+            }
+        }
         const float opposedCarrier=(22.f-22.f)*.5f;
         check(TransmissionWheelSpeed(90,opposedCarrier,.5f,false,true)==0,"opposite half-shaft motion with a stationary carrier cannot rev the engine");
         const float rotorNm=TerraSim::StockServiceBrakeTorque(2100,.42f);
@@ -291,6 +305,69 @@ int main(){
         check(std::abs(TreadHeightPatch::Height(Patch,12.5f,12.5f))<.001f&&
             std::abs(TreadHeightPatch::Height(Patch,37.5f,37.5f)-10)<.001f,
             "packed tire terrain preserves the two sides of the rendered ground diagonal");
+    }
+    {
+        using TerraSim::FrontStabilizer;
+        using TerraSim::RollContact;
+        using TerraSim::StabilizerTransfer;
+        FrontStabilizer jeep{8.04672f,6.25856f,true};
+        check(!jeep.Request(false,0)&&!jeep.Request(true,-9),"range and reverse speed gate the release");
+        check(jeep.Request(true,7),"a new request below the upper threshold is accepted");
+        jeep.Update(true,7,true,.041f);
+        check(jeep.Waiting()&&!jeep.Open,"a wound up jaw clutch must align before opening");
+        jeep.Update(true,7,true,.001f);
+        check(!jeep.Waiting()&&jeep.Open,"the release succeeds once aligned");
+        jeep.Update(true,-9,true,.05f);
+        check(jeep.Requested&&jeep.Waiting()&&jeep.Open,"standby also needs alignment");
+        jeep.Update(true,-9,true,0);
+        jeep.Update(true,-7,true,0);
+        check(jeep.Requested&&!jeep.Permitted&&!jeep.Open,"retain standby inside the hysteresis band");
+        jeep.Update(true,-6,true,0);
+        check(jeep.Open,"reopen below the lower threshold");
+        jeep.Update(false,0,true,0);
+        check(!jeep.Requested&&!jeep.Open,"leaving 4WD cancels release");
+        FrontStabilizer ford{8.9408f,8.9408f,false};
+        check(ford.Request(true,0),"Ford request in four-wheel drive");
+        ford.Update(true,1,false,-.09f);
+        check(ford.Open&&!ford.Waiting(),"hydraulic release tolerates unequal heights");
+        ford.Update(true,9,false,-.09f);
+        check(!ford.Open&&ford.Requested,"speed reconnects a hydraulic bar");
+        ford.Update(true,8.9f,true,0);
+        check(ford.Open&&ford.Request(true,0),"resume below 20 mph then toggle off");
+        ford.Update(true,0,false,0);
+        check(!ford.Requested&&!ford.Open,"manual reconnect clears standby");
+
+        const auto tire=TerraSim::MakeTireCarcass(35,.4f,.2f,.27f);
+        RollContact a{4000,24000,1,.2f,.03f,.42f,0,tire,false};
+        RollContact b=a;
+        check(StabilizerTransfer(a,b,20000,.05f,.002f)==0,"pure heave produces no roll couple");
+        b.Length+=.05f;
+        check(std::abs(StabilizerTransfer(a,b,20000,0,.002f)-1000)<.01f,"five cm split at 20 N/mm");
+        check(StabilizerTransfer(a,b,0,.05f,.002f)==0,"opening a bar removes its force");
+        a.Flexible=b.Flexible=true;
+        const float k=20000;
+        check(std::abs(StabilizerTransfer(a,b,k,0,0)-1000/(1+2*k/tire.StiffnessNPerM))<.01f,
+            "two tires in series with the bar reduce the load difference");
+        b.Load=0;
+        check(StabilizerTransfer(a,b,k,0,0)==0,"no invisible reaction at full droop");
+        b.Load=120;
+        check(StabilizerTransfer(a,b,k,0,0)==120,"wheel lift limits the couple to the donor load");
+        b.Load=5300;b.Alignment=.34f;
+        check(StabilizerTransfer(a,b,k,0,0)==0,"a wall cannot support a roll couple");
+        for(float dt:{.05f,1/30.f,1/60.f,1/120.f})for(float slope:{.38f,.7f,1.f})
+        for(float psi:{10.f,35.f,63.f})for(int offset=-9;offset<=9;++offset){
+            a.Tire=TerraSim::MakeTireCarcass(psi,.4f,.2f,.27f);
+            a.Load=9300;a.Alignment=slope;a.Speed=.11f;
+            b.Alignment=.93f;b.Length=a.Length+offset*.018f;
+            const float f=StabilizerTransfer(a,b,k,dt,.002f);
+            const float reverse=StabilizerTransfer(b,a,k,dt,.002f);
+            const float balance=(a.Normal(f)-a.Load)*a.Alignment+(b.Normal(-f)-b.Load)*b.Alignment;
+            check(std::isfinite(f)&&std::abs(balance)<.01f&&std::abs(f+reverse)<.02f,
+                "banked transfer conserves support and mirrors from side to side");
+            const float target=k*(b.LengthAt(-f)-a.LengthAt(f)+dt*(b.Speed-a.Speed))/(1+k*dt*dt*.002f);
+            const float constrained=std::clamp(target,-a.Load*a.Alignment,b.Load*b.Alignment);
+            check(std::abs(f-constrained)<.03f,"force closes on the compliant lengths after the impulse");
+        }
     }
     {
         using TerraSim::TreadPoint;
@@ -410,6 +487,173 @@ int main(){
             "anti-lock hands off to the full crawl-speed hill hold");
     }
     {
+        using TerraSim::EngineFilling;
+        const float base=.38f;
+        EngineFilling natural,turbo;
+        const float avg=natural.Step(.2f,1);
+        check(std::abs(natural.Air-.63212056f)<1.e-6f&&std::abs(avg-.36787944f)<1.e-6f,
+            "one air-path time constant and its torque integral");
+        const float push=turbo.Step(.2f,1,base);
+        check(0<push&&push<avg&&turbo.Ceiling>base&&turbo.Ceiling<.55f,
+            "boost builds above the unboosted envelope");
+        check(turbo.Step(.1f,0,base)==0&&turbo.Air==0&&turbo.Ceiling>base,
+            "a pedal lift cuts drive immediately while pressure dissipates");
+        EngineFilling cold;
+        check(turbo.Step(.05f,1,base)>cold.Step(.05f,1,base),
+            "an immediate tip-in still has pressure");
+        for(float floor:{.38f,1.f}){
+            EngineFilling single;
+            const float one=single.Step(1,1,floor);
+            for(int hz:{20,30,60,120}){
+                EngineFilling motor;
+                float total=0;
+                for(int i=0;i<hz;++i)total+=motor.Step(1.f/hz,1,floor)/hz;
+                check(std::abs(total-one)<.000003f&&std::abs(motor.Air-single.Air)<.000003f,
+                    "integrated torque and end state are independent of substeps");
+                check(motor.Step(.04f,.21f,floor)<=.21f&&motor.Step(.1f,-1,floor)==0,
+                    "stored charge cannot exceed new command");
+            }
+        }
+        TerraSim::LaunchClutch manual;
+        check(manual.Speed(20,850,1,3650)==3650&&manual.Speed(3700,850,1,3650)==3700,
+            "manual start slips only to the driver launch rpm");
+        check(manual.Speed(480,850,0,3650)==850&&!manual.Locked,
+            "manual clutch opens before stall");
+        check(manual.Speed(940,850,.15f,3650)==940&&manual.Speed(940,850,1,3650)==940,
+            "a rolling start stays in gear under full throttle");
+    }
+    {
+        using TerraSim::ShiftRequest;
+        using TerraSim::ShiftSchedule;
+        const auto ratio=[](int i){return i==0?3.083f:i==1?2.062f:1.545f;};
+        const auto motor=[](float rpm){return rpm>6000?328.f-(rpm-6000)*.064f:350.f;};
+        const auto next=[&](int i,float shaft,float road,float pedal=1.f){
+            return ShiftRequest(i,3,shaft,road,850,7900,pedal,ratio,motor);
+        };
+        check(next(0,7800,300)==0&&next(0,7750,5400)==0,"hold on a spinning tire");
+        const auto low=[&](int i,float shaft,float road,float pedal=1.f){
+            return ShiftRequest(i,3,shaft,road,850,7900,pedal,ratio,motor,true);
+        };
+        check(low(0,3200,3100,.10f)==0&&low(0,5000,4900,.10f)==1,
+            "low range holds the crawl ratio until the vehicle has picked up speed");
+        check(low(0,7800,300)==0&&low(0,7750,5400)==0,"no 4L upshift from tire spin");
+        check(low(0,7830,7650)==1&&low(1,7400,7340)==1,"4L still multiplies higher forward gears");
+        check(low(2,1100,800,.2f)==-1&&low(1,1700,1380,.2f)==-1,"downshift in 4L for the next ledge");
+        check(next(0,7100,7010)==0&&next(0,7520,7430)==1,
+            "next ratio wins after the wheel torque crossover");
+        check(next(1,7110,7050)==1&&next(2,7790,7790)==0,"different ratio step and top gear");
+        check(next(0,3200,3100,.10f)==1&&next(0,3200,3100)==0,
+            "upshift earlier under light demand");
+        check(next(1,4200,4200)==-1&&next(1,4600,4620)==0&&next(1,4200,4200,.5f)==0,
+            "kickdown under load with overspeed protection");
+        check(next(2,900,800,.1f)==-1&&next(2,7300,800,.1f)==0,
+            "return from cruise without over-revving a spinning wheel");
+        for(bool dry:{false,true})for(int hz:{20,30,60,120}){
+            ShiftSchedule state;
+            int gear=0;
+            const float dt=1.f/hz;
+            float loss=0,previous=7800;
+            bool smooth=true;
+            for(int i=0;i<hz;++i){
+                const float scale=state.Step(dt,gear,3,i==0?1:-1,i==0?7800.f:5250.f,5210,850,7900,dry);
+                const float display=state.DisplayRPM(5250);
+                smooth&=scale>=0&&scale<=1&&display<=previous&&display>=5249;
+                previous=display;
+                loss+=(1-scale)*dt;
+            }
+            check(gear==1&&smooth&&previous==5250,"hold ratio through the post-shift window");
+            check(std::abs(loss-(dry?.2752f:.066f))<.000003f,
+                "integrated interruption has the same duration across frame rates");
+            check(state.Step(dt,gear,3,-1,850,0,850,7900,dry)==1&&gear==0,
+                "a stop clears the shift and selects first");
+        }
+        ShiftSchedule state;
+        int gear=1;
+        for(int i=0;i<4;++i)state.Step(.02f,gear,3,-1,3000,2900,850,7900,false);
+        state.Step(.02f,gear,3,0,3000,2900,850,7900,false);
+        check(gear==1&&state.Elapsed==0,"a momentary request cannot trigger kickdown");
+        for(int i=0;i<5;++i)state.Step(.02f,gear,3,-1,3000,2900,850,7900,false);
+        check(gear==0&&state.Elapsed>0,"persistent driver demand initiates kickdown");
+    }
+    {
+        using TerraSim::RoadLoad;
+        // EPA EM4T1C and G463E40DETC-Z2367, including opposite signs of B.
+        for(const RoadLoad c: {RoadLoad{31.43f,-.1444f,.0192f},RoadLoad{66.32f,.7234f,.066f}}){
+            for(float mass: {1331.f,2965.f})for(int mph=0;mph<=80;mph+=2){
+                const float speed=mph*.44704f;
+                const float roll=c.Rolling(speed,mass,1,.013f);
+                const float drag=c.DragPerSpeed(speed,999);
+                const float expected=4.448221615f*(c.A+c.B*mph+c.C*mph*mph);
+                check(std::abs(roll*9.81f*mass+drag*speed-expected)<.002f,"total is the single target road load");
+                check(roll>=0&&drag>=0&&roll==c.Rolling(-speed,mass,1,.013f)&&
+                    drag==c.DragPerSpeed(-speed,999),"road resistance opposes both directions");
+                const float mixed=c.Rolling(speed,mass,.25f,.25f*.013f+.75f*.11f);
+                check(std::abs(mixed-(roll*.25f+.11f*.75f))<1e-6f&&c.Rolling(speed,mass,0,.11f)==.11f,
+                    "a tire entering the mud retains the non-pavement share");
+            }
+        }
+        check(RoadLoad{}.Rolling(0,1200,1,.013f)==.013f&&RoadLoad{}.DragPerSpeed(40,18)==18,
+            "unlisted chassis retains its original rolling and drag data");
+    }
+    {
+        using TerraSim::ContinuousRatio;
+        const auto run=[](float dt,float start,float rpm,float pedal,int count){
+            for(int i=0;i<count;++i)start=ContinuousRatio(start,dt,rpm,pedal,6500,.408f,2.526f);
+            return start;
+        };
+        check(run(.01f,0,0,1,1)==2.526f&&run(.01f,0,20000,1,1)==.408f,"forward pulley limits");
+        check(ContinuousRatio(0,.01f,0,1,6500,1.552f,2.706f)==2.706f&&
+            ContinuousRatio(0,.01f,7000,1,6500,1.552f,2.706f)==1.552f,"reverse pulley limits");
+        const float cruise=run(.01f,2.526f,3000,.2f,300),attack=run(.01f,cruise,3000,1,300);
+        check(cruise<1&&attack<2.526f&&std::abs(attack*3000-6500)<.01f,"belt permits road speed above the lowest ratio at full load");
+        const float kick=run(.01f,cruise,3000,1,1);
+        check(kick>cruise&&kick<cruise*1.02f&&run(0,kick,3000,1,1)==kick,"finite shift rate");
+        for(int hz:{20,30,60,120}){
+            const float pull=run(1.f/hz,cruise,3000,1,hz/2);
+            const float release=run(1.f/hz,attack,3000,0,hz/2);
+            check(std::abs(pull-cruise*std::exp(.825f))<.00002f&&
+                std::abs(release-attack/std::exp(.55f))<.00002f,"continuous ratio slew across fixed intervals");
+        }
+    }
+    {
+        const auto f=TerraSim::PressureBounds(47,6100,6100),r=TerraSim::PressureBounds(70,6800,6800);
+        const float maximum=std::min(f.MaximumPSI,r.MaximumPSI*47/70);
+        check(maximum==47&&r.RoadPSI==70&&TerraSim::ClampTirePressure(82,r)==70,
+            "a commercial rear placard survives full pressure and limits the paired front control");
+        check(TerraSim::PressureBounds(33,6000,6000).MaximumPSI==65&&
+            TerraSim::ClampTirePressure(80,f)==65&&TerraSim::PressureCeiling(900)==80,
+            "commercial ranges leave passenger controls untouched");
+        check(std::abs(TerraSim::EvaluateTirePressure(70,70,6800,6800,25,0).Ratio-1)<1.e-6f,
+            "rear pressure handling uses the same stock value as the tire");
+    }
+    {
+        using namespace TerraSim;
+        constexpr float load=4000.f,k=52000.f,peak=3200.f;
+        check(RoadBrush(.00001f,k,peak)<0&&std::abs(RoadBrush(.00001f,k,peak)+.52f)<.0001f,
+            "brush curve starts at the specified cornering stiffness");
+        check(RoadBrush(3*peak/k,k,peak)==-peak&&RoadBrush(-9,k,peak)==peak&&
+            RoadBrush(3,0,peak)==0&&RoadBrush(1,k,0)==0,"tire reaches the friction bound continuously");
+        check(std::abs(SideRelaxation(15.f,1.f)-.679f)<.00001f&&
+            SideRelaxation(10,.5f)<SideRelaxation(10,1.f)&&
+            SideRelaxation(-70,1.f)==SideRelaxation(20.f,1.f),"relaxation length in metres and valid input range");
+        for(int hz : {20,30,60,120}){
+            float lag=0,last=0;
+            const float dt=1.f/hz,share=load/9.81f;
+            const float steady=RoadBrush(.04f,k,peak);
+            bool stable=true;
+            for(int frame=0;frame<hz;++frame){
+                const float force=SideResponse(lag,.6f,15.f,dt,load,share,k/load,peak);
+                stable&=std::isfinite(force)&&force<=last+.001f&&force>=steady-.003f;
+                if(frame==0)stable&=force>steady*.90f&&force<0;
+                last=force;
+            }
+            check(stable&&std::abs(last-steady)<.02f,"rolling contact builds side force toward the steady brush result");
+            for(int frame=0;frame<hz;++frame)last=SideResponse(lag,-.6f,-15.f,dt,load,share,k/load,peak);
+            check(std::abs(last+steady)<.02f,"reversal uses signed lateral motion independently of rolling direction");
+            check(SideResponse(lag,1.f,15,dt,0,share,13,0)==0&&lag==0,"unloading clears tire memory");
+        }
+    }
+    {
         auto Front=[](float speed,float grip,float height,int wheels) {
             return TerraSim::FrontServiceBrakeShare(speed,1.6f,grip,.54f,height,3.0f,wheels);
         };
@@ -430,10 +674,31 @@ int main(){
             check(std::abs(atRest-2.f/wheels)<.00001f&&std::abs(frontWheel*2+rearWheel*(wheels-2)-1)<.00001f,
                 "bias preserves per-wheel hill hold and total service authority including tandem axles");
         }
-        check(TerraSim::ConverterLaunchMultiplier(-2)==TerraSim::ConverterLaunchMultiplier(2)&&
-            std::abs(TerraSim::ConverterLaunchMultiplier(1.999f)-TerraSim::ConverterLaunchMultiplier(2.001f))<.002f&&
-            TerraSim::ConverterLaunchMultiplier(0)==1.35f&&TerraSim::ConverterLaunchMultiplier(3)==1,
-            "launch torque tapers continuously and symmetrically as the drivetrain couples");
+        {
+            const auto motor=[](float){return 300.f;};
+            using TerraSim::Converter;
+            const auto stall=Converter(0,750,6500,2200,300,motor);
+            const auto cruise=Converter(3800,750,6500,2200,300,motor);
+            const auto partial=Converter(0,750,6500,2200,300,[](float){return 75.f;});
+            check(std::abs(stall.EngineRPM-2200)<.5f&&stall.TurbineNm==600.f,
+                  "full-load stall fixes impeller speed and doubles torque with zero output power");
+            check(std::abs(partial.EngineRPM-1100)<.5f&&partial.TurbineNm==150.f,
+                  "quarter-load stall halves impeller speed");
+            check(cruise.EngineRPM==3800.f&&cruise.TurbineNm==300.f,
+                  "locked converter neither multiplies torque nor changes speed");
+            const auto free=Converter(0,750,6500,2200,300,[](float){return 0.f;});
+            check(free.EngineRPM==750&&free.TurbineNm==0,"a released throttle adds no driving torque");
+            bool stable=true,bounded=true;
+            float previous=stall.TurbineNm;
+            for(int rpm=0;rpm<=4800;rpm+=5){
+                const auto fluid=Converter(float(rpm),750,6500,2200,300,motor);
+                stable&=fluid.EngineRPM>=rpm&&std::abs(fluid.TurbineNm-previous)<2.f;
+                bounded&=fluid.TurbineNm>=300&&fluid.TurbineNm*rpm<=fluid.EngineRPM*300+.5f;
+                previous=fluid.TurbineNm;
+            }
+            check(stable,"torque stays continuous through stator release and clutch lockup");
+            check(bounded,"the turbine never creates power or drives its pump backward");
+        }
         const float drag20=20*TerraSim::AirDragPerSpeed(20,.30f,2.0f);
         check(std::abs(drag20-147.f)<.001f&&std::abs(40*TerraSim::AirDragPerSpeed(40,.30f,2)-4*drag20)<.001f&&
             20*TerraSim::AirDragPerSpeed(20,.66f,5)>5*drag20,

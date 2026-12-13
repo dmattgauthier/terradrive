@@ -36,11 +36,12 @@ export const EARTHCRUISER_EXP_SPEC={
   defaultMode:'2H',driveModes:['2H','4H','4L'],frontTorqueFraction:.5,
   features:{frontLocker:true,rearLocker:true,swayDisconnect:false,tractionControl:false,abs:true,hillDescent:false,winch:true},
   interlocks:{lowRangeMaxSpeed:1.34,lowRangeRequiresNeutral:true,lockerMaxSpeed:4.47,frontLockerModes:['4L'],rearLockerModes:['4L'],frontLockerRequiresRear:false},
-  engine:{idleRPM:650,redlineRPM:5400,peakTorqueRPM:3800,peakPowerRPM:4500,curve:[[650,200],[1200,365],[2000,490],[3000,555],[3800,425*LBFT],[4500,350*745.699872/(4500*Math.PI/30)],[5400,350]],curveStatus:'Estimated interpolation through published350hp/425lb-ft; RPM landmarks are simulation estimates.'},
+  engine:{idleRPM:650,redlineRPM:5400,peakTorqueRPM:3800,peakPowerRPM:4500,curve:[[650,200],[1200,365],[2000,490],[3000,555],[3800,425*LBFT],[4500,350*745.699872/(4500*Math.PI/30)],[5400,350]],curveStatus:'350 hp at 4500 rpm and 425 lb-ft at 3800 rpm from Isuzu. Other torque samples, idle and redline are estimates.'},
   suspension:{travel:.27,restLength:.48,springRate:78000,damping:9500,antiRoll:28000,frontType:'solid axle with leaf springs',rearType:'solid axle with leaf springs',parameterStatus:'Simulation wheel-rate/rest/travel/damping calibration, not measured EC98 suspension.'},
   frontWeightFraction:.45,cgHeight:1.12,clearance:.32,dragCoefficient:.66,
   geometryStatus:'Overall83x254x109in roof-down and132.5in WB are official; track, overhang split, CG and clearance are photo/physics estimates.',
-  sources:['https://earthcruiser.com/wp-content/uploads/2023/11/EC98_Sales_Flyer-1.pdf','https://earthcruiser.com/earthcruiser-announces-next-generation-overland-vehicle-platform/'],
+  sources:['https://earthcruiser.com/wp-content/uploads/2023/11/EC98_Sales_Flyer-1.pdf','https://earthcruiser.com/earthcruiser-announces-next-generation-overland-vehicle-platform/',
+    'https://isuzucv.com/en/app/site/pdf?file=npr-hd_gas_specs.pdf'],
   notes:['2022 EXP98 Isuzu NPR/GM6.6L configuration; not the older Fuso/6.0L truck, dual cab or fixed-roof FX.','Atlas two-speed transfer case and Fusion axles with electronically locking differentials; manual locking front hubs.','Roof remains down for driving. Mass, pressure, CG, tire width, axle ratios and chassis responses are estimates, not real vehicle setup advice.']
 };
 

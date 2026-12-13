@@ -726,6 +726,9 @@ void UpgradeUI(ATerraVehicle* V,TFunctionRef<void(const FString&,bool,float)> Ch
   else if(State.Phase==3&&State.Time>.3f)Next();
 }
 }
+bool SandCorridor(ATerraVehicle* V,FVector& Start){
+  return FindFixture(V,true,Start);
+}
 bool Tick(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bool,float)> Check,TFunctionRef<void(const TCHAR*)> Capture){
   if(!V||!V->Initialized||!V->Terrain||!V->Terrain->Ready)return false;
   if(State.Vehicle.Get()!=V){

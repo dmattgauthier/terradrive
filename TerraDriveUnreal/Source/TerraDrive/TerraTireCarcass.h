@@ -18,7 +18,7 @@ struct TireCarcass {
 };
 
 inline TireCarcass MakeTireCarcass(float psi,float radiusM,float beadM,float widthM) {
-    const float pressurePa=std::clamp(psi,8.f,90.f)*6894.757f;
+    const float pressurePa=std::clamp(psi,7.25f,90.f)*6894.757f;
     const float width=std::clamp(widthM,.12f,1.20f);
     const float sidewall=std::clamp(radiusM-beadM,.045f,.55f);
     const float casing=42000.f*(width/.285f)*std::clamp(.155f/sidewall,.55f,1.7f);

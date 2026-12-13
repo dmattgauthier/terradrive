@@ -19,7 +19,9 @@ void ATerraHUD::DrawHUD() {
   TArray<Card> Cards;
   auto Add=[&](FString Id,FString Title,FString Value,FString Key,int Icon,bool On,float Width){Cards.Add({Id,Title,Value,Key,Icon,On,Width*S});};
   Add(TEXT("speed"),TEXT("SPEED"),FString::Printf(TEXT("%.0f mph"),TerraUnits::MPH(FMath::Abs(V->Speed))),V->ControlLabel(A::Forward)+TEXT(" / ")+V->ControlLabel(A::Reverse),0,false,126);
-  Add(TEXT("rpm"),V->IsElectric()?TEXT("MOTOR RPM"):TEXT("ENGINE RPM"),FString::Printf(TEXT("%.0f"),V->RPM),FString::Printf(TEXT("%s%d"),V->Direction<0?TEXT("R"):TEXT("D"),V->Gear+1),1,false,110);
+  const FString RatioLabel=V->Direction<0?FString(TEXT("R")):
+    V->IsElectric()?FString(TEXT("D")):V->BeltRatio>0?FString(TEXT("CVT")):FString::Printf(TEXT("D%d"),V->Gear+1);
+  Add(TEXT("rpm"),V->IsElectric()?TEXT("MOTOR RPM"):TEXT("ENGINE RPM"),FString::Printf(TEXT("%.0f"),V->RPM),RatioLabel,1,false,110);
   const bool Front=V->DrivenWheel(0),Rear=V->DrivenWheel(2);
   const auto Drive=V->DriveCapabilities();
   const FString Mode=Front&&Rear?(V->AxleCount()==3?TEXT("6WD"):(V->CenterLockActive()||V->HasRigidTransfer()||(!Drive.Permanent&&!Drive.CenterLocker))?TEXT("4WD"):TEXT("AWD")):Front?TEXT("FWD"):TEXT("RWD");
@@ -32,7 +34,11 @@ void ATerraHUD::DrawHUD() {
     Add(TEXT("rear2Lock"),TEXT("REAR 2 DIFF"),V->RearLocked?TEXT("LOCKED"):TEXT("OPEN"),V->ControlLabel(A::RearLock),15,V->RearLocked,98);
     Add(TEXT("tandemLock"),TEXT("TANDEM"),V->TandemLockActive()?TEXT("LOCKED"):TEXT("OPEN"),V->IsElectric()?TEXT("GEARED"):V->ControlLabel(A::CenterLock),13,V->TandemLockActive(),98);
   }
-  Add(TEXT("pressure"),TEXT("TIRE PRESSURE"),FString::Printf(TEXT("%.0f / %.0f PSI"),V->WheelPressure(0),V->WheelPressure(2)),V->ControlLabel(A::PressureDown)+TEXT(" / ")+V->ControlLabel(A::PressureUp),7,V->TireAirRequested,137);
+  if(V->StockSixAir()){
+    Add(TEXT("pressure"),FString(TEXT("CTIS "))+V->PressureCircuit(),
+        FString::Printf(TEXT("%.0f/%.0f/%.0f PSI"),V->WheelPressure(0),V->WheelPressure(2),V->WheelPressure(4)),
+        V->ControlLabel(A::PressureDown)+TEXT(" / ")+V->ControlLabel(A::PressureUp),7,V->TireAirRequested,137);
+  }else Add(TEXT("pressure"),TEXT("TIRE PRESSURE"),FString::Printf(TEXT("%.0f / %.0f PSI"),V->WheelPressure(0),V->WheelPressure(2)),V->ControlLabel(A::PressureDown)+TEXT(" / ")+V->ControlLabel(A::PressureUp),7,V->TireAirRequested,137);
   const float Energy=V->IsElectric()?V->BatterySOC:V->FuelFraction;
   Add(V->IsElectric()?TEXT("battery"):TEXT("fuel"),V->IsElectric()?TEXT("BATTERY"):TEXT("FUEL"),
       V->EnergyUsageEnabled?FString::Printf(TEXT("%.0f%%"),Energy*100):TEXT("UNLIMITED"),
@@ -107,6 +113,12 @@ void ATerraHUD::DrawHUD() {
   FString Details=V->VehicleName+TEXT("   /   ")+V->SurfaceName+TEXT("   /   ")+(V->DamageEnabled?FString::Printf(TEXT("Condition %.0f%%"),(1-V->Damage)*100):TEXT("FREE RUN"));
   if(V->HasRearModes())Details+=TEXT("   /   ")+V->RearRackLabel();
   if(V->DescentAssist)Details+=TEXT("   /   DESCENT [")+V->ControlLabel(A::DescentAssist)+TEXT("]");
+  if(V->FrontBar.Available()&&(V->FourDrive||V->FrontBar.Open)){
+    const auto& Bar=V->FrontBar;
+    const TCHAR* Status=Bar.Waiting()?TEXT("ALIGN"):Bar.Open?TEXT("FREE"):Bar.Requested?TEXT("STANDBY"):TEXT("ON");
+    Details+=FString(TEXT("   /   BAR "))+Status+TEXT(" [")+V->ControlLabel(A::Crawl)+
+      TEXT("+")+V->ControlLabel(A::DescentAssist)+TEXT("]");
+  }
   if(V->Tracks)Details+=TEXT("   /   TRACKS [")+V->ControlLabel(A::Tracks)+TEXT("]");
   if(V->WinchAttached)Details+=FString::Printf(TEXT("   /   WINCH %.0f lbf ["),TerraUnits::PoundsForce(V->WinchTension))+V->ControlLabel(A::WinchReel)+TEXT("]");
   Text(Details,White,20*S,Y-(Seated&&V->RouteStatus.IsEmpty()?21:38)*S,.83f,

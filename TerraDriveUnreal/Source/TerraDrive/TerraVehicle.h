@@ -5,6 +5,9 @@
 #include "TerraUpgrades.h"
 #include "TerraElectric.h"
 #include "TerraEnergy.h"
+#include "TerraDriving.h"
+#include "TerraRollCoupling.h"
+#include "TerraAxleAir.h"
 #include "TerraPressure.h"
 #include "TerraTireFilm.h"
 #include "TerraDamage.h"
@@ -52,6 +55,7 @@ struct FTerraWheel {
   bool ContactValid = false, Constructed = false;
   FVector LastSoil=FVector::ZeroVector,LastSoilForward=FVector::ForwardVector;
   float SoilLoad=0,SoilSlip=0,LastSoilLoad=0,LastSoilSlip=0;
+  float RoadSlipTangent=0;
   bool SoilConnected=false;
 };
 struct FTerraParcel {
@@ -155,6 +159,9 @@ public:
   float RolledTireImpulseNS=0;
   int WheelCount()const;
   int AxleCount()const{return WheelCount()/2;}
+  TerraSim::FrontStabilizer FrontBar;
+  float FrontBarRate=0,RearBarRate=0,LastStabilizerN[MaxWheels/2]={};
+  void ToggleFrontBar();
   float AxleOffsetM(int Axle)const;
   float SteeringSpanM()const;
   float RearSteering(float FrontAngle,float SpeedMps)const;
@@ -206,6 +213,12 @@ public:
   void AdvanceSprayForValidation(float Dt){if(AutoTest)UpdateSpray(Dt);}
   float SprayTravelCM = 0;
   int SprayCount() const { return Parcels.Num(); }
+  TArray<FVector2f> TorqueSamples;
+  float BeltRatio=0;
+  TerraSim::EngineFilling Filling;
+  TerraSim::LaunchClutch DryClutch;
+  TerraSim::ShiftSchedule Shift;
+  void ResetDriveMemory() { BeltRatio=0;Filling={};DryClutch={};Shift={}; }
   int VehicleIndex = 0, Zone = 0, Gear = 0, Direction = 1, EngineUpgrade = 0,
       LiftUpgrade = 0;
   bool AutoTest = false, Initialized = false;
@@ -274,6 +287,10 @@ public:
   bool TireAirPowered()const{return Damage<.99f&&(!IsElectric()||HasPropulsionEnergy());}
   int TireAirHardwareStage()const{return FMath::Max(UpgradeStage(TerraSim::TireAir),int(Number(TEXT("factoryTireAirStage"),0)));}
   float WheelPressure(int Index) const;
+  TerraSim::ThreeCircuitAir AxleAir;
+  bool StockSixAir() const;
+  FString PressureCircuit() const;
+  void PressureStep(int Step,bool Select);
   TerraSim::TirePressureBounds TireAirBounds() const;
   TerraSim::PressureEffects TirePressureHandling(bool Front=true) const;
   FString PowertrainDescription() const;
@@ -290,7 +307,11 @@ public:
   float SuspensionTravel() const { return BumpTravel(true)+ReboundTravel(0); }
   float TireDiameter() const { return Radius*200/2.54f; }
   float GripMultiplier() const { return Tuning.Grip; }
-  float WheelInertia() const { return Number(TEXT("wheelInertia"),3.f)*Tuning.WheelInertia*FMath::Pow(Tuning.TireRadius,2.6f)+Tuning.RotatingMass; }
+  float WheelInertia(int Axle=0) const {
+    const float Front=Number(TEXT("wheelInertia"),3.f);
+    const float Stock=Axle==0?Front:Number(TEXT("rearWheelInertia"),Front);
+    return Stock*Tuning.WheelInertia*FMath::Pow(Tuning.TireRadius,2.6f)+Tuning.RotatingMass;
+  }
   float ImpactDamage(float Impulse) const;
   void OrbitGarageCamera(float YawDelta,float PitchDelta);
   void ZoomGarageCamera(float Steps);
@@ -318,6 +339,8 @@ public:
   TerraSim::UpgradeTuning Tuning;
 
 private:
+  void CoupleStabilizers(float Dt,float LoadSum,const FVector* NormalArms,
+    const FVector& Inertia,float ResponseMass,const float* Minimum);
   TerraControls::Bindings Controls;
   TSharedPtr<STerraPauseMenu> PauseMenuWidget;
   TMap<FString,double> CourseRecords;

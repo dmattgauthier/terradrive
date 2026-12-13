@@ -28,6 +28,12 @@ struct ElectricConfiguration {
     float PowerW=0,PeakWheelTorqueNm=0,Reduction=1,MaxMotorRPM=16000,Efficiency=.95f;
     float NetMassKg=0,KitMassKg=0,RemovedDrivelineMassKg=0,BatteryMassKg=0,BatteryKWh=0;
     float RegenPowerW=0,FrontShare=.5f;
+    // Zero rear ratio means both axles share the main reduction.
+    float RearReduction=0,NormalBaseOmega=0;
+    float TopMph=0,LowMph=0;
+    float RoadLimit(bool low) const {
+        return low&&LowMph>0?LowMph:TopMph;
+    }
 };
 
 // Fictional gasoline conversion hardware for a factory EV. Stage zero means
@@ -69,16 +75,26 @@ inline float ShaftRPM(float omega,float ratio) {return std::abs(Finite(omega))*r
 inline float AxleSpeed(const float *omega,int axle) {
     return omega?(Finite(omega[axle*2])+Finite(omega[axle*2+1]))*.5f:0;
 }
-// Constant torque below base speed, constant shaft power above it, and a
-// continuous voltage/speed-limit taper over the final 8% of motor speed.
+inline float ReductionFor(const ElectricConfiguration& c,bool rear){
+    if(rear&&Finite(c.RearReduction)>.1f)return c.RearReduction;
+    return std::max(.1f,Finite(c.Reduction,1));
+}
+// The per-channel share is measured before the final drive. Equal
+// motors can deliver different wheel torques at different axle ratios.
 inline float ChannelTorque(const ElectricConfiguration& config,float fraction,float omega,
-                           float lowRatio,float portalRatio,float efficiencyScale) {
-    const float ratio=std::max(.1f,Finite(config.Reduction,1))*lowRatio*portalRatio;
+                           float lowRatio,float portalRatio,float efficiencyScale,bool rear=false) {
+    const float primary=ReductionFor(config,false),secondary=ReductionFor(config,true);
+    const float share=std::clamp(Finite(config.FrontShare,.5f),.05f,.95f);
+    const float mean=primary*share+secondary*(1-share),unit=rear?secondary:primary;
+    const float ratio=unit*lowRatio*portalRatio;
     const float rpm=ShaftRPM(omega,ratio),maximum=std::max(1000.f,Finite(config.MaxMotorRPM,16000));
-    const float headroom=std::clamp((maximum-rpm)/(maximum*.08f),0.f,1.f);
-    const float torque=Nonnegative(config.PeakWheelTorqueNm)*fraction*lowRatio*portalRatio;
+    float headroom=std::clamp((maximum-rpm)/(maximum*.08f),0.f,1.f);
+    const float torque=Nonnegative(config.PeakWheelTorqueNm)*fraction*ratio/mean;
     const float power=Nonnegative(config.PowerW)*Unit(config.Efficiency)*fraction;
-    const float cap=power/std::max(.01f,std::abs(Finite(omega)));
+    // A normal-mode current limit can bind below the shaft power knee.
+    // This is distinct from the advertised maximum launch torque.
+    const float baseOmega=Nonnegative(config.NormalBaseOmega)/ratio;
+    const float cap=power/std::max({.01f,baseOmega,std::abs(Finite(omega))});
     return std::min(torque,cap)*headroom*efficiencyScale;
 }
 }
@@ -144,16 +160,16 @@ inline ElectricTorqueOutput ElectricDriveTorque(const ElectricConfiguration& con
     const float low=std::max(1.f,ElectricDetail::Finite(lowRatio,1));
     const float portal=std::max(1.f,ElectricDetail::Finite(portalRatio,1));
     const float efficiency=ElectricDetail::Unit(efficiencyScale);
-    const float reduction=std::max(.1f,ElectricDetail::Finite(config.Reduction,1))*low*portal;
+    const auto reduction=[&](bool rear){return ElectricDetail::ReductionFor(config,rear)*low*portal;};
     auto axle=[&](int a,float fraction){
         const float speed=ElectricDetail::AxleSpeed(omega,a);
-        output.Axle[a]=ElectricDetail::ChannelTorque(config,fraction,speed,low,portal,efficiency)*demand;
-        output.MotorRPM[a]=ElectricDetail::ShaftRPM(speed,reduction);
+        output.Axle[a]=ElectricDetail::ChannelTorque(config,fraction,speed,low,portal,efficiency,a==1)*demand;
+        output.MotorRPM[a]=ElectricDetail::ShaftRPM(speed,reduction(a==1));
     };
     auto wheel=[&](int i,float fraction){
         output.Independent[i]=true;
-        output.Wheel[i]=ElectricDetail::ChannelTorque(config,fraction,omega[i],low,portal,efficiency)*demand;
-        output.MotorRPM[i]=ElectricDetail::ShaftRPM(omega[i],reduction);
+        output.Wheel[i]=ElectricDetail::ChannelTorque(config,fraction,omega[i],low,portal,efficiency,i>=2)*demand;
+        output.MotorRPM[i]=ElectricDetail::ShaftRPM(omega[i],reduction(i>=2));
     };
     const float front=std::clamp(ElectricDetail::Finite(config.FrontShare,.5f),.05f,.95f);
     if(config.Layout==MotorLayout::Single){
@@ -161,7 +177,7 @@ inline ElectricTorqueOutput ElectricDriveTorque(const ElectricConfiguration& con
                                          ElectricDetail::AxleSpeed(omega,1);
         const float torque=ElectricDetail::ChannelTorque(config,1,speed,low,portal,efficiency)*demand;
         output.Axle[0]=frontConnected?torque*.5f:0;output.Axle[1]=frontConnected?torque*.5f:torque;
-        output.MotorRPM[0]=ElectricDetail::ShaftRPM(speed,reduction);
+        output.MotorRPM[0]=ElectricDetail::ShaftRPM(speed,reduction(false));
     }else if(config.Layout==MotorLayout::Dual){axle(0,front);axle(1,1-front);}
     else if(config.Layout==MotorLayout::Triple){axle(0,front);wheel(2,(1-front)*.5f);wheel(3,(1-front)*.5f);}
     else if(config.Layout==MotorLayout::Quad){
@@ -180,6 +196,7 @@ inline ElectricTorqueOutput ElectricRegen(const ElectricConfiguration& config,co
     float brake,float coast,float acceptance=1,float lowRatio=1,float portalRatio=1,
     float efficiencyScale=1,bool frontConnected=false) {
     ElectricConfiguration regenerative=config;
+    regenerative.NormalBaseOmega=0;
     const float accepting=ElectricDetail::Unit(acceptance);
     regenerative.PowerW=std::min(ElectricDetail::Nonnegative(config.PowerW),
                                 ElectricDetail::Nonnegative(config.RegenPowerW))*accepting;
