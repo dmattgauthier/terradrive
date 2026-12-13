@@ -12,6 +12,7 @@ automotive_parents = {
     'satinMetal': 'Exterior/Metal/MI_Metal_Chrome_01',
     'plastic': 'Interior/Plastic/MI_Plastic_SmallGrain_black',
     'alcantara': 'Interior/Leather/MI_Suede_Grey',
+    'canvas': 'Interior/Textile/MI_TextilePlain_Black',
     'wheel': 'Exterior/CarPaint/MI_CarPaint_Black',
     'rotor': 'Exterior/BrakeRotor/MI_BrakeRotor_Carbon_Ceramic',
     'brakeSteel': 'Exterior/BrakeRotor/MI_BrakeRotor_Iron_Clean',
@@ -19,16 +20,36 @@ automotive_parents = {
 }
 automotive_overrides = {
     'paint': {'PaintRoughness': .48, 'MinRoughness': .075, 'MaxRoughness': .12,
-              'OrangePeelIntensity': .025, 'ClearcoatIntensity': 1.},
+              'OrangePeelIntensity': .047, 'OrangePeelSize': 15., 'ClearcoatIntensity': 1.},
     'carbon': {'Clear Coat Amount': .85, 'Clear Coat Roughness': .18,
-               'Normal Intensity': .14, 'Roughness Min': .32, 'Roughness Max': .42, 'Anisotropy': 0.},
+               'Normal Intensity': .59, 'Roughness Min': .27, 'Roughness Max': .41,
+               'UV Tile U': 55., 'UV Tile V': 55., 'Anisotropy': 0.},
     'black': {'Roughness Min': .13, 'Roughness Max': .22, 'Normal Intensity': .12},
     'metal': {'Roughness Min': .16, 'Roughness Max': .26},
     'satinMetal': {'Roughness Min': .34, 'Roughness Max': .46},
     'wheel': {'MinRoughness': .22, 'MaxRoughness': .30, 'OrangePeelIntensity': .015, 'PaintRoughness': .45},
     'rotor': {'Roughness Min': .36, 'Roughness Max': .51, 'Crack Intensity': .15},
     'brakeSteel': {'Roughness Min': .31, 'Roughness Max': .47, 'Normal Intensity': .20},
+    'canvas': {'Normal Intensity': .46, 'Roughness Min': .71, 'Roughness Max': .90,
+               'UV Tile U': 12., 'UV Tile V': 12.},
     'wood': {'Roughness Min': .40, 'Roughness Max': .60, 'Clear Coat Amount': .15},
+}
+# Additional layers only on the main body finish. Painted badges, the
+# monster-truck graphics and enamel wheel inlays keep their own tints.
+body_coats = {
+    'metallic': {'PaintRoughness': .50, 'FlakeOrientation': .60, 'FlakeSize': 8.,
+                 'FlakeDensity': .18, 'FlakeDensityMin': .14, 'FlakeTintWeight': .06,
+                 'BinderOpacity': .34, 'MinRoughness': .080, 'MaxRoughness': .132},
+    'pearl': {'PaintRoughness': .41, 'FlakeOrientation': .56, 'FlakeSize': 8.,
+              'FlakeDensity': .19, 'FlakeDensityMin': .15, 'FlakeTintWeight': .02,
+              'BinderOpacity': .425, 'PearlGradient': .10, 'PearlFalloff': .46,
+              'PearlPhase': .09, 'PearlIntensity': .032},
+    'satin': {'PaintRoughness': .52, 'FlakeOrientation': .58, 'FlakeSize': 8.,
+              'FlakeDensity': .12, 'FlakeDensityMin': .105, 'FlakeTintWeight': .04,
+              'BinderOpacity': .38, 'MinRoughness': .255, 'MaxRoughness': .34,
+              'OrangePeelIntensity': .022, 'ClearcoatIntensity': .79},
+    'utility': {'PaintRoughness': .57, 'MinRoughness': .132, 'MaxRoughness': .19,
+                'ClearcoatIntensity': .9, 'OrangePeelIntensity': .067},
 }
 automotive_instances = {}
 automotive_bindings = []
@@ -55,7 +76,18 @@ for record in data['materials']:
     vectors = set(str(n) for n in edit.get_vector_parameter_names(instance))
     switch_names = set(str(n) for n in edit.get_static_switch_parameter_names(instance))
     switches_to_disable = ['Add Dust', 'Add Fingerprints', 'Add Stains']
-    if role in ('paint', 'wheel'): switches_to_disable += ['UseFlakes']
+    coat = record.get('bodyCoat', '')
+    if coat and (role != 'paint' or coat not in {'solid', *body_coats}):
+        raise RuntimeError('Unknown body finish: ' + name)
+    if role in ('paint', 'wheel'):
+        # Restore switches on an incremental import as well as a clean cook.
+        for parameter, enabled in [('UseFlakes', coat in ('metallic', 'pearl', 'satin')),
+                                   ('UsePearl', coat == 'pearl'), ('UseOrangePeel', True)]:
+            if parameter not in switch_names:
+                raise RuntimeError('Missing automotive switch: ' + parameter)
+            edit.set_material_instance_static_switch_parameter_value(instance, parameter, enabled)
+            if edit.get_material_instance_static_switch_parameter_value(instance, parameter) != enabled:
+                raise RuntimeError('Could not bind ' + parameter + ' on ' + name)
     if role == 'carbon': switches_to_disable += ['Use Anisotropy']
     for parameter in switches_to_disable:
         if parameter in switch_names:
@@ -64,6 +96,11 @@ for record in data['materials']:
                 raise RuntimeError('Could not disable automotive switch: ' + parameter)
     values = {'Dust Intensity': 0., 'Fingerprints Intensity': 0., 'Stains Intensity': 0.}
     values.update(automotive_overrides.get(role, {}))
+    values.update(body_coats.get(coat, {}))
+    # Keep a warm yellow under the clearcoat at grazing angles. The darker
+    # blue can show a little more of the secondary reflection.
+    if coat == 'pearl' and owner == 'urus':
+        values['PearlIntensity'] = .020
     for parameter, value in values.items():
         if parameter in scalars:
             # UE 5.8's setter returns false even after setting the value
@@ -101,7 +138,7 @@ for record in data['materials']:
     switches = {str(n): edit.get_material_instance_static_switch_parameter_value(instance,n)
                 for n in edit.get_static_switch_parameter_names(instance)}
     automotive_bindings.append({'slot': record['id'], 'role': role, 'owner': owner, 'instance': dest, 'parent': parent_path, 'switches': switches,
-        'sourceLinearColor':record['color'], 'boundLinearColor':list(color),
+        'coat':coat, 'sourceLinearColor':record['color'], 'boundLinearColor':list(color),
         'instancedStaticMeshes':edit.has_material_usage(instance,unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES),
         'instancedUsageOverride':edit.has_material_usage_override(instance,unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES),
         'scalarReadback':{parameter:edit.get_material_instance_scalar_parameter_value(instance,parameter)

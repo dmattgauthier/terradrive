@@ -76,9 +76,24 @@ for(const spec of VEHICLES){
    }
    if(object.name==='urus-swept-grille-blade')grilleBlades++;
   });assert.equal(handles,4);assert.equal(grilleBlades,3);
-  let carbonProbes=0;
-  for(const [z,half]of [[.95,.61],[1.12,.59],[1.28,.58],[1.46,.56],[1.64,.54],[1.82,.51],[1.99,.47],[2.12,.39],[2.18,.29],[2.215,.17]])for(let i=-4;i<=4;i++){
+  // The front clip was rolled down and back to include the lower
+  // splitter in the finished 5,137 mm length. In the finished surface
+  // the exposed weave meets the painted strip just aft of Z=2.215.
+  let carbonProbes=0,paintProbes=0;
+  for(const [z,half]of [[.95,.61],[1.12,.59],[1.28,.58],[1.46,.56],[1.64,.54],[1.82,.51],[1.99,.47],[2.12,.39],[2.18,.29],[2.197,.17]])for(let i=-4;i<=4;i++){
    const x=half*i/4,hit=firstSolid([x,2,z],[0,-1,0]);assert.equal(hit.material.userData.automotive,'carbon','Urus carbon bonnet contains no painted overlap');carbonProbes++;
+  }
+  for(let i=-4;i<=4;i++){
+   assert.equal(firstSolid([.17*i/4,2,2.215],[0,-1,0]).material,view.materials.paint,
+    'Urus painted leading strip is continuous');paintProbes++;
+  }
+  // Independent edge landmarks in post-draw metres, across both sweeps.
+  for(const side of [-1,1])for(const [x,z]of [[.10,2.210],[.20,2.200],[.40,2.150],[.46,2.117]]){
+   const inner=firstSolid([side*x,2,z-.0035],[0,-1,0]),outer=firstSolid([side*x,2,z+.0035],[0,-1,0]);
+   assert.equal(inner.material.userData.automotive,'carbon','Urus weave reaches the swept cut edge');
+   assert.equal(outer.material,view.materials.paint,'Urus paint reaches the swept cut edge');
+   assert.ok(Math.abs(outer.y-inner.y)<.006,'Urus sheet is continuous across the finish boundary');
+   carbonProbes++;paintProbes++;
   }
   for(const side of [-1,1])for(const [x,y]of [[.71,.742],[.70,.65],[.76,.60],[.80,.54],[.78,.438]]){
    const hit=firstSolid([side*x,y,3],[0,0,-1]);assert.notEqual(hit.material,view.materials.paint,'Urus side intake contains no painted triangle');
@@ -86,7 +101,7 @@ for(const spec of VEHICLES){
   for(const side of [-1,1])for(const [x,z]of [[.72,1.20],[.70,1.40],[.69,1.60],[.675,1.82]]){
    const hit=firstSolid([side*x,2,z],[0,-1,0]);assert.notEqual(hit.material,view.materials.paint,'Urus bonnet cooling aperture contains no painted fill');
   }
-  visibility.push({pane:'partitioned bonnet and open intake',carbonProbes,handles,grilleBlades,paintedIntakeProbes:10});
+  visibility.push({pane:'partitioned bonnet and open intake',carbonProbes,paintProbes,handles,grilleBlades,paintedIntakeProbes:10});
  }else assert.equal(view.root.userData.nativeConstruction.version,3);
  if(spec.bodyStyle==='sedan'){
   const detail=view.root.userData.coachworkDetail;assert.ok(detail.openHexMeshCells>100,'Civic molded open mesh cells');

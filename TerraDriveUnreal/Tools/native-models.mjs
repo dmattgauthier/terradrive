@@ -1,5 +1,6 @@
 // Native additions only. Every mesh is generated from inspectable geometry.
 import * as THREE from '../../TerraDrive-v1.13/dist/vendor/three.module.js';
+import {attachmentPoints} from './recovery-points.mjs';
 import {inQuarry} from './offroad-courses.mjs';
 import {SIX_PICKUP} from './g63-six-pickup.mjs';
 const hash=(i,s=0)=>{const v=Math.sin(i*127.1+s*311.7)*43758.5453;return v-Math.floor(v);};
@@ -11,56 +12,173 @@ function add(g,geo,mat,p=[0,0,0]){const m=new THREE.Mesh(geo,mat);m.position.set
 function box(g,mat,p,s){return add(g,new THREE.BoxGeometry(...s),mat,p);}
 function rod(g,mat,a,b,r=.025,segments=12){const va=new THREE.Vector3(...a),vb=new THREE.Vector3(...b);const m=add(g,new THREE.CylinderGeometry(r,r,va.distanceTo(vb),segments),mat);m.position.copy(va).add(vb).multiplyScalar(.5);m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),vb.sub(va).normalize());return m;}
 
+// Optional protection uses the area between adjacent axles. Stations in
+// body-local metres are shared with the folded floors and native frame.
+//   rear, front, half tray, lower face, mount x/y, slider x/y, radius
+const shields={
+  jeep:        [-.771,.757,.624,.293,.526,.424,.903,.409,.032],
+  bronco:      [-.752,.730,.647,.291,.543,.417,.925,.408,.034],
+  sedan:       [-.866,.851,.685,.153,.57,.192,.84,.177,.016],
+  van:         [-1.211,1.185,.646,.245,.52,.320,.970,.391,.035],
+  hummer:      [-.860,.853,.792,.243,.65,.268,1.027,.363,.037],
+  urus:        [-.864,.855,.727,.163,.57,.198,.942,.203,.018],
+  earthcruiser:[-.921,.914,.673,.359,.43,.545,1.004,.491,.040],
+  g580:        [-.724,.716,.742,.237,.56,.271,.929,.377,.031],
+  g63:         [-.694,.676,.689,.451,.56,.657,.99,.588,.035],
+  g63six:      [SIX_PICKUP.stepRearZ+.035,SIX_PICKUP.stepFrontZ-.035,.691,.501,.543,.681,1.035,.616,.038],
+  monster:     [-.577,.565,.531,.708,.46,.822,.71,.786,.035],
+  subaru22b:   [-.739,.722,.614,.131,.54,.162,.788,.173,.019]
+};
+
+function fitProtection(armor,spec,offset){
+  const style=spec.bodyStyle,six=style==='g63six';
+  const [aft,fore,w,base,anchor,top,rail,level,r]=shields[style];
+  const a=aft+offset,b=fore+offset,y=base-spec.cgHeight;
+  const mid=(a+b)*.5,run=b-a;
+  const flat=['sedan','subaru22b','urus'].includes(style);
+  const closed=style==='g580'||style==='hummer';
+  // Brake-formed tray with clipped corners, turned edge and drain slots.
+  // The existing front guards stay with the vehicle. A second full-width
+  // ramp cannot articulate with the front tires.
+  const sheet=new THREE.Shape();
+  const dz=run*.5-.012,cut=flat?.054:.086;
+  const points=[[-w+cut,-dz],[w-cut,-dz],[w,-dz+cut],[w,dz-cut],
+                [w-cut,dz],[-w+cut,dz],[-w,dz-cut],[-w,-dz+cut]];
+  points.forEach(([x,z],i)=>sheet[i?'lineTo':'moveTo'](x,z));
+  sheet.closePath();
+  if(!closed)for(const side of [-1,1])for(const f of [-.305,.305]){
+    const hole=new THREE.Path(),x=side*(anchor-.127),z=run*f;
+    hole.absarc(x-.036,z,.009,Math.PI/2,3*Math.PI/2,false);
+    hole.absarc(x+.036,z,.009,-Math.PI/2,Math.PI/2,false);
+    hole.closePath();
+    sheet.holes.push(hole);
+  }
+  const press=add(armor,new THREE.ExtrudeGeometry(sheet,{depth:.007,bevelSegments:2,
+    curveSegments:6,bevelEnabled:true,bevelSize:.0014,bevelThickness:.0014}),steel,[0,y,mid]);
+  press.rotation.x=-Math.PI/2;
+  press.name='optional-formed-undertray';
+
+  const rise=top-base,sill=level-spec.cgHeight;
+  const count=closed?5:3;
+  // Form continuous returned flanges on the long edges. The battery
+  // shield has a solid centre, additional cross stays and no drain holes.
+  for(const side of [-1,1]){
+    const x=side*rail,sx=side*anchor;
+    const height=Math.min(flat?.018:.044,rise);
+    box(armor,steel,[side*(w-.004),y+height*.5,mid],[.009,height,run-2*cut-.025]);
+    const stiff=box(armor,steel,[side*(anchor-.044),y+.016,mid],[.033,.027,run-.081]);
+    stiff.name='undertray-flange-'+side;
+    const slider=flat?box(armor,steel,[x,sill,mid],[r*2.7,r*1.57,run]):
+      rod(armor,steel,[x,sill,a],[x,sill,b],r,20);
+    const tag=six?'g63-six-armor-':'optional-';
+    slider.name=tag+'slider-'+side;
+    for(let j=0;j<count;j++){
+      const z=THREE.MathUtils.lerp(a+.145,b-.145,j/(count-1));
+      const upright=box(armor,steel,[sx,y+rise*.5+.005,z],[.055,rise+.002,.063]);
+      upright.name='tray-attachment-'+side+'-'+j;
+      const mount=rod(armor,steel,[sx,y+rise*.66,z],[x,sill,z],Math.min(.023,.66*r),12);
+      mount.name=tag+'slider-mount-'+side;
+      // Captive washers and shallow hex heads visible from below.
+      add(armor,new THREE.CylinderGeometry(.019,.016,.004,20),steel,[sx,y-.002,z]);
+      add(armor,new THREE.CylinderGeometry(.011,.010,.006,6),chrome,[sx,y-.005,z])
+        .name='tray-fastener-'+side+'-'+j;
+    }
+    for(const z of [a,b]){
+      const dz=z===a?.084:-.084;
+      if(!flat)rod(armor,steel,[x,sill,z],[x-side*.073,sill+.021,z+dz],r*.94,20);
+      else box(armor,steel,[x-side*.024,sill+.006,z],[.092,.024,.025]);
+    }
+  }
+}
+
+// Axle with separate winding, motor and reduction housings. The hawse
+// and the cable use exactly the same centre. Keep the drum below the grille.
+function frontKit(g,spec,offset){
+  const [,height,tip]=attachmentPoints(spec)[2],y=height-spec.cgHeight,z=tip+offset;
+  const dark=new THREE.MeshStandardMaterial({color:'#15191b',metalness:.46,roughness:.42});
+  const spool=new THREE.MeshStandardMaterial({color:'#526572',metalness:.08,roughness:.69});
+  const ys=y+.044,zs=z-.139;
+  box(g,steel,[0,y-.055,zs],[.644,.026,.218]).name='recovery-bed';
+  rod(g,spool,[-.1145,ys,zs],[.1145,ys,zs],.057,32).name='rope-drum';
+  for(let i=0;i<23;i++){
+    const ring=add(g,new THREE.TorusGeometry(.057,.0047,6,36),spool,[(i-11)*.00968,ys,zs]);
+    ring.rotation.y=Math.PI*.5;
+  }
+  for(const s of [-1,1]){
+    const end=(r,l,h,m,n)=>rod(g,m,[s*l,ys,zs],[s*h,ys,zs],r,n);
+    end(.086,.113,.13,dark,32);
+    end(.0908,.126,.277,steel,36);
+    end(.087,.277,.3,dark,36);
+    end(.067,.3,.30795,steel,36);
+    const saddle=box(g,steel,[s*.157,y+.036,zs],[.061,.174,.174]);
+    saddle.name='winch-upright';
+    for(let i=0;i<5;i++)end(.094,.179+i*.019,.185+i*.019,dark,32);
+    for(let i=0;i<8;i++){
+      const a=i*Math.PI/4,yp=ys+.073*Math.sin(a),zp=zs+.073*Math.cos(a);
+      rod(g,chrome,[s*.298,yp,zp],[s*.305,yp,zp],.0047,6);
+    }
+    // Two short webs return to the bumper and hold the lip ahead of the drum.
+    box(g,steel,[s*.115,y-.038,z-.053],[.038,.030,.104]);
+  }
+  box(g,dark,[0,y+.156,zs],[.244,.063,.142]);
+  box(g,steel,[0,y+.192,zs],[.238,.013,.134]);
+  for(const x of [-.094,.094]){
+    box(g,steel,[x,y+.117,zs],[.025,.075,.086]);
+    rod(g,dark,[x,y+.197,zs],[x,y+.201,zs],.0055,6);
+  }
+  const outer=new THREE.Shape(),slot=new THREE.Path();
+  for(const [shape,l,r] of [[outer,.112,.042],[slot,.085,.014]]){
+    shape.absarc(l,0,r,-Math.PI/2,Math.PI/2,false);
+    shape.absarc(-l,0,r,Math.PI/2,Math.PI*1.5,false);
+    shape.closePath();
+  }
+  outer.holes.push(slot);
+  add(g,new THREE.ExtrudeGeometry(outer,{depth:.022,bevelEnabled:true,
+    bevelSegments:3,curveSegments:12,bevelSize:.003,bevelThickness:.003}),
+    chrome,[0,y,z-.025]).name='winch-hawse';
+  for(const x of [-.127,.127])
+    rod(g,dark,[x,y,z-.005],[x,y,z+.004],.009,6);
+  rod(g,spool,[0,y,z-.139],[0,y,z-.004],.00475,12);
+}
+
+function rearKit(g,spec,offset){
+  const [x,h,f]=attachmentPoints(spec)[2],y=h-spec.cgHeight,z=f+offset;
+  if(x){
+    // Small paired eyes at the rear cage rail or valance.
+    for(const s of [-1,1]){
+      rod(g,steel,[s*x,y,z+.037],[s*x,y,z+.104],.015,16);
+      const eye=add(g,new THREE.TorusGeometry(.022,.006,10,32),chrome,[s*x,y,z+.024]);
+      eye.rotation.y=Math.PI/2;
+      eye.name='rear-draw-loop';
+    }
+    return;
+  }
+  const [,,mount]=attachmentPoints(spec)[1];
+  const y0=attachmentPoints(spec)[1][1]-spec.cgHeight;
+  box(g,steel,[0,y0,mount+offset+.037],[.344,.082,.117]).name='receiver-bridge';
+  for(const s of [-1,1]){
+    const x0=s*.113;
+    box(g,steel,[x0,(y+y0)*.5,z+.082],[.048,Math.abs(y0-y)+.042,.095]);
+    box(g,steel,[s*.033,y,z+.063],[.010,.076,.122]);
+    box(g,steel,[0,y+s*.033,z+.063],[.056,.010,.122]);
+    box(g,chrome,[s*.036,y,z+.006],[.014,.086,.012]);
+    box(g,chrome,[0,y+s*.036,z+.006],[.060,.014,.012]);
+  }
+  rod(g,chrome,[-.055,y,z+.057],[.055,y,z+.057],.008,18);
+  box(g,steel,[0,y,z+.076],[.32,.044,.024]);
+}
+
 export function vehicleAdditions(spec){
   const armor=new THREE.Group(),equipment=new THREE.Group(),half=spec.width*.50;
-  if(['monster','subaru22b'].includes(spec.bodyStyle)){
-    // Native originals already contain their factory bumper and cage. Upgrade
-    // armor stays within the axles rather than borrowing another car's overhang.
-    const monster=spec.bodyStyle==='monster',y=(monster?.72:.14)-spec.cgHeight,z=(.5-spec.frontWeightFraction)*spec.wheelbase;
-    box(armor,steel,[0,y,z],[monster?1.12:1.25,.035,spec.wheelbase*.64]);
-    for(const s of [-1,1])rod(armor,steel,[s*(monster?.71:.78),y+.05,z-spec.wheelbase*.24],[s*(monster?.71:.78),y+.05,z+spec.wheelbase*.24],monster?.035:.025);
-    for(const s of [-1,1])rod(equipment,chrome,[s*.40,y+.17,-spec.length*.41+z],[s*.40,y+.17,-spec.length*.41+z-.045],monster?.035:.016);
-    return {armor,equipment};
-  }
   const datum=spec.cgHeight,offset=spec.bodyStyle==='g63six'?0:(.5-spec.frontWeightFraction)*spec.wheelbase;
-  const front=(spec.bodyStyle==='g63six'?2.99:spec.bodyStyle==='earthcruiser'?2.70:['g580','g63'].includes(spec.bodyStyle)?2.332:spec.bodyStyle==='van'?3.03:spec.bodyStyle==='hummer'?spec.length*.47:2.43)+offset;
-  const low=(spec.bodyStyle==='g63six'?.46:spec.bodyStyle==='sedan'?.20:.33)-datum;
-  // Folded belly plate, fasteners, tubular rock sliders and three outriggers.
-  box(armor,steel,[0,low,-.15+offset],[spec.bodyStyle==='g63six'?1.39:half*1.48,.045,spec.wheelbase*.72]);
-  for(const side of [-1,1]){
-    const six=spec.bodyStyle==='g63six';
-    const x=side*(half+.035);
-    const a=six?SIX_PICKUP.stepRearZ+.035:-spec.wheelbase*.34+offset;
-    const b=six?SIX_PICKUP.stepFrontZ-.035:spec.wheelbase*.33+offset;
-    const rail=rod(armor,steel,[x,low+.12,a],[x,low+.12,b],spec.bodyStyle==='sedan'?.028:.043);
-    if(six)rail.name='g63-six-armor-slider-'+side;
-    // Keep both ends and all mounts within the wheel-to-wheel opening.
-    for(const z of [a+.15,(a+b)/2,b-.15]){
-      const mount=rod(armor,steel,[side*half*.62,low,z],[x,low+.12,z],.024);
-      if(six)mount.name='g63-six-armor-slider-mount-'+side;
-    }
-    for(const z of [a,b])add(armor,new THREE.CylinderGeometry(.018,.018,.014,6),chrome,[side*half*.55,low-.03,z]);
-  }
-  const bash=box(armor,chrome,[0,low+.17,front-.29],[half*1.22,.045,.38]);bash.rotation.x=-.35;
-  if(['earthcruiser','g580','g63','g63six'].includes(spec.bodyStyle)){
-    const rear=(spec.bodyStyle==='g63six'?-2.89:spec.bodyStyle==='earthcruiser'?-3.30:['g580','g63'].includes(spec.bodyStyle)?-2.292:-2.37)+offset;
-    box(equipment,steel,[0,.34-datum,rear],[.23,.055,.09]);
-    box(equipment,chrome,[0,.345-datum,rear-.05],[.065,.065,.018]);
-
+  fitProtection(armor,spec,offset);
+  const pack=attachmentPoints(spec)[2];
+  if(pack&&pack[2]<0){
+    rearKit(equipment,spec,offset);
     return {armor,equipment};
   }
-  if(spec.bodyStyle!=='sedan'&&spec.bodyStyle!=='urus'){
-    // A real fairlead, drum, end plates and recovery shackles replace a blank bumper.
-    const y=.66-datum,z=front+.06;
-    box(equipment,steel,[0,y-.06,z-.12],[.62,.055,.30]);
-    rod(equipment,rubber,[-.20,y+.02,z-.12],[.20,y+.02,z-.12],.105,24);
-    for(const side of [-1,1]){
-      box(equipment,steel,[side*.23,y+.02,z-.12],[.035,.24,.24]);
-      const shackle=add(equipment,new THREE.TorusGeometry(.060,.012,8,20),amber,[side*.43,y-.04,z+.01]);
-      shackle.rotation.x=.10;
-    }
-    box(equipment,chrome,[0,y-.02,z+.055],[.32,.078,.028]);
-    box(equipment,rubber,[0,y-.02,z+.072],[.25,.035,.013]);
+  if(pack){
+    frontKit(equipment,spec,offset);
     // Use the actual model roof, including the body-to-CG offset. Catalogue
     // height and a shared forward position put the SUV bar ahead of its roof.
     const roof={jeep:[1.86,.16],bronco:[1.873,.24],van:[2.407,1.10],hummer:[1.948,.42]}[spec.bodyStyle];
@@ -73,11 +191,21 @@ export function vehicleAdditions(spec){
     }
     box(equipment,steel,[0,lightY,lightZ],[half*1.3,.095,.11]);
     for(let i=0;i<12;i++)box(equipment,amber,[(i-5.5)*half*.10,lightY,lightZ+.058],[half*.075,.065,.018]);
+  }else if(spec.bodyStyle==='sedan'){
+    // Push fasteners and returned jambs beneath the Sport valance. Its
+    // exterior stays smooth between the reflectors and the turned exhaust.
+    for(const x of [-.44,-.217,0,.217,.44]){
+      const z=-2.141+offset,y=.262+.004*(x/.44)**2-datum;
+      box(equipment,rubber,[x,y+.022,z],[.054,.048,.071]);
+      add(equipment,new THREE.CylinderGeometry(.014,.014,.007,18),rubber,[x,y,z]);
+      add(equipment,new THREE.CylinderGeometry(.006,.006,.008,6),steel,[x,y-.004,z]);
+    }
+    for(const side of [-1,1]){
+      const edge=box(equipment,rubber,[side*.433,.275-datum,-2.093+offset],[.038,.045,.204]);
+      edge.rotation.x=-.262;
+    }
   }else{
-    // Sport sedan keeps road hardware: a shaped lower splitter and rear diffuser.
-    // The Civic already has its continuous, body-following molded lip in the
-    // coachwork. A second straight equipment bar protruded beyond that shape.
-    if(spec.bodyStyle!=='sedan')for(let i=0;i<24;i++){
+    for(let i=0;i<24;i++){
       const x0=(i/24*2-1)*.93,x1=((i+1)/24*2-1)*.93;
       const p=x=>[x,.282-datum,2.5685-.18*(Math.abs(x)/.99)**2+offset];
       rod(equipment,rubber,p(x0),p(x1),.008,8);
@@ -97,13 +225,49 @@ export function suspensionModels(){
   add(air,new THREE.LatheGeometry(profile.map(p=>new THREE.Vector2(...p)),32),rubber);
   rod(air,chrome,[0,.16,0],[0,.48,0],.018);
   for(const y of [-.48,.48])add(air,new THREE.CylinderGeometry(.038,.038,.04,24),steel,[0,y,0]);
+  // Pair of remote-reservoir cylinders on the racing chassis. This mesh
+  // stays at unit scale. Native sliding rods run up through the two glands,
+  // spaced 134 mm apart along the wheelbase. The eye line is the origin.
   const nitrogen=new THREE.Group();
-  rod(nitrogen,chrome,[0,-.48,0],[0,.13,0],.026,20);
-  rod(nitrogen,steel,[0,-.04,0],[0,.44,0],.058,24);
-  for(const y of [-.025,.41])rod(nitrogen,chrome,[0,y-.018,0],[0,y+.018,0],.064,24);
-  rod(nitrogen,steel,[.078,.12,0],[.078,.42,0],.036,20);
-  for(const y of [.16,.35])rod(nitrogen,chrome,[0,y,0],[.078,y,0],.012);
-  for(const y of [-.48,.48]){const eye=add(nitrogen,new THREE.TorusGeometry(.035,.011,8,20),steel,[0,y,0]);eye.rotation.y=Math.PI/2;}
+  for(const s of [-1,1]){
+    const z=s*.067;
+    const shaft=(mat,name,a,b,r,n=28,x=0)=>{
+      const part=rod(nitrogen,mat,[x,a,z],[x,b,z],r,n);
+      part.name='monster-'+name;
+      return part;
+    };
+    shaft(steel,'nitrogen-cylinder',-.877,-.051,.044);
+    shaft(steel,'piston-neck',-.071,-.023,.024);
+    shaft(chrome,'lower-ferrule',-.890,-.846,.047);
+    shaft(rubber,'wiper-seal',-.895,-.887,.034);
+    shaft(chrome,'upper-ferrule',-.084,-.049,.046);
+    for(const h of [-.816,-.415,-.285,-.105]){
+      shaft(h===-.105?rubber:chrome,'retaining-band',h-.008,h+.008,.0454);
+    }
+    // A transverse pivot, shoulders and the two circular rubber bushes.
+    const eye=add(nitrogen,new THREE.TorusGeometry(.029,.012,10,28),steel,[0,0,z]);
+    eye.rotation.y=Math.PI/2;
+    eye.name='monster-damper-eye';
+    for(const sign of [-1,1]){
+      rod(nitrogen,rubber,[0,0,z],[sign*.018,0,z],.021,20);
+      rod(nitrogen,chrome,[sign*.016,0,z],[sign*.024,0,z],.016,6);
+    }
+    // The bypasses return oil above the main chamber. The hose to the
+    // external reservoir leaves from a separate banjo below the eye.
+    const x=s*.057;
+    shaft(steel,'bypass',-.575,-.195,.012,16,x);
+    for(const h of [-.574,-.196]){
+      rod(nitrogen,chrome,[0,h,z],[x,h,z],.014,12);
+      shaft(chrome,'bypass-union',h-.013,h+.013,.017,6,x);
+    }
+    shaft(chrome,'flow-adjuster',-.181,-.152,.013,6,x);
+    rod(nitrogen,chrome,[0,-.134,z],[0,-.134,z+s*.061],.014,12);
+    rod(nitrogen,steel,[0,-.134,z+s*.060],[0,-.134,z+s*.071],.012,6);
+  }
+  for(const h of [-.417,-.286]){
+    box(nitrogen,steel,[0,h,0],[.069,.022,.134]);
+    for(const s of [-1,1])rod(nitrogen,chrome,[-.039,h,s*.023],[.039,h,s*.023],.008,6);
+  }
   return {coil,air,nitrogen};
 }
 

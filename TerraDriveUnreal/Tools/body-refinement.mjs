@@ -1,11 +1,12 @@
 // Body-wide continuous surface refinements, applied to seams, glass and trim
 // together. This avoids disconnected patches and leaves all wheel hardpoints.
+import {hardtopEnds} from './stock-chassis.mjs';
 import {T,clamp,smooth} from './body-surface.mjs';
 const gauss=(v,c,w)=>Math.exp(-(((v-c)/w)**2));
 export function bodyRefinement(view,spec){
- const style=spec.bodyStyle, configurations={
-  jeep:{belt:1.19,roof:1.86,half:.833,cabin:[-1.99,.43],door:[-1.1,.57],nose:2.13},
-  bronco:{belt:1.277,roof:1.873,half:.874,cabin:[-2.00,.50],door:[-1.15,.64],nose:2.16},
+ const ends=hardtopEnds(spec),style=spec.bodyStyle, configurations={
+  jeep:{belt:1.19,roof:1.86,half:.833,cabin:[-2.082,.43],door:[-1.1,.57]},
+  bronco:{belt:1.277,roof:1.873,half:.874,cabin:[-2.089,.50],door:[-1.15,.64]},
   sedan:{belt:.977,roof:1.415,half:.887,cabin:[-1.57,1.03],door:[-1.05,.88],nose:2.29},
   van:{belt:1.14,roof:2.446,half:.993,cabin:[-2.89,1.40],door:[-1.46,1.05],nose:2.89},
   hummer:{belt:1.421,roof:1.948,half:1.018,cabin:[-2.33,.79],door:[-1.11,.98],nose:2.20},
@@ -25,17 +26,19 @@ export function bodyRefinement(view,spec){
    // The JL has a distinct upper door pressing, a tucked rocker and a
    // rolled rear corner. Carry its seams and fittings with the same sheet.
    dx+=sign*side*door*(.008*gauss(y,1.10,.065)-.008*gauss(y,.57,.10));
-   dz+=.020*side*gauss(z,-2.07,.17)*gauss(y,.93,.37);
+   dz+=.020*side*gauss(z,ends.tail,.17)*gauss(y,.93,.37);
    // Draw the JL bonnet/cowl shoulder and rear tub around their flat planes;
    // keep the principal upright window/door edges fixed.
    dy+=.012*gauss(x,0,.50)*gauss(z,1.28,.57)*smooth(y,1.16,1.25);
    dx+=sign*.010*side*gauss(z,-1.46,.35)*gauss(y,1.05,.16);
    // Roll the ends of the upright grille into the fender tops and draw
    // the upper Freedom Top corners in behind the rear doors.
-   const grilleCorner=smooth(z,1.95,2.18)*smooth(ax,.47,.85)*smooth(y,.86,1.19);
+   const grilleCorner=smooth(z,ends.nose-.18,ends.nose+.05)*smooth(ax,.47,.85)*smooth(y,.86,1.19);
    dz-=.047*grilleCorner;
-   dy-=.021*grilleCorner;
-   const hardtopTaper=gauss(z,-1.96,.44)*smooth(y,1.31,1.78);
+   // Keep the outboard edge of the JL bonnet over the lamps. A 21 mm
+   // drop here narrowed the drawn lip to 1.43 m at the grille station.
+   dy-=.007*grilleCorner;
+   const hardtopTaper=gauss(z,ends.tail+.11,.44)*smooth(y,1.31,1.78);
    dx-=sign*.033*side*hardtopTaper;
   }else if(style==='bronco'){
    // Wide flatter bonnet, more tucked upper cabin, gentle door crown.
@@ -48,14 +51,14 @@ export function bodyRefinement(view,spec){
    dx+=sign*side*(.017*gauss(z,-1.47,.40)*gauss(y,1.10,.14)
      +.006*door*gauss(y,1.215,.041)-.008*door*gauss(y,.59,.11));
    dy+=.014*gauss(Math.abs(x),.43,.105)*gauss(z,1.40,.53)*smooth(y,1.16,1.28);
-   dz-=.020*gauss(z,2.16,.14)*smooth(ax,.52,.89)*gauss(y,.85,.25);
+   dz-=.020*gauss(z,ends.nose,.14)*smooth(ax,.52,.89)*gauss(y,.85,.25);
    // Move the entire front header and upper pillars rearward to give the
    // windscreen the rake seen in the side elevation. Close both hardtop
    // ends and their seals through the same deformation.
    const frontHeader=gauss(z,.365,.240)*smooth(y,1.405,1.845);
    dz-=.075*frontHeader;
-   dz+=.052*gauss(z,-2.052,.235)*smooth(y,1.429,1.834);
-   dx-=sign*.024*side*gauss(z,-1.957,.392)*smooth(y,1.43,1.82);
+   dz+=.052*gauss(z,ends.tail+.023,.235)*smooth(y,1.429,1.834);
+   dx-=sign*.024*side*gauss(z,ends.tail+.118,.392)*smooth(y,1.43,1.82);
    dz-=.044*smooth(z,1.93,2.18)*smooth(ax,.51,.87)*smooth(y,.79,1.19);
   }else if(style==='sedan'){
    // Civic's low cowl, gently arched roof and integrated rear haunch.
@@ -77,6 +80,21 @@ export function bodyRefinement(view,spec){
    // forward into the rear door and fade it below the window reveal.
    const haunch=.021*gauss(z,-1.52,.44)*gauss(y,.894,.106)*lower;
    dx+=sign*side*haunch;
+   // Long press through the handles follows the nose into the rear lights.
+   // Carry the changes through both skins, lamp returns and door furniture.
+   const flank=side*lower*smooth(z,-2.14,-1.93)*(1-smooth(z,1.78,2.1));
+   const swage=.926-.025*z-.045*Math.max(0,z-1);
+   dx+=sign*flank*(.010*gauss(y,swage,.022)-.009*gauss(y,swage-.053,.044));
+   // The lower edges sit below the wheel centres. Keep the draw clear of
+   // the tub and hard points. The separate wheels follow the existing rig.
+   const rocker=(1-smooth(y,.302,.416))*smooth(y,.139,.233);
+   dy-=rocker*(.044+.018*door)*(.4+.6*side);
+   dy-=.038*smooth(z,1.86,2.20)*(1-smooth(y,.340,.52))*smooth(y,.152,.26)*(1-side);
+   dy-=.019*(1-smooth(z,-2.21,-1.89))*(1-smooth(y,.39,.59))*smooth(y,.18,.26)*(1-side);
+   // The C post continues back into the deck. Move its glass with it, and
+   // tilt the front screen with a linear shear to keep both rails straight.
+   dz-=.105*gauss(z,-1.522,.514)*smooth(y,.907,.997);
+   dz-=.208*(y-.966)*smooth(z,-.275,.245)*smooth(y,.865,.958);
   }else if(style==='van'){
    // W906 body tapers into the roof and has a broad softly drawn cargo side.
    dx-=sign*cab*side*.042*smooth(y,1.50,2.42);
@@ -117,19 +135,23 @@ export function bodyRefinement(view,spec){
    dz+=.056*rearCanopy;
    dx-=sign*.031*side*rearCanopy;
   }else{
-   // Original V8 Performante: the shoulder flows into a full rear haunch,
-   // then folds into a narrower hatch. The front doors have one shallow
-   // swept lower draw, not multiple concave bands.
+   // The formed quarter and molded arch share the finished width
+   // in urus-body. Carry only the lower draw into the rocker here.
    const sheet=side*(1-smooth(y,1.265,1.32))*smooth(y,.39,.55);
-   dx+=sign*sheet*(.015*gauss(z,-1.53,.40)*gauss(y,1.055,.18)
-     -.007*door*gauss(y,.57+.048*z,.105));
+   dx-=sign*sheet*.007*door*gauss(y,.57+.048*z,.105);
    dx-=sign*.009*side*gauss(z,-1.94,.28)*smooth(y,1.33,1.52);
    dz+=.022*smooth(ax,.25,.87)*gauss(z,-2.48,.16)*gauss(y,.91,.32);
    // Turn the bonnet and lamp brow down into the splitter overhang. Apply
    // one shared profile to the fascia, duct returns and adjoining sheet.
    const browRoll=smooth(z,2.055,2.575)*smooth(y,.775,1.025);
-   dy-=.093*browRoll;
-   dz-=.066*browRoll;
+   // Keep the upper edge above the lamp pods. A large vertical drop
+   // flattened the DRLs into a slit when seen from the garage cameras.
+   dy-=.024*browRoll;
+   dz-=.084*browRoll+.046*gauss(x,0,.56)*smooth(z,2.18,2.56)*smooth(y,.80,.945);
+   // Published length includes the splitter. The shell was already
+   // full-length before adding that lip. Take the overrun out of the
+   // whole front clip ahead of the arch and leave the axle fixed.
+   dz-=.0254*smooth(z,2.02,2.44);
    // The lower valance tucks in toward the rear tyre below the hatch.
    const tailTuck=(1-smooth(z,-2.54,-2.06))*(1-smooth(y,.34,.68));
    dz+=.174*tailTuck*(.70+.30*smooth(ax,.44,.98));

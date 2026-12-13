@@ -10,7 +10,9 @@
 namespace TerraTireProbeValidation {
 namespace {
 struct FProfile {FName Asset;TArray<FVector> Points;FMeshEnvelope Envelope;};
-TArray<FProfile> Profiles[ATerraVehicle::VehicleCount];bool Ready=false;
+struct FAxleProfiles { TArray<FProfile> Front,Rear; };
+FAxleProfiles Profiles[ATerraVehicle::VehicleCount];
+bool Ready=false;
 
 bool ReadProfile(const TSharedPtr<FJsonValue>& Value,int Stage,FProfile& P){
   const auto Item=Value->AsObject();const TArray<TSharedPtr<FJsonValue>>* Points=nullptr;
@@ -67,17 +69,16 @@ FVector RenderedTirePoint(const UStaticMeshComponent& Wheel,const FVector& Local
   return Transform.GetLocation()+Position;
 }
 
-const FProfile* MatchedProfile(const ATerraVehicle* V){
+const FProfile* MatchedProfile(const ATerraVehicle* V,int Wheel){
   if(!Ready||V->VehicleIndex<0||V->VehicleIndex>=ATerraVehicle::VehicleCount||V->Tracks||V->Wheels.Num()!=V->WheelCount())return nullptr;
-  const auto& Sizes=Profiles[V->VehicleIndex];
+  if(!V->Wheels.IsValidIndex(Wheel)||!V->Wheels[Wheel]||!V->Wheels[Wheel]->GetStaticMesh())return nullptr;
+  const auto& Axles=Profiles[V->VehicleIndex];
+  const auto& Sizes=Wheel>=2&&!Axles.Rear.IsEmpty()?Axles.Rear:Axles.Front;
   const int Size=V->UpgradeStage(TerraSim::TireSize);
   if(Sizes.Num()!=V->UpgradeMaxStage(TerraSim::TireSize)+1||!Sizes.IsValidIndex(Size))return nullptr;
   // Compound changes leave the fitted wheel envelope and mesh unchanged.
   const FProfile* P=&Sizes[Size];
-  if(P->Points.IsEmpty())return nullptr;
-  for(const auto& Wheel:V->Wheels)
-    if(!Wheel||!Wheel->GetStaticMesh()||Wheel->GetStaticMesh()->GetFName()!=P->Asset)return nullptr;
-  return P;
+  return !P->Points.IsEmpty()&&V->Wheels[Wheel]->GetStaticMesh()->GetFName()==P->Asset?P:nullptr;
 }
 }
 bool Load(){
@@ -89,34 +90,51 @@ bool Load(){
   const int Version=Root->GetIntegerField(TEXT("version"));
   if(Version!=3)return false;
   for(int I=0;I<Vehicles->Num();++I){
-    auto& Sizes=Profiles[I];
-    const auto Vehicle=(*Vehicles)[I]->AsObject();const TArray<TSharedPtr<FJsonValue>>* Stages=nullptr;
-    if(!Vehicle.IsValid()||!Vehicle->TryGetArrayField(TEXT("stages"),Stages)||Stages->IsEmpty())return false;
-    Sizes.SetNum(Stages->Num());
-    for(int S=0;S<Sizes.Num();++S)if(!ReadProfile((*Stages)[S],S,Sizes[S]))return false;
+    auto& Axles=Profiles[I];
+    const auto Vehicle=(*Vehicles)[I]->AsObject();
+    if(!Vehicle.IsValid())return false;
+    auto ReadStages=[&](const TCHAR* Key,TArray<FProfile>& Sizes){
+      const TArray<TSharedPtr<FJsonValue>>* Stages=nullptr;
+      if(!Vehicle->TryGetArrayField(Key,Stages)||Stages->IsEmpty())return false;
+      Sizes.SetNum(Stages->Num());
+      for(int S=0;S<Sizes.Num();++S)if(!ReadProfile((*Stages)[S],S,Sizes[S]))return false;
+      return true;
+    };
+    Axles.Rear.Reset();
+    if(!ReadStages(TEXT("stages"),Axles.Front))return false;
+    if(Vehicle->HasField(TEXT("rearStages"))&&
+       (!ReadStages(TEXT("rearStages"),Axles.Rear)||Axles.Front.Num()!=Axles.Rear.Num()))return false;
   }
   Ready=true;return true;
 }
-bool Matches(const ATerraVehicle* V){return MatchedProfile(V)!=nullptr;}
-FMeshEnvelope MeshEnvelope(const ATerraVehicle* V){
-  const auto* P=MatchedProfile(V);
+bool Matches(const ATerraVehicle* V){
+  for(int32 I=0;I<V->WheelCount();++I)if(!MatchedProfile(V,I))return false;
+  return V->WheelCount()>0;
+}
+FMeshEnvelope MeshEnvelope(const ATerraVehicle* V,int Wheel){
+  const auto* P=MatchedProfile(V,Wheel);
   return P?P->Envelope:FMeshEnvelope{};
 }
 TArray<FVector> ActorLocalPoints(const ATerraVehicle* V){
-  TArray<FVector> Result;const auto* P=MatchedProfile(V);if(!P)return Result;
+  TArray<FVector> Result;
   const auto Inverse=V->GetActorTransform().Inverse();
-  for(const auto& Wheel:V->Wheels)for(const auto& Point:P->Points)Result.Add(Inverse.TransformPosition(RenderedTirePoint(*Wheel,Point)));
+  for(int32 I=0;I<V->WheelCount();++I){
+    const auto* P=MatchedProfile(V,I);if(!P)return {};
+    for(const auto& Point:P->Points)Result.Add(Inverse.TransformPosition(RenderedTirePoint(*V->Wheels[I],Point)));
+  }
   return Result;
 }
 FGroundWitness ClosestGroundWitness(const ATerraVehicle* V){
-  const auto* P=MatchedProfile(V);
-  if(!P||!V->Terrain)return {-UE_BIG_NUMBER};
+  if(!V->Terrain||V->WheelCount()<=0)return {-UE_BIG_NUMBER};
   FGroundWitness Closest{UE_BIG_NUMBER};
-  for(int32 I=0;I<V->Wheels.Num();++I)for(const auto& Local:P->Points){
-    const FVector Point=RenderedTirePoint(*V->Wheels[I],Local);
-    if(Point.ContainsNaN())return {-UE_BIG_NUMBER};
-    const float Gap=Point.Z-V->Terrain->Height(Point.X,Point.Y);
-    if(Gap<Closest.GapCM)Closest={Gap,I,Local,Point};
+  for(int32 I=0;I<V->WheelCount();++I){
+    const auto* P=MatchedProfile(V,I);if(!P)return {-UE_BIG_NUMBER};
+    for(const auto& Local:P->Points){
+      const FVector Point=RenderedTirePoint(*V->Wheels[I],Local);
+      if(Point.ContainsNaN())return {-UE_BIG_NUMBER};
+      const float Gap=Point.Z-V->Terrain->Height(Point.X,Point.Y);
+      if(Gap<Closest.GapCM)Closest={Gap,I,Local,Point};
+    }
   }
   return Closest;
 }

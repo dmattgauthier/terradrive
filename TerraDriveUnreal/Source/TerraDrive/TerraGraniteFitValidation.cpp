@@ -177,10 +177,12 @@ bool BuildBodySamples(const ATerraVehicle* V){
 }
 
 float MinimumBodyGap(const ATerraVehicle* V) {
-  const auto Envelope=TerraTireProbeValidation::MeshEnvelope(V);
-  if(Envelope.RadiusCM<=0||Envelope.HalfWidthCM<=0||Run.BodyPoints.IsEmpty())return -UE_BIG_NUMBER;
+  if(Run.BodyPoints.IsEmpty())return -UE_BIG_NUMBER;
   float Minimum=100;
-  for(const auto& Wheel:V->Wheels){
+  for(int I=0;I<V->WheelCount();++I){
+    const auto Envelope=TerraTireProbeValidation::MeshEnvelope(V,I);
+    if(Envelope.RadiusCM<=0||Envelope.HalfWidthCM<=0)return -UE_BIG_NUMBER;
+    const auto& Wheel=V->Wheels[I];
     const FTransform Pose=Wheel->GetComponentTransform().GetRelativeTransform(V->GetActorTransform());
     const FVector Center=Pose.GetLocation();
     const FVector Scale=Pose.GetScale3D().GetAbs();

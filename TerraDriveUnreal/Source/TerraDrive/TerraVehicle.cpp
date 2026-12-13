@@ -4,13 +4,13 @@
 #include "TerraTireCarcass.h"
 #include "TerraContact.h"
 #include "TerraCenter.h"
+#include "TerraMonsterMass.h"
 #include "TerraTandem.h"
 #include "TerraDriving.h"
 #include "Camera/CameraComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "DrawDebugHelpers.h"
 #include "Engine/World.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/StaticMesh.h"
@@ -26,6 +26,32 @@
 #include "PhysicsEngine/BodyInstance.h"
 #include "PhysicsEngine/PhysicsSettings.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
+
+float ATerraVehicle::SteeringSpanM()const{
+  // Tandem axles steer around the midpoint of the rear bogie.
+  return AxleCount()==3?AxleOffsetM(0)-(AxleOffsetM(1)+AxleOffsetM(2))*.5f:Wheelbase;
+}
+
+float ATerraVehicle::RearSteering(float FrontAngle,float SpeedMps)const{
+  const float Magnitude=FMath::Abs(SpeedMps);
+  if(Number(TEXT("monsterTruck"),0)>0){
+    if(RearRack.Mode==TerraSim::RearMode::Independent)
+      return RearRack.Rocker*FMath::DegreesToRadians(TireKitSteeringDegrees)*MonsterRearSteerRatio;
+    return FrontAngle*MonsterRearSteerRatio/(1+Magnitude*.18f);
+  }
+  if(VehicleIndex==4){
+    // Automatic four-wheel steering crosses neutral at 25 mph. The
+    // catalogue solves the low-speed ratio from both axle paths.
+    constexpr float Crossover=25.f*.44704f;
+    const float Opposite=Number(TEXT("rearSteeringRatio"),-.19417f);
+    const float Factor=Magnitude<=Crossover?
+        Opposite*(1.f-FMath::SmoothStep(0.f,Crossover,Magnitude)):
+        .06f*FMath::SmoothStep(Crossover,Crossover+10.f,Magnitude);
+    return RearRack.ElectricAngle(FrontAngle,FrontAngle*Factor,Magnitude,SteeringSpanM(),AxleTrackM(1));
+  }
+  if(VehicleIndex==5)return FrontAngle*FMath::Lerp(Number(TEXT("rearSteeringRatio"),-.12f),.06f,FMath::Clamp((Magnitude-8)/18,0.f,1.f));
+  return 0;
+}
 
 float ATerraVehicle::Number(const TCHAR *Name, float Default) const {
   double N = Default;
@@ -83,6 +109,10 @@ ATerraVehicle::ATerraVehicle() {
   Body->SetupAttachment(Chassis);
   Body->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
   Body->SetCollisionResponseToAllChannels(ECR_Ignore);
+  Handwheel = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Handwheel"));
+  Handwheel->SetupAttachment(Chassis);
+  Handwheel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+  Handwheel->SetCanEverAffectNavigation(false);
   Protection=CreateDefaultSubobject<UStaticMeshComponent>(TEXT("UpgradeArmor"));
   Protection->SetupAttachment(Chassis);
   Protection->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -145,6 +175,7 @@ void ATerraVehicle::BeginPlay() {
   RoofCollision->SetPhysMaterialOverride(UndertrayMaterial);
   CoachworkCollision->SetPhysMaterialOverride(UndertrayMaterial);
   CreateVisualDetails();
+  CreateWinchLine();
   SelectVehicle(0);
   TeleportZone(0);
   auto *Sphere = LoadObject<UStaticMesh>(
@@ -182,14 +213,20 @@ void ATerraVehicle::SelectVehicle(int Index, bool StoreCurrentProfile) {
     BatteryProfiles[VehicleIndex]=BatterySOC;
     FuelProfiles[VehicleIndex]=FuelFraction;
   }
+  ClearCoachworkWeather();
   VehicleIndex = (Index + List.Num()) % List.Num();
   Spec = List[VehicleIndex]->AsObject();
+  Windscreen={};TailGlass={};
+  HasTailBlade=Spec->HasField(TEXT("rearWiperSlot"));
+  UpdateWindscreen(0);
   ResizeWheelComponents();
   VehicleName = Spec->GetStringField(TEXT("name"));
   FString Asset = Spec->GetStringField(TEXT("asset"));
   Body->SetStaticMesh(LoadObject<UStaticMesh>(
       nullptr, *(TEXT("/Game/Meshes/") + Asset + TEXT("_body"))));
   ConfigureLamps();
+  TripMeters=0;
+  ReadCockpit();
   Protection->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,*(TEXT("/Game/Meshes/")+Asset+TEXT("_armor"))));
   TrailEquipment->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,*(TEXT("/Game/Meshes/")+Asset+TEXT("_equipment"))));
   Mass = Number(TEXT("mass"), 2100);
@@ -214,6 +251,17 @@ void ATerraVehicle::SelectVehicle(int Index, bool StoreCurrentProfile) {
   const float HalfWidth=Number(TEXT("bodyWidthM"),Number(TEXT("width"),1.8f))*.42f;
   const float HalfHeight=VehicleIndex==5?CG-Number(TEXT("clearance"),.158f):.22f;
   const float BellyLength=FMath::Min(Length*.36f,Wheelbase*.54f);
+  // Chaos scales the equivalent dimensions of the mass distribution.
+  // Restore the default on every switch, including another garage preset.
+  FVector TensorScale=FVector::OneVector;
+  if(Number(TEXT("monsterTruck"),0)>0){
+    const auto Moments=TerraSim::MonsterMassDistribution(Mass,Wheelbase,Track,Radius,Width,CG,
+      Number(TEXT("clearance"),0),Number(TEXT("bodyWidthM"),0),Number(TEXT("height"),0));
+    if(Moments.X2>0&&Moments.Y2>0&&Moments.Z2>0)
+      TensorScale=FVector(Moments.BoxScale(Moments.X2,BellyLength),Moments.BoxScale(Moments.Y2,HalfWidth),
+        Moments.BoxScale(Moments.Z2,HalfHeight));
+  }
+  Chassis->BodyInstance.InertiaTensorScale=TensorScale;
   Chassis->SetBoxExtent(FVector(BellyLength,HalfWidth,HalfHeight)*100);
   // The central undertray ends near the axles. Raised approach/departure
   // boxes retain full-length object collisions without a square low bumper
@@ -234,6 +282,7 @@ void ATerraVehicle::SelectVehicle(int Index, bool StoreCurrentProfile) {
   Chassis->SetMassOverrideInKg(NAME_None,Mass);
   Chassis->SetCenterOfMass(FVector::ZeroVector);
   RepairDamage();
+  RearRack={};
   Gear = 0;
   Direction = 1;
   ReverseReleaseRequired=false;ReverseHold=0;
@@ -241,10 +290,15 @@ void ATerraVehicle::SelectVehicle(int Index, bool StoreCurrentProfile) {
   Tracks = false;
   FrontLocked = RearLocked = CenterLocked = DescentAssist = LowRange = false;
   FourDrive = VehicleIndex != 2 && VehicleIndex != 3;
-  for (auto W : Wheels)
-    W->SetStaticMesh(LoadObject<UStaticMesh>(
-        nullptr, *(TEXT("/Game/Meshes/") + Asset + TEXT("_tire"))));
-  for(auto Rim:Rims)Rim->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,*(TEXT("/Game/Meshes/")+Asset+TEXT("_rim"))));
+  // Each wheel has an unbroken barrel and one outboard spoke casting.
+  // Side-specific parts preserve lettering, dish and the native spin axis.
+  UStaticMesh* LeftRim=LoadObject<UStaticMesh>(nullptr,*(TEXT("/Game/Meshes/")+Asset+TEXT("_rim")));
+  UStaticMesh* RightRim=LoadObject<UStaticMesh>(nullptr,*(TEXT("/Game/Meshes/")+Asset+TEXT("_rim_right")));
+  StaggeredRims=false;
+  Spec->TryGetBoolField(TEXT("staggeredRims"),StaggeredRims);
+  UStaticMesh* RearLeft=StaggeredRims?LoadObject<UStaticMesh>(nullptr,*(TEXT("/Game/Meshes/")+Asset+TEXT("_rear_rim"))):LeftRim;
+  UStaticMesh* RearRight=StaggeredRims?LoadObject<UStaticMesh>(nullptr,*(TEXT("/Game/Meshes/")+Asset+TEXT("_rear_rim_right"))):RightRim;
+  for(int I=0;I<Rims.Num();++I)Rims[I]->SetStaticMesh(I<2?(I%2?RightRim:LeftRim):(I%2?RearRight:RearLeft));
   if(SuspensionParts.Num()==WheelCount()*4+AxleCount()*2){
     auto *SpringMesh=LoadObject<UStaticMesh>(nullptr,VehicleIndex==4?TEXT("/Game/Meshes/detail_airstrut"):TEXT("/Game/Meshes/detail_coil"));
     for(int I=0;I<WheelCount();++I)SuspensionParts[I*4+2]->SetStaticMesh(SpringMesh);
@@ -274,11 +328,12 @@ void ATerraVehicle::SetTracks(bool Enabled) {
   Tracks = Enabled;
   if (Tracks&&HasFourDrive())
     FourDrive = true;
-  FString Asset = Spec->GetStringField(TEXT("asset"));
-  for (auto W : Wheels)
-    W->SetStaticMesh(LoadObject<UStaticMesh>(
-        nullptr, *(TEXT("/Game/Meshes/") + Asset +
-                   (Tracks ? TEXT("_track") : TEXT("_tire")))));
+  // ApplyUpgrades restores both axle-specific tire molds when tracks come off.
+  if(Tracks){
+    const FString Asset=Spec->GetStringField(TEXT("asset"));
+    auto* TrackPodMesh=LoadObject<UStaticMesh>(nullptr,*(TEXT("/Game/Meshes/")+Asset+TEXT("_track")));
+    for(auto W:Wheels)W->SetStaticMesh(TrackPodMesh);
+  }
   Chassis->SetMassOverrideInKg(NAME_None, Mass + (Tracks ? 380 : 0));
   ApplyUpgrades();
   Notice =
@@ -302,8 +357,9 @@ void ATerraVehicle::TeleportZone(int Index) {
                               ETeleportType::TeleportPhysics);
   for (auto &W : WheelState)
     W = FTerraWheel();
+  RearRack={};
   ResetContactTelemetry();
-  WinchAttached = false;
+  ReleaseWinch();
   ReverseHold = 0;
   SpawnCooldown = .7f;
   Parcels.Empty();
@@ -363,7 +419,7 @@ bool ATerraVehicle::RecoverInPlace() {
     FVector SupportNormal=FVector::ZeroVector;
     FVector Tires[MaxWheels];
     for(int I=0;I<WheelCount();++I){
-      const FVector Offset=Rotation.RotateVector(FVector(AxleOffsetM(I/2)*100,(I%2?1:-1)*Track*50,0));
+      const FVector Offset=Rotation.RotateVector(FVector(AxleOffsetM(I/2)*100,(I%2?1:-1)*AxleTrackM(I/2)*50,0));
       const FVector Mount(Center.X+Offset.X,Center.Y+Offset.Y,ProbeHeight);
       const auto Support=Terrain->CastTireSupport(Mount,Up,Forward,RadiusCM,Widths[I>=2],
         0,ProbeHeight-LowFloor,this);
@@ -420,9 +476,10 @@ bool ATerraVehicle::RecoverInPlace() {
   SetActorLocationAndRotation(Position,Upright,false,nullptr,ETeleportType::TeleportPhysics);
   Chassis->WakeAllRigidBodies();
   for(auto& W:WheelState)W=FTerraWheel();
+  RearRack={};
   ResetContactTelemetry();Overturned=false;Speed=Throttle=Steer=0;Brake=1;ReverseHold=0;
   ReverseReleaseRequired=false;RequireControlRelease=true;RecoveryBrakeHold=true;SpawnCooldown=.7f;
-  WinchAttached=Reeling=false;PreviousRoutePosition=Position;
+  ReleaseWinch();PreviousRoutePosition=Position;
   if(Terrain->Routes.IsValidIndex(RouteIndex)&&GateIndex<Terrain->Routes[RouteIndex].Gates.Num()){
     ++Course.Recoveries;
     Course.LegClean=false;
@@ -539,7 +596,8 @@ void ATerraVehicle::Input(float Dt) {
   if(Press(A::Recover)){RecoverInPlace();return;}
   if(RequireControlRelease){
     Throttle=Steer=0;Brake=RecoveryBrakeHold?1.f:0.f;Reeling=false;
-    const bool Held=Down(A::Forward)||Down(A::Reverse)||Down(A::SteerLeft)||Down(A::SteerRight)||Down(A::HoldBrake)||Down(A::WinchReel)||
+    const bool Held=(HasRearModes()&&(Down(A::RearMode)||Down(A::TailLeft)||Down(A::TailRight)))||
+      Down(A::Forward)||Down(A::Reverse)||Down(A::SteerLeft)||Down(A::SteerRight)||Down(A::HoldBrake)||Down(A::WinchReel)||
       DownKey(EKeys::Up)||DownKey(EKeys::Down)||DownKey(EKeys::Left)||DownKey(EKeys::Right)||DownKey(EKeys::Gamepad_FaceButton_Bottom)||
       FMath::Abs(PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftX))>.1f||PC->GetInputAnalogKeyState(EKeys::Gamepad_RightTriggerAxis)>.05f||PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftTriggerAxis)>.05f;
     if(Held)return;
@@ -586,6 +644,7 @@ void ATerraVehicle::Input(float Dt) {
   if (Press(A::Rain))
     Terrain->SetRain(!Terrain->Rain);
   if (Press(A::ResetTerrain)) {
+    ClearCoachworkWeather();
     Terrain->ResetSoil();
     RepairDamage();
     Parcels.Empty();
@@ -593,11 +652,9 @@ void ATerraVehicle::Input(float Dt) {
 
   if (Press(A::WinchAttach)) {
     if (WinchAttached)
-      WinchAttached = false;
+      ReleaseWinch();
     else {
-      Anchor = Terrain->FindAnchor(GetActorLocation());
-      WinchAttached = !Anchor.IsNearlyZero();
-      WinchLength = FVector::Dist(Anchor, GetActorLocation()) / 100;
+      ConnectWinch(Terrain->FindAnchorTree(GetActorLocation()));
       Notice = WinchAttached ? FString::Printf(TEXT("Winch attached — hold %s to reel"),*ControlLabel(A::WinchReel))
                              : TEXT("No standing anchor within 148 ft");
     }
@@ -624,12 +681,18 @@ void ATerraVehicle::Input(float Dt) {
   Throttle=Demand.Throttle;Brake=Demand.Brake;
   float MX = 0, MY = 0;
   PC->GetInputMouseDelta(MX, MY);
-  if (Down(A::CameraOrbit)) {
+  if (Press(A::CameraNear)) CycleCamera();
+  if (UsingCockpit()) {
+    if (Down(A::CameraOrbit)) {
+      SetDriverLook(LookYaw+MX*.22f,LookPitch+MY*.20f);
+    } else {
+      LookYaw=FMath::FInterpTo(LookYaw,0.f,Dt,8.f);
+      LookPitch=FMath::FInterpTo(LookPitch,0.f,Dt,8.f);
+    }
+  } else if (Down(A::CameraOrbit)) {
     CameraYaw += MX * .22f;
     CameraPitch = FMath::Clamp(CameraPitch + MY * .2f, -50.f, 5.f);
   }
-  if (Press(A::CameraNear))
-    NearCamera = !NearCamera;
   if (Down(A::Crawl)) Throttle *= .28f;
 }
 void ATerraVehicle::Simulate(float Dt) {
@@ -707,16 +770,20 @@ void ATerraVehicle::Simulate(float Dt) {
   if (LowRange) TotalTorque *= FMath::Clamp(8.f-FMath::Abs(Speed),0.f,1.f);
   const float SteerAngle =
       Steer * FMath::DegreesToRadians(TireKitSteeringDegrees) / (1 + FMath::Abs(Speed) * .025f) + DamageSteeringOffset();
-  const float RearSteerAngle=Number(TEXT("monsterTruck"),0)>0?SteerAngle*MonsterRearSteerRatio/(1+FMath::Abs(Speed)*.18f):VehicleIndex==4 ? -SteerAngle*.25f/(1+FMath::Abs(Speed)*.15f) : VehicleIndex==5?SteerAngle*FMath::Lerp(-.12f,.06f,FMath::Clamp((FMath::Abs(Speed)-8)/18,0.f,1.f)):0;
+  // A lateral slide must not look stationary to the steering selector.
+  const float RackSpeed=FVector::VectorPlaneProject(Velocity,Up).Size();
+  UpdateRearRack(Dt,RackSpeed);
+  RackRadians=SteerAngle;
+  const float RearSteerAngle=RearSteering(SteerAngle,RackSpeed);
   float TotalLoad = 0;
   ContactCount = 0;
   LastTireForceN = 0;
-  const float SteeringSpan=Axles==3?AxleOffsetM(0)-(AxleOffsetM(1)+AxleOffsetM(2))*.5f:Wheelbase;
+  const float SteeringSpan=SteeringSpanM();
   const float ResponseBodyMass=Chassis->GetMass();
   const FVector BodyInertia=Chassis->GetInertiaTensor()/10000,BodyCenter=Chassis->GetCenterOfMass()/100;
   const FQuat BodyRotation=Chassis->BodyInstance.GetMassSpaceToWorldSpace().GetRotation();
   float Capacities[MaxWheels] = {}, Drives[MaxWheels] = {};
-  float MinimumWheelTravel[MaxWheels];
+  float MinimumWheelTravel[MaxWheels],MaximumWheelTravel[MaxWheels];
   FVector NormalArms[MaxWheels],PendingTireForces[MaxWheels];
   // Resolve every contact before sharing torque between an axle's two wheels.
   for (int I = 0; I < Count; ++I) {
@@ -727,19 +794,20 @@ void ATerraVehicle::Simulate(float Dt) {
     // Mount geometry belongs to the stock body. Extra spring length and tire
     // radius must raise the body, matching the garage, rather than lower it.
     W.MountLocal=FVector(AxleOffsetM(I/2)*100,
-        (I%2 ? 1:-1)*Track*50, (Number(TEXT("tireRadius"),.42f)+Rest-CG-Preload-Tuning.Lift)*100);
+        (I%2 ? 1:-1)*AxleTrackM(I/2)*50, (Number(TEXT("tireRadius"),.42f)+Rest-CG-Preload-Tuning.Lift)*100);
     const FVector Mount = GetActorTransform().TransformPosition(W.MountLocal);
     W.Angle=Tracks?(Front?SteerAngle:RearSteerAngle):TerraSim::AckermannAngle(Front?SteerAngle:RearSteerAngle,
-        Front?RearSteerAngle:SteerAngle,(I%2?1.f:-1.f)*Track*.5f,Front?SteeringSpan:-SteeringSpan);
+        Front?RearSteerAngle:SteerAngle,(I%2?1.f:-1.f)*AxleTrackM(I/2)*.5f,Front?SteeringSpan:-SteeringSpan);
     const FVector WF = FQuat(Up,W.Angle).RotateVector(Forward);
     const float AxleWidth=TireSectionWidth(I);
-    const auto Support = Terrain->CastTireSupport(Mount,Up,WF,Radius*100,AxleWidth*100,-30,(Rest+Droop)*100,this);
+    MaximumWheelTravel[I]=Rest-Preload+ReboundTravel(I/2);
+    const auto Support = Terrain->CastTireSupport(Mount,Up,WF,Radius*100,AxleWidth*100,-30,MaximumWheelTravel[I]*100,this);
     W.ContactValid = Support.Hit;
     W.Constructed = Support.Constructed;
-    W.Distance = Support.Hit ? Support.Distance/100 : Rest+Droop;
+    W.Distance = Support.Hit ? Support.Distance/100 : MaximumWheelTravel[I];
     const float Bump= BumpTravel(Front);
     MinimumWheelTravel[I]=Rest-Preload-Bump;
-    W.Contact = Support.Hit ? Support.Point : Mount-Up*(Rest+Droop+Radius)*100;
+    W.Contact = Support.Hit ? Support.Point : Mount-Up*(MaximumWheelTravel[I]+Radius)*100;
     W.Ground = Terrain->Sample(W.Contact);
     if (Support.Hit) {
       W.Ground.Normal = Support.Normal;
@@ -773,7 +841,7 @@ void ATerraVehicle::Simulate(float Dt) {
         W.Distance+=W.TireDeflection/Alignment;
       }else W.Load=FMath::Clamp(ForceAt(0),0.f,StaticLoad*6);
     }
-    W.Center=Mount-Up*FMath::Clamp(W.Distance,MinimumWheelTravel[I],Rest+Droop)*100;
+    W.Center=Mount-Up*FMath::Clamp(W.Distance,MinimumWheelTravel[I],MaximumWheelTravel[I])*100;
     TotalLoad += W.Load;
     if (W.Load>50) ++ContactCount;
     W.ForceForward = (WF-Normal*FVector::DotProduct(WF,Normal)).GetSafeNormal();
@@ -796,8 +864,8 @@ void ATerraVehicle::Simulate(float Dt) {
     static double NextUprightDiagnostic=0;const double Now=FPlatformTime::Seconds();
     if(Now>=NextUprightDiagnostic){
       NextUprightDiagnostic=Now+.25;
-      UE_LOG(LogTemp,Display,TEXT("TERRA_UPRIGHT_SUPPORT vehicle=%d sizeStage=%d dt=%.6f contacts=%d massKg=%.3f radiusM=%.4f restM=%.4f droopM=%.4f spring=%.1f damper=%.1f positionCM=%s rotation=%s velocityCMPS=%s angularRPS=%s inertiaKGCM2=%s"),
-        VehicleIndex,UpgradeStage(TerraSim::TireSize),Dt,ContactCount,Mass,Radius,Rest,Droop,Spring,Damping,
+      UE_LOG(LogTemp,Display,TEXT("TERRA_UPRIGHT_SUPPORT vehicle=%d sizeStage=%d dt=%.6f contacts=%d massKg=%.3f radiusM=%.4f restM=%.4f frontReboundM=%.4f spring=%.1f damper=%.1f positionCM=%s rotation=%s velocityCMPS=%s angularRPS=%s inertiaKGCM2=%s"),
+        VehicleIndex,UpgradeStage(TerraSim::TireSize),Dt,ContactCount,Mass,Radius,Rest,ReboundTravel(0),Spring,Damping,
         *GetActorLocation().ToString(),*GetActorRotation().ToString(),*Chassis->GetPhysicsLinearVelocity().ToString(),
         *Chassis->GetPhysicsAngularVelocityInRadians().ToString(),*Chassis->GetInertiaTensor().ToString());
       for(int I=0;I<Count;++I){const auto& W=WheelState[I];
@@ -910,7 +978,8 @@ void ATerraVehicle::Simulate(float Dt) {
   const auto Features=Spec->GetObjectField(TEXT("features"));
   const bool TractionControl=Features->GetBoolField(TEXT("tractionControl"));
   // A mechanically coupled driveline cannot regulate each tire independently.
-  const bool AntiLock=!Tracks&&!LowRange&&!Overturned&&!FrontLocked&&!RearLocked&&
+  const bool ShaftBrake=PinionBrakes();
+  const bool AntiLock=!ShaftBrake&&!Tracks&&!LowRange&&!Overturned&&!FrontLocked&&!RearLocked&&
       !CenterCoupled&&!TandemLockActive()&&Features->GetBoolField(TEXT("abs"));
   auto SolveAxles=[&](float CenterTorque,float TandemTorque=0.f){
     for(int I=0;I<Count;++I)WheelState[I].Omega=Omega[I];
@@ -938,22 +1007,34 @@ void ATerraVehicle::Simulate(float Dt) {
           WheelState[A].LongSpeed,WheelState[B].LongSpeed,LongLimit[A],LongLimit[B],
           Lateral[A]/FMath::Max(1.f,WheelState[A].SideGrip*WheelState[A].Load),
           Lateral[B]/FMath::Max(1.f,WheelState[B].SideGrip*WheelState[B].Load),R,Dt,Inertia*2,Drag[A]+Drag[B]);
-    }else for(int I=A;I<=B;++I){
-      auto &W=WheelState[I];
-      const float DragTorque=FMath::Sign(W.Omega)*Drag[I];
-      const float Reaction=R*FMath::Clamp(Stiffness[I]*(Direction*WheelRevLimit*R-W.LongSpeed),-LongLimit[I],LongLimit[I]);
-      float Demand=Drives[I];
-      if(DrivenContact[I]&&Throttle>.02f&&(IndependentMotor[I]||TractionControl))
-        Demand=TerraSim::TractionControlledTorque(Demand,W.Omega,W.LongSpeed,R,Inertia,Dt,Stiffness[I],LongLimit[I],Drag[I],Direction);
-      const float Drive=(Electric?Demand:TerraSim::RevLimitedTorque(Demand,W.Omega,Inertia,Dt,WheelRevLimit,Reaction,DragTorque))+Coupling*.5f;
-      LastWheelDriveNm[I]=Drive;
-      const float Free=W.Omega+Drive*Dt/Inertia;
-      const float LateralFraction=Lateral[I]/FMath::Max(1.f,W.SideGrip*W.Load);
-      const float BrakeTorque=AntiLock?TerraSim::AntiLockServiceTorque(BrakeDrag[I],PassiveDrag[I],
-        Free,Stiffness[I],W.LongSpeed,R,Dt,Inertia,LongLimit[I],LateralFraction,W.Ground.PavementCoverage):BrakeDrag[I];
-      LastWheelRegenNm[I]=FMath::Min(RegenRequest[I],BrakeTorque);
-      W.Omega=TerraSim::CombinedWheelOmega(Free,Stiffness[I],W.LongSpeed,R,Dt,Inertia,LongLimit[I],
-          LateralFraction,PassiveDrag[I]+BrakeTorque);
+    }else{
+      TerraSim::PinionContact Pair[2];
+      for(int I=A;I<=B;++I){
+        auto &W=WheelState[I];
+        const float BrakeSign=ShaftBrake?FMath::Sign(Omega[A]+Omega[B]):FMath::Sign(W.Omega);
+        const float DragTorque=FMath::Sign(W.Omega)*PassiveDrag[I]+BrakeSign*BrakeDrag[I];
+        const float Reaction=R*FMath::Clamp(Stiffness[I]*(Direction*WheelRevLimit*R-W.LongSpeed),-LongLimit[I],LongLimit[I]);
+        float Demand=Drives[I];
+        if(DrivenContact[I]&&Throttle>.02f&&(IndependentMotor[I]||TractionControl))
+          Demand=TerraSim::TractionControlledTorque(Demand,W.Omega,W.LongSpeed,R,Inertia,Dt,Stiffness[I],LongLimit[I],Drag[I],Direction);
+        const float Drive=(Electric?Demand:TerraSim::RevLimitedTorque(Demand,W.Omega,Inertia,Dt,WheelRevLimit,Reaction,DragTorque))+Coupling*.5f;
+        LastWheelDriveNm[I]=Drive;
+        const float Free=W.Omega+Drive*Dt/Inertia;
+        const float LateralFraction=Lateral[I]/FMath::Max(1.f,W.SideGrip*W.Load);
+        const float BrakeTorque=AntiLock?TerraSim::AntiLockServiceTorque(BrakeDrag[I],PassiveDrag[I],
+          Free,Stiffness[I],W.LongSpeed,R,Dt,Inertia,LongLimit[I],LateralFraction,W.Ground.PavementCoverage):BrakeDrag[I];
+        LastWheelRegenNm[I]=FMath::Min(RegenRequest[I],BrakeTorque);
+        if(ShaftBrake)
+          Pair[I-A]={Free,Stiffness[I],W.LongSpeed,LongLimit[I],LateralFraction,PassiveDrag[I]};
+        else
+          W.Omega=TerraSim::CombinedWheelOmega(Free,Stiffness[I],W.LongSpeed,R,Dt,Inertia,LongLimit[I],
+              LateralFraction,PassiveDrag[I]+BrakeTorque);
+      }
+      if(ShaftBrake){
+        const auto Solution=TerraSim::OpenPinionBrake(Pair[0],Pair[1],R,Dt,Inertia,BrakeDrag[A]+BrakeDrag[B]);
+        WheelState[A].Omega=Solution.OmegaA;
+        WheelState[B].Omega=Solution.OmegaB;
+      }
     }
   }
     float RearMean=0;for(int I=2;I<Count;++I)RearMean+=WheelState[I].Omega/(Count-2);
@@ -969,10 +1050,15 @@ void ATerraVehicle::Simulate(float Dt) {
     LastCenterCouplingNm=Coupled.Center;LastTandemCouplingNm=Coupled.Tandem;
   }else if(CenterCoupled){auto Evaluate=[&](float C){return SolveAxles(C);};LastCenterCouplingNm=TerraSim::SolveCenterCoupling(Rating,Evaluate);}
   SolveAxles(LastCenterCouplingNm,LastTandemCouplingNm);
+  float LongitudinalForce[MaxWheels]={},SideForce[MaxWheels]={};
   float BrakeSupportLoad=0;
   // Match the scene exactly; nominal 9.81 versus UE's 9.80 leaves a tiny
   // permanent cross-slope bias in an otherwise stationary tire constraint.
   const float GravityDownMS2=-GetWorld()->GetGravityZ()*.01f;
+  auto CanHoldPinion=[&](int I) {
+    const auto &W=WheelState[I];
+    return W.Omega==0&&(!W.ContactValid||W.Load<=50||FMath::Abs(W.LongSpeed)<1.f);
+  };
   for(int I=0;I<Count;++I){const auto& Wheel=WheelState[I];if(Wheel.ContactValid&&Wheel.Load>50)BrakeSupportLoad+=Wheel.Load;}
   for (int I=0;I<Count;++I) {
     auto &W=WheelState[I];
@@ -999,12 +1085,36 @@ void ATerraVehicle::Simulate(float Dt) {
       // curve has zero force at zero slip, so even a stationary tire drifted
       // sideways until enough artificial slip built up to oppose gravity.
       // Unbraked wheels may still roll down a grade in their rolling direction.
-      if(EffectiveBrake>.05f)
+      const bool OpenShaft=ShaftBrake&&!AxleLocked(I/2);
+      if(EffectiveBrake>.05f&&(!OpenShaft||(CanHoldPinion(I)&&CanHoldPinion(I^1))))
         FX=FMath::Clamp(-ContactMass(W.ForceForward)*W.LongSpeed/FMath::Max(Dt,.008f)+Share*GravityDownMS2*W.ForceForward.Z,-HoldLimit,HoldLimit);
       const float StaticSide=FMath::Clamp(-ContactMass(W.ForceSide)*W.LateralSpeed/FMath::Max(Dt,.008f)+Share*GravityDownMS2*W.ForceSide.Z,-W.SideGrip*W.Load,W.SideGrip*W.Load);
       const float Blend=1-FMath::SmoothStep(.55f,1.f,FMath::Abs(W.LongSpeed));
       FY=FMath::Lerp(FY,StaticSide,Blend);
     }
+    LongitudinalForce[I]=FX;
+    SideForce[I]=FY;
+  }
+  if(ShaftBrake&&EffectiveBrake>.05f){
+    // Slope support must also respect the open differential. An unloaded
+    // half shaft cannot anchor a loaded tire through the pinion.
+    auto Available=[&](int I) {
+      const auto &W=WheelState[I];
+      const float Fraction=SideForce[I]/FMath::Max(1.f,W.SideGrip*W.Load);
+      return W.ContactValid&&W.Load>50?LongLimit[I]*FMath::Sqrt(FMath::Max(0.f,1-Fraction*Fraction)):0.f;
+    };
+    for(int A=0;A<Count;A+=2){
+      const int B=A+1;
+      if(AxleLocked(A/2)||!CanHoldPinion(A)||!CanHoldPinion(B))continue;
+      const auto Hold=TerraSim::PinionStaticHold(LongitudinalForce[A],LongitudinalForce[B],
+          Available(A),Available(B),PassiveDrag[A]/R,PassiveDrag[B]/R,.5f*(BrakeDrag[A]+BrakeDrag[B])/R);
+      LongitudinalForce[A]=Hold.A;
+      LongitudinalForce[B]=Hold.B;
+    }
+  }
+  for (int I=0;I<Count;++I) {
+    auto &W=WheelState[I];
+    float FX=LongitudinalForce[I],FY=SideForce[I];
     const float Ellipse=FMath::Sqrt(FMath::Square(FX/FMath::Max(1.f,W.Grip*W.Load))+FMath::Square(FY/FMath::Max(1.f,W.SideGrip*W.Load)));
     const float Scale=Ellipse>1?1/Ellipse:1;
     FX*=Scale; FY*=Scale;
@@ -1056,9 +1166,9 @@ void ATerraVehicle::Simulate(float Dt) {
       if(TireCarcassEnabled&&!Tracks&&W.ContactValid&&Alignment>.35f){
         const auto Carcass=TerraSim::MakeTireCarcass(WheelPressure(I),Radius,TireBeadM,TireSectionWidth(I));
         const float Deflection=Carcass.Deflection(W.Load);
-        const float OldTravel=FMath::Clamp(W.Distance,MinimumWheelTravel[I],Rest+Droop);
+        const float OldTravel=FMath::Clamp(W.Distance,MinimumWheelTravel[I],MaximumWheelTravel[I]);
         W.Distance+=(Deflection-W.TireDeflection)/Alignment;
-        const float NewTravel=FMath::Clamp(W.Distance,MinimumWheelTravel[I],Rest+Droop);
+        const float NewTravel=FMath::Clamp(W.Distance,MinimumWheelTravel[I],MaximumWheelTravel[I]);
         W.TireDeflection=Deflection;
         W.Center-=Up*(NewTravel-OldTravel)*100;
       }
@@ -1119,6 +1229,7 @@ void ATerraVehicle::Simulate(float Dt) {
   LastRegenPowerW=0;
   if(Electric){float Consumed=0;for(int I=0;I<Count;++I){Consumed+=FMath::Max(0.f,(LastWheelDriveNm[I]-WheelShaftCouplingNm(I))*WheelState[I].Omega);LastRegenPowerW+=LastWheelRegenNm[I]*FMath::Abs(WheelState[I].Omega)*.82f;}
     LastRegenPowerW=FMath::Min(LastRegenPowerW,Regeneration.RecoveredPowerW);
+    MotorLoad=Consumed/FMath::Max(1.f,EV.PowerW);
     LastElectricDrawW=Consumed/FMath::Max(.5f,EV.Efficiency)+350.f;
   }
   UpdateEnergy(Dt);
@@ -1130,22 +1241,7 @@ void ATerraVehicle::Simulate(float Dt) {
   const float FrontalArea=.82f*Number(TEXT("width"),1.8f)*Number(TEXT("height"),1.8f);
   Chassis->AddForce(-Velocity*TerraSim::AirDragPerSpeed(Velocity.Size(),
     Number(TEXT("dragCoefficient"),.50f)*Tuning.Drag,FrontalArea)*100);
-  if (WinchAttached) {
-    FVector Hook =
-        GetActorLocation() + Forward * Number(TEXT("length"), 4.8) * 47;
-    FVector D = Anchor - Hook;
-    float L = D.Size() / 100;
-    if (Reeling)
-      WinchLength = FMath::Max(2.f, WinchLength - Dt * .65f*Tuning.Winch);
-    WinchTension =
-        FMath::Clamp((L - WinchLength) * 14000 -
-                         FVector::DotProduct(Velocity, D.GetSafeNormal()) * 900,
-                     0.f, 45000.f*Tuning.Winch);
-    Chassis->AddForceAtLocation(D.GetSafeNormal() * WinchTension * 100, Hook);
-    DrawDebugLine(GetWorld(), Hook, Anchor, FColor(92, 130, 140), false, 0, 0,
-                  1.7f);
-  } else
-    WinchTension = 0;
+  ApplyWinchPull(Dt);
   const FVector Position=GetActorLocation();
   if(TerraSim::OutsideProvingGround(Position.X,Position.Y,Position.Z))
     TeleportZone(Zone);
@@ -1172,6 +1268,7 @@ void ATerraVehicle::Tick(float Dt) {
   Input(Dt);
   if(PauseMenuOpen)return;
   UpdateLamps();
+  UpdateWindscreen(Dt);
   if(!Garage){
     Terrain->ActivateSoil(GetActorLocation());
     ProcessBodyGroundContacts(BodyContactDt);
@@ -1179,6 +1276,7 @@ void ATerraVehicle::Tick(float Dt) {
     SoilTimer += Dt;
     UpdateTireAir(Dt);
     Simulate(Dt);
+    TripMeters+=FMath::Abs(Speed)*Dt;
     UpdateSpray(Dt);
     UpdateDriveFeedback(Dt);
     UpdateRoute(Dt);
@@ -1190,9 +1288,16 @@ void ATerraVehicle::Tick(float Dt) {
     CameraArm->SetWorldLocation(GetActorLocation()+FVector(0,0,-15));
     CameraArm->SetWorldRotation(FRotator(GaragePitch,GetActorRotation().Yaw+GarageYaw,0));
     UpdateLamps();
+    UpdateCockpit();
     return;
   }
   SpawnCooldown = FMath::Max(0.f, SpawnCooldown - Dt);
+  SurfaceName =
+      Terrain->Data
+          ->GetArrayField(TEXT("surfaces"))[WheelState[0].Ground.Surface]
+          ->AsString();
+  UpdateCockpit();
+  if(UsingCockpit())return;
   CameraArm->bEnableCameraLag = SpawnCooldown <= 0;
   // Keep the boom pivot above a rolled chassis instead of rotating its local
   // mounting offset through the ground. Inverted loop contact needs a view
@@ -1259,10 +1364,6 @@ void ATerraVehicle::Tick(float Dt) {
     CameraArm->SocketOffset=ViewRotation.UnrotateVector(Focus-SweepOrigin);
   }
   CameraArm->TargetArmLength=Distance;CameraArm->SetWorldLocation(SweepOrigin);CameraArm->SetWorldRotation(ViewRotation);
-  SurfaceName =
-      Terrain->Data
-          ->GetArrayField(TEXT("surfaces"))[WheelState[0].Ground.Surface]
-          ->AsString();
 }
 void ATerraVehicle::BodyHit(UPrimitiveComponent *Hit, AActor *OtherActor,
                             UPrimitiveComponent *Other, FVector Impulse,
@@ -1294,18 +1395,6 @@ void ATerraVehicle::BodyHit(UPrimitiveComponent *Hit, AActor *OtherActor,
 void ATerraVehicle::OnBodyHit(UPrimitiveComponent *Hit,
                               UPrimitiveComponent *Other, FVector Impulse,
                               const FHitResult &Result) {}
-float ATerraVehicle::BumpTravel(bool Front) const {
-  if(!Spec.IsValid())return .15f;
-  const auto S=Spec->GetObjectField(TEXT("suspension"));
-  double Travel=S->GetNumberField(TEXT("travel"));
-  S->TryGetNumberField(Front?TEXT("travelFront"):TEXT("travelRear"),Travel);
-  return FMath::Min(TerraSim::SuspensionBumpTravel(float(Travel),Tuning.Travel),Front?TireKitBumpFront:TireKitBumpRear);
-}
-float ATerraVehicle::ReboundTravel(int Axle) const {
-  // Ride height already compresses the spring by its static preload.
-  const float StaticLoad=Mass*9.81f*AxleLoadFraction(Axle)*.5f;
-  return Droop+StaticLoad/Spring;
-}
 void ATerraVehicle::SaveSetup() {
   if(AutoTest)return;
   SaveGarage(GaragePath());

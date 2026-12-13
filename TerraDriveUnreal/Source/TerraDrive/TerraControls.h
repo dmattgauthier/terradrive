@@ -9,7 +9,7 @@ enum class Action : uint8 {
   PressureUp, PressureDown, Crawl, DescentAssist, Rain, ResetTerrain,
   WinchAttach, WinchReel, CameraOrbit, CameraNear,
   Region1, Region2, Region3, Region4, Region5, Region6, Region7, Region8, Region9,
-  Count
+  RearMode, TailLeft, TailRight, Count
 };
 constexpr int Count = int(Action::Count);
 const TCHAR* Name(Action A);

@@ -1,5 +1,6 @@
 // Original, compact coachwork tooling. Reference photographs are not textures.
-import {T,mesh,surface,box} from './body-surface.mjs';
+import {T,mesh,surface} from './body-surface.mjs';
+import {faceAt,oval,relief,roundRect,turned} from './formed-trim.mjs';
 
 /** Filleted press-tool corners with genuinely straight runs between them. */
 export function panelJoint(points,radius=.018,closed=false){
@@ -42,26 +43,53 @@ export function cellularGrille(g,material,contour,map,{pitch=.035,web=.0020,dept
 /** Two different factory round-lamp families, with physical bowls and covers. */
 export function roundSUVLamp(g,m,x,y,z,r,bronco=false){
  const group=new T.Group();group.position.set(x,y,z);group.name=(bronco?'bronco':'wrangler')+'-layered-led-headlamp';g.add(group);
- const disc=(mat,rad,zz)=>mesh(group,new T.CircleGeometry(rad,64),mat,[0,0,zz]);
- const ring=(mat,rad,tube,zz)=>mesh(group,new T.TorusGeometry(rad,tube,8,64),mat,[0,0,zz]);
- disc(m.black,r*1.035,.010);ring(m.grille,r*1.012,r*.020,.028);
- surface(group,m.headlampReflector,64,12,(u,v)=>{const a=u*Math.PI*2,rr=r*(.15+.77*v);return[Math.cos(a)*rr,Math.sin(a)*rr,.010+.030*(rr/r)**2];},true);
- disc(m.dark,r*.78,.030);
- ring(m.white,r*.895,r*(bronco?.035:.027),.046);
- // The clear central optic is rectangular on the JL LED lamp, while the
- // Bronco has the broad horizontal guide crossing its round optical unit.
- const coreW=r*(bronco?.83:.80),coreH=r*(bronco?.32:.36);
- box(group,m.grille,[0,0,.035],[coreW*1.32,coreH*1.47,.014],r*.10);
- box(group,m.headlampCore,[0,0,.044],[coreW,coreH,.009],r*.07);
- for(const side of [-1,1]){
-  box(group,m.satinMetal||m.chrome,[side*r*.58,-r*.10,.036],[r*.14,r*.38,.009],r*.025);
-  for(let i=0;i<3;i++)box(group,m.dark,[side*r*.58,-r*.23+i*r*.11,.042],[r*.12,r*.012,.002],.0005);
+ const map=faceAt(0),dir=Math.sign(x);
+ const ring=(material,profile,name)=>turned(group,material,name,map,0,0,profile.map(([a,b])=>[a*r,b]),{n:72});
+ ring(m.black,[[1.025,.016],[1.021,.036],[.995,.041],[.917,.041],[.845,.031],[.79,.022]],'headlight-carrier');
+ ring(m.satinMetal,[[1,.041],[.993,.043],[.98,.044],[.968,.042]],'headlight-silver-rim');
+ ring(m.white,[[.96,.042],[.945,.046],[.873,.046],[.859,.043],[.854,.040]],'daylight-light-pipe');
+ ring(m.dark,[[.86,.040],[.84,.041],[.81,.040],[.80,.034]],'headlight-divider');
+ // Two banks of reflector flutes below and above the LED bridge. Each
+ // pressed facet has its own normal. There is no opaque disc in front.
+ for(let k=0;k<24;k++){
+   surface(group,k%3===0?m.satinMetal:m.headlampReflector,3,5,(u,v)=>{
+     const a=(k+u)*Math.PI/12,t=.19+.65*(1-v);
+     return [Math.cos(a)*r*t,Math.sin(a)*r*t,.005+.044*t*t+.003*(u-.5)];
+   }).name='reflector-facet';
  }
- if(bronco)box(group,m.white,[Math.sign(x)*-r*.34,0,.050],[r*1.83,r*.115,.009],r*.035);
- else{
-  box(group,m.satinMetal||m.chrome,[0,-r*.46,.036],[r*1.14,r*.09,.010],r*.02);
-  box(group,m.black,[0,-r*.49,.043],[r*.36,r*.047,.002],r*.01);
+ if(bronco){
+   const bridge=(a,b,d)=>[a,b,.005*Math.cos(a/.24)+d];
+   const px=-dir*r*.451;
+   relief(group,m.black,'bronco-optic-housing',bridge,roundRect(px,.005,r*2.62,.060,.019),.014,.044);
+   relief(group,m.satinMetal,'bronco-guide-trim',bridge,roundRect(px,.005,r*2.54,.044,.018),.042,.0475);
+   relief(group,m.headlampCore,'bronco-optic-shutter',bridge,roundRect(px,.005,r*2.50,.037,.016),.046,.050);
+   relief(group,m.white,'bronco-light-bridge',bridge,roundRect(px,.005,r*2.42,.017,.007),.049,.052);
+   for(const v of [-1,1]){
+     const cy=.003+v*.0485;
+     relief(group,m.grille,'bronco-reflector-divider',map,roundRect(0,cy,.090,.030,.014),.007,.027);
+     for(let i=-1;i<=1;i++)turned(group,m.headlampReflector,'bronco-collector',map,i*.028,cy,[[.012,.028],[.009,.032],[.003,.028]],{n:20});
+   }
+ }else{
+   relief(group,m.black,'jl-projector-frame',map,roundRect(0,0,.193,.065,.022),.003,.030);
+   relief(group,m.chrome,'jl-projector-lip',map,roundRect(0,0,.167,.050,.016),.029,.035);
+   relief(group,m.headlampCore,'jl-projector-window',map,roundRect(0,0,.154,.041,.014),.034,.037);
+   for(const k of [-1,0,1]){
+     const u=k*.044;
+     turned(group,m.satinMetal,'jl-projector-cup',map,u,0,[[.020,.037],[.018,.041],[.014,.041],[.012,.038]],{aspect:.72,n:24});
+     relief(group,m.headlampCore,'jl-iris',map,oval(u,0,.012,.009,24),.037,.042,.17);
+   }
+   for(const v of [-1,1]){
+     const yy=v*.052;
+     for(const u of [-1,1]){
+       relief(group,m.dark,'jl-cutoff',map,roundRect(u*.023,yy,.041,.034,.011),.009,.022);
+       turned(group,m.headlampReflector,'jl-beam',map,u*.023,yy,[[.017,.023],[.015,.030],[.008,.024]],{n:24});
+     }
+     relief(group,m.satinMetal,'jl-level',map,roundRect(0,v*.035,.168,.006,.002),.025,.035);
+   }
  }
- surface(group,m.lens,64,14,(u,v)=>{const a=u*Math.PI*2,rr=r*.958*v;return[Math.cos(a)*rr,Math.sin(a)*rr,.058+.010*(1-v*v)];},true);
+ // The entire cover is closed at the pole without collapsed triangles.
+ const cap=new T.SphereGeometry(r*.984,64,14,0,Math.PI*2,0,Math.PI*.5);
+ cap.rotateX(Math.PI/2);cap.scale(1,1,.018/(r*.984));cap.translate(0,0,.047);
+ mesh(group,cap,m.lens).name='headlamp-dome';
  return group;
 }

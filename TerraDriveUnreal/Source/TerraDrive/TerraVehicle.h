@@ -10,6 +10,8 @@
 #include "TerraControls.h"
 #include "TerraCourse.h"
 #include "TerraDriveFeedback.h"
+#include "TerraWindscreen.h"
+#include "TerraRearSteer.h"
 #include "TerraVehicle.generated.h"
 class UBoxComponent;
 class UAudioComponent;
@@ -24,6 +26,9 @@ class URectLightComponent;
 class UMaterialInstanceDynamic;
 class UPhysicalMaterial;
 class UProceduralMeshComponent;
+class UTexture2D;
+struct FTerraBodyWeather;
+struct FTerraMirrorSet;
 struct FTerraDamageVisualCache;
 struct FTerraRolledBodySupport {
   FVector BodyLocalPoint=FVector::ZeroVector,SurfaceLocalPoint=FVector::ZeroVector,SurfaceLocalNormal=FVector::UpVector;
@@ -53,7 +58,7 @@ struct FTerraParcel {
   FVector Aspect=FVector(1,1,.65f),Spin=FVector::ZeroVector;
   float Drag=.45f;
   uint8 Bounces=0;
-  uint8 Kind = 0;
+  uint8 Kind = 0, Surface = 0;
 };
 UCLASS()
 class TERRADRIVE_API ATerraVehicle : public APawn {
@@ -94,12 +99,28 @@ public:
   FString CoachworkCollisionSource;
   UPROPERTY() TObjectPtr<UPhysicalMaterial> UndertrayMaterial;
   UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Body;
+  UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Handwheel;
+  UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> Instruments;
   UPROPERTY(VisibleAnywhere) TObjectPtr<UProceduralMeshComponent> DamageBody;
   UPROPERTY(VisibleAnywhere) TObjectPtr<UProceduralMeshComponent> DamageScars;
   bool DamageEnabled=true;
   TerraSim::DamageState StructuralDamage;
   int DamageEventCount=0,DeformedVertexCount=0;
   float MaximumDentCM=0;
+  UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> DentedLayer;
+  UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> BodyLayer;
+  UPROPERTY(Transient) TObjectPtr<UTexture2D> BodyDepositMap;
+  void ClearCoachworkWeather();
+  FTerraWindscreen Windscreen,TailGlass;
+  bool HasTailBlade=false;
+  UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> WinchLine;
+  bool ConnectWinch(int32 TreeIndex);
+  void ReleaseWinch();
+  FVector WinchExit() const;
+  FVector WinchTarget() const {return Anchor;}
+  float PaidOut() const {return WinchLength;}
+  // Peak channel coverage on the indicated side, for the native contact test.
+  FLinearColor PanelFilm(bool Right,bool Total=false) const;
   void RepairDamage();
   void SetDamageEnabled(bool Enabled,bool Persist=true);
   FString DamageDescription() const;
@@ -133,7 +154,15 @@ public:
   int WheelCount()const;
   int AxleCount()const{return WheelCount()/2;}
   float AxleOffsetM(int Axle)const;
+  float SteeringSpanM()const;
+  float RearSteering(float FrontAngle,float SpeedMps)const;
+  TerraSim::RearRack RearRack;
+  bool HasRearModes()const;
+  void UpdateRearRack(float Dt,float RackSpeed);
+  FString RearRackLabel()const;
   float AxleLoadFraction(int Axle)const;
+  // Electric conversions remove the shafts that carry the truck's brakes.
+  bool PinionBrakes()const{return VehicleIndex==10&&!IsElectric();}
   bool AxleLocked(int Axle)const{return Axle==0?FrontLocked:RearLocked;}
   bool TandemLockActive()const;
   float WheelShaftCouplingNm(int Wheel)const;
@@ -142,7 +171,9 @@ public:
   static constexpr const TCHAR* RecoveryBlockedNotice=TEXT("No safe recovery nearby. Use Restart route in the pause menu.");
   double RecoveryBlockedAt=0;
   float TireKitSteeringDegrees=SteeringLockDegrees;
-  float TireKitBumpFront=1.f,TireKitBumpRear=1.f;
+  float LoadedBumpM[2]={.11f,.11f},LoadedReboundM[2]={.13f,.13f};
+  float TrackWidthsM[2]={1.63f,1.63f};
+  float AxleTrackM(int Axle)const{return TrackWidthsM[Axle?1:0];}
   FString VehicleName, SurfaceName, Notice;
   float Mass = 2100, Speed = 0, RPM = 700, Steer = 0, Throttle = 0, Brake = 0,
         Pressure = 35, Damage = 0, WinchTension = 0;
@@ -178,6 +209,8 @@ public:
   bool AutoTest = false, Initialized = false;
   float TestThrottle = 0, TestSteer = 0, TestBrake = 0;
   bool TestDriverInput=false, TestForward=false, TestReverse=false, TestStop=false;
+  bool TestRearMode=false;
+  float TestRearToggle=0;
   bool TestMarkCamera=false;
   void SetTracks(bool Enabled);
   void SetGarage(bool Open);
@@ -252,7 +285,7 @@ public:
   int UpgradeStage(int Part) const { return Builds[VehicleIndex].Stage[Part]; }
   bool HasElectrical() const { return VehicleIndex != 2||IsElectric(); }
   float PowerHP() const;
-  float SuspensionTravel() const { return .46f+Tuning.Travel; }
+  float SuspensionTravel() const { return BumpTravel(true)+ReboundTravel(0); }
   float TireDiameter() const { return Radius*200/2.54f; }
   float GripMultiplier() const { return Tuning.Grip; }
   float WheelInertia() const { return Number(TEXT("wheelInertia"),3.f)*Tuning.WheelInertia*FMath::Pow(Tuning.TireRadius,2.6f)+Tuning.RotatingMass; }
@@ -260,14 +293,20 @@ public:
   void OrbitGarageCamera(float YawDelta,float PitchDelta);
   void ZoomGarageCamera(float Steps);
   void SetGarageView(int View);
-  void SetNearCamera(bool Near){NearCamera=Near;}
+  void SetNearCamera(bool Near){NearCamera=Near;DriverView=false;}
+  void CycleCamera();
+  void SetDriverLook(float Yaw,float Pitch){
+    LookYaw=FMath::Clamp(Yaw,-78.f,78.f);
+    LookPitch=FMath::Clamp(Pitch,-40.f,54.f);
+  }
+  bool UsingCockpit() const {return DriverView&&!Garage&&CockpitReady;}
   TSharedPtr<STerraGarage> GetGarageWidget() const { return GarageWidget; }
   void UpdateWheelVisuals();
   FVector GarageViewState() const { return FVector(GarageYaw,GaragePitch,GarageDistance); }
   float ExpectedRideHeight() const { return CG+Tuning.Lift+Radius-Number(TEXT("tireRadius"),.42f); }
-  float BumpTravel(bool Front) const;
-  float ReboundTravel(int Axle) const;
-  void ResetContactTelemetry() { TerrainBodyHits=ObjectBodyHits=0;TerrainImpactMPS=ObjectImpactMPS=0;NextBodyDiagnosticTime=0;BodyGroundContactCount=0;PendingBodyGroundContacts.Reset();RolledBodySupports.Reset(); }
+  float BumpTravel(bool Front) const { return LoadedBumpM[Front?0:1]; }
+  float ReboundTravel(int Axle) const { return LoadedReboundM[Axle?1:0]; }
+  void ResetContactTelemetry() { RackRadians=MotorLoad=0;TerrainBodyHits=ObjectBodyHits=0;TerrainImpactMPS=ObjectImpactMPS=0;NextBodyDiagnosticTime=0;BodyGroundContactCount=0;PendingBodyGroundContacts.Reset();RolledBodySupports.Reset(); }
   TerraSim::UpgradeSetup Builds[VehicleCount];
   UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> BrakeLamps;
   UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> ReverseLamps;
@@ -291,6 +330,14 @@ private:
   void CompleteCourse(const FTerraRoute& Route);
   bool RequireControlRelease=false,RecoveryBrakeHold=false;
   TSharedPtr<FTerraDamageVisualCache> DamageVisualCache;
+  TSharedPtr<FTerraBodyWeather> BodyWeather;
+  FTerraBodyWeather& WeatherState();
+  void CoatFromWheel(int I,const FTerraParcel& P,float Fan,float Release);
+  void CoatAtImpact(const FTerraParcel& P,const FVector& Point,const FVector& Normal);
+  void RefreshWeatherPanels();
+  void BindWeatherPanels();
+  void UpdateWindscreen(float Dt);
+  void UpdateCoachworkWeather(float Dt);
   bool PrepareDamageMesh();
   bool TireCarcassEnabled=true;
   float TireSectionWidth(int Wheel) const;
@@ -315,17 +362,39 @@ private:
   void ProcessBodyGroundContacts(float Dt);
   TSharedPtr<FJsonObject> Spec;
   TArray<FTerraParcel> Parcels;
-  FVector Anchor;
+  void CreateWinchLine();
+  void ApplyWinchPull(float Dt);
+  void PresentWinch();
+  int32 WinchTree=INDEX_NONE;
+  FVector Anchor=FVector::ZeroVector,WinchExitLocal=FVector::ZeroVector;
+  TArray<FTransform> WinchSegments;
   FVector PreviousRoutePosition;
   uint64 RouteNoticeSerial=0;
   FVector RouteSpawnPosition(const FTerraRoute& Route) const;
+  // The driver's eye and handwheel refer to the same body frame as
+  // the baked interior, including the per-model axle and deck offsets.
+  enum class EInstrumentUnit : uint8 { RoadSpeed, EngineRPM, MotorPower };
+  TSharedPtr<FTerraMirrorSet> Mirrors;
+  void ResetMirrors();
+  void ReadMirrors(const FJsonObject& Config);
+  void UpdateMirrors();
+  void UpdateInclinometer();
+  void ReadCockpit();
+  void UpdateCockpit();
+  FVector DriverEye=FVector::ZeroVector;
+  EInstrumentUnit DialType[2]={};
+  float DialScale[2]={};
+  float HandwheelTilt=0,HandwheelTurns=0,RackRadians=0,MotorLoad=0;
+  float LookPitch=0,LookYaw=0,DriverPitch=0,DriverFOV=90;
+  bool DriverView=false,CockpitReady=false,MetricSpeed=false;
+  double TripMeters=0;
   bool NearCamera = false;
   bool ReverseReleaseRequired=false;
   float GarageYaw=145,GaragePitch=-12,GarageDistance=1050;
   bool GarageTireFitUnavailable=false;
   TSharedPtr<STerraGarage> GarageWidget;
   int LastVehicle = 0;
-  float TireVisualScale = 1, WidthVisualScale = 1, Droop = .16f, TireBeadM = .216f;
+  float TireVisualScale = 1, WidthVisualScale = 1, TireBeadM = .216f;
   float WinchLength = 0, ReverseHold = 0, SpawnCooldown = 1, CameraYaw = 0,
         CameraPitch = -16, SoilTimer = 0, SprayBudget[MaxWheels] = {};
   float Radius = .42f, Width = .285f, Wheelbase = 3, Track = 1.63f, CG = .76f,
@@ -336,6 +405,11 @@ private:
   void Simulate(float Dt);
   void UpdateSpray(float Dt);
   void CreateVisualDetails();
+  void FitBrakeMeshes(bool ShaftBrake);
+  int BrakeVisualKey=INDEX_NONE;
+  FVector CaliperPort[2]={};
+  float WheelSeatCM[2]={},JournalRadiusCM=0;
+  bool StaggeredRims=false;
   void ResizeWheelComponents();
   void RegisterActorTickFunctions(bool bRegister) override;
   void PresentWheels();

@@ -97,10 +97,21 @@ void SaveChecks(ATerraVehicle* V,TFunctionRef<void(const FString&,bool,float)> C
   FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text),Root);Root->SetStringField(TEXT("energyUsageEnabled"),TEXT("off"));
   Check(TEXT("invalid consumption setting rejects atomically"),Write(Root,TEXT("energy-bad-setting.json"))&&!V->LoadGarage(File(TEXT("energy-bad-setting.json")))&&!V->EnergyUsageEnabled&&V->FuelProfiles[0]==OriginalFuel,0);
   FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text),Root);
-  for(const TCHAR* Key:{TEXT("builds"),TEXT("pressureTargets"),TEXT("batteryCharge"),TEXT("fuelLevels")}){auto A=Root->GetArrayField(Key);A.SetNum(9);Root->SetArrayField(Key,A);}
-  Root->SetNumberField(TEXT("version"),6);Root->RemoveField(TEXT("energyUsageEnabled"));
+  // Version 6 had nine cars, 13 upgrade slots and no fuel fields.
+  auto OldBuilds=Root->GetArrayField(TEXT("builds"));
+  OldBuilds.SetNum(9);
+  for(int I=0;I<OldBuilds.Num();++I){
+    auto Parts=OldBuilds[I]->AsArray();
+    Parts.SetNum(13);
+    Parts[TerraSim::Engine]=MakeShared<FJsonValueNumber>(I%4);
+    OldBuilds[I]=MakeShared<FJsonValueArray>(Parts);
+  }
+  Root->SetArrayField(TEXT("builds"),OldBuilds);
+  for(const TCHAR* Key:{TEXT("pressureTargets"),TEXT("batteryCharge")}){auto A=Root->GetArrayField(Key);A.SetNum(9);Root->SetArrayField(Key,A);}
+  Root->SetNumberField(TEXT("version"),6);Root->RemoveField(TEXT("energyUsageEnabled"));Root->RemoveField(TEXT("fuelLevels"));
   bool Legacy=Write(Root,TEXT("energy-v6.json"))&&V->LoadGarage(File(TEXT("energy-v6.json")))&&V->EnergyUsageEnabled&&!V->DamageEnabled;
-  for(int I=0;I<9;++I)Legacy&=V->FuelProfiles[I]==.75f&&FMath::Abs(V->BatteryProfiles[I]-(.3f+I*.05f))<.000001f&&V->PressureProfiles[I]==30+I;
+  for(int I=0;I<9;++I)Legacy&=V->Builds[I].Stage[TerraSim::Engine]==I%4&&V->FuelProfiles[I]==.75f&&
+      FMath::Abs(V->BatteryProfiles[I]-(.3f+I*.05f))<.000001f&&V->PressureProfiles[I]==30+I;
   Check(TEXT("v6 migration retains charge pressure builds and damage while adding fuel at seventy five percent"),Legacy,6);
   V->LoadGarage(File(TEXT("energy-v8.json")));
   for(int I=0;I<9;++I){

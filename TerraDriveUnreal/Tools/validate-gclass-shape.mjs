@@ -4,12 +4,16 @@ import fs from 'node:fs';
 import * as T from '../../TerraDrive-v1.13/dist/vendor/three.module.js';
 import {G580,G63} from './native-vehicles.mjs';
 import {prepareNativeVehicle} from './vehicle-realism.mjs';
-import {gClassCoachworkPoint} from './mercedes-gclass.mjs';
+import {gClassCoachworkPoint,GCLASS_REFERENCE_SPECS} from './mercedes-gclass.mjs';
 
 // The detailed standard-body fixture remains useful for the common donor
 // skins. Current portal variants have their own independently scaled probes
 // in validate-gclass-variants; do not apply old ride-height rays to them.
-const standardG63={...G63,name:'Standard G63 donor geometry fixture',gClassVariant:'standard',height:1.979,tireRadius:.3974,tireWidth:.295,tireSize:'295/40R22',rimDiameterInches:22,tireType:'road-performance'};
+const donor=GCLASS_REFERENCE_SPECS.g63;
+const standardG63={...G63,name:'Standard G63 donor geometry fixture',gClassVariant:'standard',
+  wheelbase:donor.wheelbase,trackFront:donor.trackFront,trackRear:donor.trackRear,
+  height:1.979,tireRadius:donor.tireRadius,tireWidth:donor.tireWidth,tireSize:donor.tireSize,
+  rimDiameterInches:22,tireType:'road-performance'};
 const rows=[];
 for(const spec of [G580,standardG63]){
   const {view,parts}=prepareNativeVehicle(spec),ev=spec.bodyStyle==='g580',tests=[];
@@ -17,6 +21,11 @@ for(const spec of [G580,standardG63]){
   const check=(name,pass,observed)=>{tests.push({name,pass,...observed});assert.ok(pass,spec.id+': '+name+' '+JSON.stringify(observed));};
   const object=name=>{const o=view.body.getObjectByName(name);assert.ok(o,name);return o;};
   const bounds=o=>{o.geometry.computeBoundingBox();return o.geometry.boundingBox;};
+  const heater=bounds(object('inside-heater-'+spec.bodyStyle+'-0'));
+  check('both bus bars span the standard-height rear glass',
+    Math.abs(heater.min.y-1.274)<1e-5&&Math.abs(heater.max.y-1.748)<1e-5&&
+    Math.abs(heater.min.x+.504)<1e-5&&Math.abs(heater.max.x-.504)<1e-5,
+    {low:heater.min.toArray(),high:heater.max.toArray()});
   const midNormal=o=>{const n=o.geometry.attributes.normal;return new T.Vector3().fromBufferAttribute(n,Math.floor(n.count/2));};
   const glass=[];
   for(const side of [-1,1]){
@@ -127,10 +136,14 @@ for(const spec of [G580,standardG63]){
     const lid=object('g580-design-box-compound-lid');
     const shell=object('g580-rear-design-box'),shellSize=bounds(shell).getSize(new T.Vector3());
     const lidBounds=bounds(lid);
-    check('EV charging box uses a crowned painted shell with a distinct upper cap',
-      shell.material===view.materials.paint&&lid.material===view.materials.gBlackPanel&&shellSize.x>.72&&shellSize.x<.76&&
+    // The factory rear view shows the diffuse molded cap. The deep
+    // clear-coated Black Panel finish belongs to the front grille.
+    check('EV charging box uses a crowned painted shell with a distinct satin cap',
+      shell.material===view.materials.paint&&lid.material===view.materials.gTrim&&
+      lid.material.roughness>view.materials.gBlackPanel.roughness+.2&&lid.material.clearcoat===0&&
+      shellSize.x>.72&&shellSize.x<.76&&
       shellSize.z>.050&&shellSize.y>.45&&Math.abs(bounds(shell).max.y-lidBounds.min.y)<1e-6&&!!object('g580-design-box-mount'),
-      {paintedShellM:shellSize.toArray(),lidDepthM:lidBounds.max.z-lidBounds.min.z});
+      {paintedShellM:shellSize.toArray(),lidDepthM:lidBounds.max.z-lidBounds.min.z,lidRoughness:lid.material.roughness});
   }
   if(!ev){const spare=new T.Box3().setFromObject(object('g63-covered-factory-spare')).getSize(new T.Vector3());check('round covered spare remains round after the body proportion fit',Math.abs(spare.x-spare.y)<.0001,{diametersM:[spare.x,spare.y]});}
   rows.push({vehicle:spec.id,checks:tests.length,pass:true,bonnetPeakYM:bn.max.y,sideGlassWidthsM:glass[0],tests});view.dispose();

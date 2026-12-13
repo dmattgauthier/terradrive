@@ -1,4 +1,7 @@
 // Native-only coachwork fork; browser source remains immutable.
+import {silver} from './driving-mirrors.mjs';
+import {floorPressing} from './formed-floor.mjs';
+import {sprinterBlades,sprinterFlank,sprinterRear,sprinterBumper,cargoBox} from './sprinter-trim.mjs';
 import {moldedOptic,opticFace} from './vehicle-optics.mjs';
 export function buildSprinter(view, geometry) {
   const { THREE, UP, X_AXIS, clamp, v3, finish, box, roundedBox, roofCap, cylinder, panel, polygon, surface, interpolate, lowerShell, perforatedFace, recessedOpening, sweptBumper, subdivideBendRegions, roundBodyEnds, roundRoofShoulders, frontSkinProjector, curvedLine, roundedOutline, windowPanel, ellipseRing, profile, line, archPoints, sideText, frontText } = geometry;
@@ -75,7 +78,7 @@ export function buildSprinter(view, geometry) {
       const pressedEdge=.0055*Math.exp(-(((Math.abs(x)-edge+.038)/.030)**2));
       return (.024*center+.016*(1-(x/w)**2)**2+pressedEdge)*fade;
     };
-    const vanSkin=lowerShell(g,m.paint,bodyStations,wb,.426,.442,.394,.024,.015,.055,{cabin:{rear:tail+.042,front:2.170,half:.875}});
+    const vanSkin=lowerShell(g,m.paint,bodyStations,wb,.469,.442,.407,.024,.015,.055,{archHeight:.497,sideRows:56,step:.027,cabin:{rear:tail+.042,front:2.170,half:.875}});
     // The bonnet's stamped center and shoulder rolls belong to its continuous
     // sheet. Rebuild only that small top grid, before clipping the fascia, so
     // the grille, headlamps, seams and cowl share the same curved surface.
@@ -268,7 +271,7 @@ export function buildSprinter(view, geometry) {
     outer.push([2.180,1.394]);
     for(let i=0;i<=72;i++){const z=THREE.MathUtils.lerp(2.180,tail,i/72);outer.push([z,interpolate(bodyStations,z,2)-.055]);}
     const windowOutlines = [
-      [[2.052,1.425],[.603,1.449],[.578,2.229],[1.480,2.249]],
+      [[2.052,1.326],[.603,1.539],[.578,2.229],[1.480,2.249]],
       [[0.352, 1.384], [-0.961, 1.384], [-0.961, 2.213], [0.352, 2.213]],
     ];
     const windowRadii=[.142,.092];
@@ -317,70 +320,107 @@ export function buildSprinter(view, geometry) {
       // Separate protective moldings belong to the fender, front door, slider
       // and rear quarter. Their surface follows the stamped sheet, with
       // relieved lower edges over each wheel opening rather than one long box.
-      for(const [start,end] of [[tail+.094,-1.108],[-1.081,.429],[.486,1.386],[1.415,2.626]]){
-        const lower=z=>Math.max(.747,...[f,r].map(az=>Math.abs(z-az)<.439?.393+Math.sqrt(Math.max(0,.439**2-(z-az)**2)):.747));
+      const sections=side<0?[[tail+.058,-1.098],[-1.080,.434]]:[[tail+.058,.434]];
+      for(const [start,end] of [...sections,[.471,1.394],[1.414,2.626]]){
+        const lower=z=>Math.max(.704,...[f,r].map(az=>Math.abs(z-az)<.507?.393+Math.sqrt(Math.max(0,.507**2-(z-az)**2)):.704));
         surface(g,m.black,Math.max(12,Math.ceil((end-start)/.039)),8,(u,v)=>{
-          const z=THREE.MathUtils.lerp(start,end,u),lo=lower(z),y=THREE.MathUtils.lerp(lo,.905,v);
+          const z=THREE.MathUtils.lerp(start,end,u),lo=lower(z),y=THREE.MathUtils.lerp(lo,.907,v);
           const endFade=THREE.MathUtils.smoothstep(z,start,start+.021)*(1-THREE.MathUtils.smoothstep(z,end-.021,end));
           return [paintSide(side,y,z,.003+endFade*(.007+.012*Math.pow(Math.sin(v*Math.PI),.65))),y,z];
         },side>0).name='sprinter-segmented-side-molding';
       }
       if(side>0)sideSeam(side,[[.462,.910],[.267,.910],[.267,1.174],[.336,1.231],[.462,1.230]],.0032);
-      const handleX=paintSide(side,1.179,.711,.023);
-      const pocket=[];for(let i=0;i<32;i++){const a=i*Math.PI/16,y=1.178+Math.sin(a)*.039,z=.711+Math.cos(a)*.126;pocket.push([paintSide(side,y,z,.002),y,z]);}
-      polygon(g,m.dark,pocket);
-      roundedBox(g,m.black,handleX,1.179,.711,.033,.029,.202,.009);
-      for(const z of [.633,.790])roundedBox(g,m.black,paintSide(side,1.176,z,.009),1.176,z,.027,.046,.030,.005);
-      if (side < 0) { // Passenger-side slider on the configured US Crew van.
-        roundedBox(g,m.black,-half-0.035,1.173,0.150,0.035,0.039,0.221,0.008);
-        roundedBox(g,m.black,-half-0.037,1.303,-1.778,0.033,0.023,1.39,0.007);
-        roundedBox(g,m.chrome,-half-0.054,1.305,-1.771,0.006,0.008,1.22,0.002);
-        roundedBox(g,m.black,-0.927,0.447,-0.178,0.181,0.073,1.04,0.009);
-      }
+      sprinterFlank(g,m,side,paintSide,sideX);
+      if(side<0)roundedBox(g,m.black,-.931,.447,-.178,.181,.073,1.04,.009);
       for (const az of [f,r]) {
         // The W906 has a broad stamped arch shoulder, not a round pipe around
         // its tires. Roll its edge outward and feather it into the side skin.
         surface(g,m.paint,100,14,(u,v)=>{
-          const a=Math.PI*u, rr=.429+v*.092, arc=Math.sin(a);
+          const a=Math.PI*u, rx=.462+v*.062,ry=.487+v*.035, arc=Math.sin(a);
           const edge=.018*(1-v)+.017*Math.sin(v*Math.PI), endFade=.36+.64*Math.sqrt(Math.max(0,arc));
-          return [side*(half+edge*endFade),.393+arc*rr,az+Math.cos(a)*rr];
-        },side>0);
-        const pts=[]; for(let i=0;i<=46;i++){const a=Math.PI-i*Math.PI/46;pts.push([side*(half+.018),.393+Math.sin(a)*.430,az+Math.cos(a)*.430]);}
+          return [side*(half+edge*endFade),.407+arc*ry,az+Math.cos(a)*rx];
+        },side<0);
+        const pts=[]; for(let i=0;i<=46;i++){const a=Math.PI-i*Math.PI/46;pts.push([side*(half+.018),.407+Math.sin(a)*.489,az+Math.cos(a)*.463]);}
         curvedLine(g,m.paint,pts,.005);
-        surface(g,m.black,28,3,(u,v)=>{const a=Math.PI*u;return [side*(0.793+v*0.18),0.393+Math.sin(a)*0.419,az+Math.cos(a)*0.419];});
-        const inner=[];for(let i=0;i<=30;i++){const a=Math.PI-i*Math.PI/30;inner.push([side*.775,.393+Math.sin(a)*.419,az+Math.cos(a)*.419]);}
-        polygon(g,m.black,inner);
-        roundedBox(g,m.black,side*0.903,0.408,az-0.414,0.246,0.248,0.029,0.006);
+        const innerX=az>0?.484:.700;
+        const well=a=>[.407+Math.sin(a)*.486,az+Math.cos(a)*.461];
+        surface(g,m.black,54,4,(u,v)=>[side*THREE.MathUtils.lerp(innerX,half+.015,v),...well(Math.PI*u)],side<0);
+        const inner=[];
+        for(let i=0;i<=54;i++)inner.push([side*innerX,...well(Math.PI-i*Math.PI/54)]);
+        polygon(g,m.black,side<0?inner.reverse():inner);
+        roundedBox(g,m.black,side*.903,.408,az-.464,.246,.248,.029,.006);
       }
-      roundedBox(g,m.amber,side*(half+0.046),0.842,0.417,0.012,0.064,0.071,0.006);
-      roundedBox(g,m.amber,side*(half+0.046),0.842,-2.752,0.012,0.046,0.073,0.005);
+      // The bottom fold of each quarter turns back up behind the sill.
+      // Leave the mudflap return and both wheel mouths completely open.
+      for(const [start,end,xIn] of [[-2.958,r-.477,.809],[r+.479,f-.483,.797],[f+.486,2.692,.721]]){
+        const point=(z,v)=>{
+          const y=.442+.017*Math.sin(Math.PI*v/2)**2+.084*THREE.MathUtils.smoothstep(v,.63,1);
+          const x=THREE.MathUtils.lerp(Math.abs(paintSide(side,.442,z))+.001,xIn,v);
+          return [side*x,y,z];
+        };
+        surface(g,m.paint,Math.max(15,Math.ceil((end-start)/.048)),12,(u,v)=>point(THREE.MathUtils.lerp(start,end,u),v),side<0);
+        for(const z of [start,end]){
+          surface(g,m.black,14,4,(u,v)=>{
+            const p=point(z,u);
+            return [p[0],THREE.MathUtils.lerp(p[1],.612,v),z];
+          },(z===start)===(side<0));
+        }
+      }
       // Short-arm standard mirrors, split main/convex glass, mounted to the cab.
       // Period W906 manufacturer dimensions: 2426mm including standard mirrors.
       const mirrorX=2.426/2-.207/2;
-      line(g,m.black,[sideX(side,1.37,0,1.994),1.37,1.994],[side*(mirrorX-.024),1.469,1.884],0.032);
+      // The short W906 arm sits on the front black triangle. The fixed
+      // corner light ahead of the drop glass is separated by a slim post.
+      const base=[[1.851,1.364],[2.098,1.326],[2.069,1.412],[1.907,1.636],[1.839,1.544]];
+      for(const d of [.028,-.035]){
+        polygon(g,m.black,base.map(([z,y])=>[sideX(side,y,d,z),y,z]));
+      }
+      surface(g,m.black,5,3,(u,v)=>{
+        const [z,y]=base[Math.round(5*u)%5];
+        return [sideX(side,y,.028-.063*v,z),y,z];
+      },side<0);
+      const lower=[sideX(side,1.429,.005,1.929),1.429,1.929];
+      const elbow=[side*(mirrorX-.066),1.483,1.797];
+      line(g,m.black,lower,elbow,.042);
+      line(g,m.black,[sideX(side,1.496,.012,1.907),1.496,1.907],elbow,.029);
+      cylinder(g,m.dark,elbow[0],1.494,elbow[2],.048,.091,'y',20);
+      const post=(t,d)=>[sideX(side,1.427+.812*t,d,1.319-.041*t),1.427+.812*t,1.319-.041*t];
+      for(const d of [-.031,.011])surface(g,m.black,18,1,(u,v)=>{
+        const p=post(u,d);p[2]+=(v-.5)*.029;return p;
+      },side*d<0);
+      for(const s of [-1,1])surface(g,m.black,18,1,(u,v)=>{
+        const p=post(u,-.031+.042*v);p[2]+=s*.0145;return p;
+      },s*side>0);
+      for(const t of [0,1])line(g,m.black,post(t,-.032),post(t,.011),.016);
       // Rounded moulded mirror backs close into a broad convex cover. Their
       // standard short-arm outer envelope remains exactly 2.426 m.
-      const mirrorOutline=roundedOutline([[-.1035,-.1985,0],[.1035,-.1985,0],[.1035,.1985,0],[-.1035,.1985,0]],.047,10);
+      const mirrorOutline=roundedOutline([[-.1035,-.183,0],[.1035,-.183,0],[.1035,.183,0],[-.1035,.183,0]],.047,10);
       const mirrorLoop=[...mirrorOutline,mirrorOutline[0]];
       surface(g,m.black,mirrorLoop.length-1,18,(u,v)=>{
         const p=mirrorLoop[Math.round(u*(mirrorLoop.length-1))],a=v*Math.PI/2,scale=Math.cos(a);
-        return [side*(mirrorX+p[0]*scale),1.529+p[1]*scale,1.706+.214*Math.sin(a)];
+        return [side*(mirrorX+p[0]*scale),1.576+p[1]*scale,1.644+.214*Math.sin(a)];
       },side<0);
-      polygon(g,m.black,mirrorOutline.map(([x,y])=>[side*(mirrorX+x),1.529+y,1.705]).reverse());
-      for(const [centerY,height,bow] of [[1.596,.236,.002],[1.398,.108,.005]]){
+      polygon(g,m.black,mirrorOutline.map(([x,y])=>[side*(mirrorX+x),1.576+y,1.643]).reverse());
+      for(const [centerY,height,bow] of [[1.628,.218,.002],[1.455,.094,.005]]){
         const outline=roundedOutline([[-.082,-height/2,0],[.082,-height/2,0],[.082,height/2,0],[-.082,height/2,0]],.020,9),loop=[...outline,outline[0]];
-        surface(g,m.chrome,loop.length-1,12,(u,v)=>{
+        surface(g,silver(side,height<.15),loop.length-1,12,(u,v)=>{
           const q=loop[Math.round(u*(loop.length-1))];
-          return [side*(mirrorX+.001+q[0]*v),centerY+q[1]*v,1.700-bow*(1-v*v)];
+          return [side*(mirrorX+.001+q[0]*v),centerY+q[1]*v,1.638-bow*(1-v*v)];
         },side<0);
       }
+      // The fluted indicator wraps the lower outside corner. Follow
+      // the straight side of the very same rounded cover as it tapers.
       const repeaterPoint=(u,v,offset=0)=>{
-        const x=THREE.MathUtils.lerp(-.064,.067,u),y=.013+(v-.5)*.021,r=Math.max(Math.abs(x)/.1035,Math.abs(y)/.1985);
-        return [side*(mirrorX+x),1.529+y,1.7072+.214*Math.sqrt(Math.max(0,1-r*r))+offset];
+        const a=.235+.982*u,r=Math.cos(a);
+        const y=THREE.MathUtils.lerp(-.135+.009*u,-.047-.012*u,v);
+        return [side*(mirrorX+.1035*r+offset*r),1.576+y*r,1.644+(.214+offset)*Math.sin(a)];
       };
-      surface(g,m.grille,28,3,(u,v)=>repeaterPoint(u,v),side<0);
-      surface(g,m.amber,8,4,(u,v)=>repeaterPoint(.68+(u-.5)*.080,.5+(v-.5)*.56,.001),side<0);
-      surface(g,m.lens,28,5,(u,v)=>repeaterPoint(u,v,.0023+.0003*Math.cos(u*Math.PI*26)),side<0);
+      surface(g,m.grille,28,4,(u,v)=>repeaterPoint(u,v,.0008),side>0);
+      surface(g,m.satinMetal,28,5,(u,v)=>repeaterPoint(.026+.948*u,.057+.882*v,.00125),side>0);
+      for(let k=0;k<7;++k)surface(g,m.amber,3,3,(u,v)=>
+        repeaterPoint(.223+k*.09+u*.061,.34+.37*v,.00165),side>0);
+      surface(g,m.lens,56,6,(u,v)=>repeaterPoint(.02+.96*u,.04+.92*v,
+        .0022+.00036*Math.cos(u*Math.PI*28)),side>0);
     }
     // Rib height belongs to the roof sheet, and fades out well before the
     // curved end caps. The side and roof share an actual circular section.
@@ -415,7 +455,7 @@ export function buildSprinter(view, geometry) {
       const y=a*a*a*startY+3*a*a*t*startY+3*a*t*t*(endY+.046)+t*t*t*endY;
       return [v*sideX(1,edgeY,0,z),y,z];
     },true);
-    windowPanel(g,{...m,glass:m.windscreen||m.glass},[[-0.893,1.450,2.175],[0.893,1.450,2.175],[0.861,2.298,1.629],[-0.861,2.298,1.629]],0.028,.065,{bow:.032});
+    windowPanel(g,{...m,glass:m.windscreen||m.glass},[[-0.893,1.450,2.175],[0.893,1.450,2.175],[0.861,2.298,1.629],[-0.861,2.298,1.629]],0.028,.065,{bow:.032,compound:true});
     for(const side of [-1,1]) {
       // The A-pillar bridges the windscreen and door aperture with a broad
       // rolled face; a painted round tube cannot form the factory sheet metal.
@@ -423,7 +463,7 @@ export function buildSprinter(view, geometry) {
         const front=v3(side*.899,1.448,2.184).lerp(v3(side*.867,2.301,1.635),u);
         const flank=v3(sideX(side,1.410,0,2.052),1.410,2.052).lerp(v3(sideX(side,2.232,0,1.534),2.232,1.534),u);
         const p=front.lerp(flank,v);p.x+=side*.014*Math.sin(v*Math.PI)*Math.sin(u*Math.PI);return p.toArray();
-      },side<0);
+      },side>0);
       // The bonnet shut line follows the actual crowned skin. A narrow flat
       // gap is much cleaner than a floating, partly buried Catmull-Rom tube.
       surface(g,m.dark,64,1,(u,v)=>{
@@ -437,6 +477,7 @@ export function buildSprinter(view, geometry) {
       ventGeo=subdivideBendRegions(ventGeo,-Infinity,.021);
       const vp=ventGeo.attributes.position;
       for(let i=0;i<vp.count;i++){const q=bonnetPoint(vp.getX(i),vp.getY(i),.0016);vp.setXYZ(i,...q);}
+      geometry.reverseWinding(ventGeo);
       ventGeo.computeVertexNormals();finish(new THREE.Mesh(ventGeo,m.black),g);
       for(let i=0;i<4;i++)surface(g,m.grille,24,1,(u,v)=>{
         const x=side*THREE.MathUtils.lerp(.305,.709,u),z=2.234+i*.017+(v-.5)*.0034;
@@ -448,19 +489,6 @@ export function buildSprinter(view, geometry) {
       const x=(u*2-1)*.886,z=THREE.MathUtils.lerp(2.170,2.211,v);
       return bonnetPoint(x,z,.004+.004*Math.sin(v*Math.PI));
     },true);
-    const glassY=z=>1.450+(2.175-z)*(2.298-1.450)/(2.175-1.629);
-    for(const [pivotX,endX] of [[-.710,-.220],[.095,.695]]){
-      const pivotZ=2.155,pivotY=glassY(pivotZ)+.006;
-      cylinder(g,m.black,pivotX,pivotY,pivotZ,.019,.017,'z',16);
-      const bendX=THREE.MathUtils.lerp(pivotX,endX,.42),bendZ=2.132,endZ=2.121;
-      line(g,m.black,[pivotX,pivotY,pivotZ],[bendX,glassY(bendZ)+.007,bendZ],.0065);
-      line(g,m.black,[bendX,glassY(bendZ)+.007,bendZ],[endX,glassY(endZ)+.006,endZ],.0055);
-      const bladeCenter=(pivotX+endX)/2+.035,bladeZ=2.116;
-      surface(g,m.black,28,2,(u,v)=>{
-        const x=bladeCenter+(u-.5)*.584,z=bladeZ+(v-.5)*.010;
-        return [x,glassY(z)+.004+.003*Math.sin(u*Math.PI),z];
-      });
-    }
     line(g,m.black,[0.048,2.439,1.258],[0.051,2.671,1.118],0.009);
     // Standard W906 facelift fascia: a shallow U-shaped grille sits inside
     // a rolled painted surround. Actual perforations and set-back radiator
@@ -477,19 +505,7 @@ export function buildSprinter(view, geometry) {
       meshHoles.push(Array.from({length:6},(_,i)=>{const a=i*Math.PI/3;return [x+Math.cos(a)*.014,y+Math.sin(a)*.013];}));
     }
     frontPerforated(m.black,grilleInner,meshHoles,-.054).name='sprinter-open-radiator-mesh';
-    for(const [y,width] of [[.925,.894],[1.021,.967],[1.117,1.034]])for(const side of [-1,1]){
-      const outer=side*width/2,inner=side*.114;
-      const blade=[[inner,y-.011,nose],[outer,y-.016,nose],[outer,y+.010,nose],[inner,y+.014,nose]];
-      vanLamp.patch(m.grille,blade,-.005);
-      vanLamp.patch(m.black,[[inner,y-.018,nose],[outer,y-.024,nose],[outer,y-.016,nose],[inner,y-.011,nose]],-.008);
-      vanLamp.patch(m.grille,[[inner,y+.014,nose],[outer,y+.010,nose],[outer,y+.014,nose],[inner,y+.018,nose]],.001);
-    }
-    const emblem=new THREE.Group();emblem.position.set(0,1.031,nose+.038);emblem.rotation.x=-.20;g.add(emblem);
-    const ring=new THREE.Mesh(new THREE.TorusGeometry(.131,.0085,10,52),m.chrome);emblem.add(ring);
-    cylinder(emblem,m.black,0,0,-.010,.121,.014,'z',40);
-    const star=new THREE.Shape();
-    for(let i=0;i<6;i++){const a=i*Math.PI/3,rr=i%2?.023:.124;star[i?'lineTo':'moveTo'](Math.sin(a)*rr,Math.cos(a)*rr);}star.closePath();
-    finish(new THREE.Mesh(new THREE.ExtrudeGeometry(star,{depth:.010,bevelEnabled:true,bevelSize:.0018,bevelThickness:.0018,bevelSegments:2,steps:1}),m.chrome),emblem,0,0,-.002);
+    sprinterBlades(g,m,nose,vanLamp);
 
     for(const [index,side] of [-1,1].entries()) {
       const lamp=lampOutlines[index],center=v3(side*.765,1.080,nose);
@@ -550,14 +566,16 @@ export function buildSprinter(view, geometry) {
     const fogBlanks=[-1,1].map(side=>roundedOutline([[side*.585,.581,0],[side*.867,.588,0],[side*.909,.741,0],[side*.684,.752,0]],.032,8).map(([x,y])=>[x,y]));
     const bumperPoint=(x,y)=>{
       const a=Math.min(1,Math.abs(x)/1.005),v=clamp((y-.413)/.486,0,1);
-      return [x,y,nose+.156-.173*a*a*a+.023*Math.sin(v*Math.PI)-.044*(1-v)**3];
+      const cheek=.018*THREE.MathUtils.smoothstep(a,.52,.86)*Math.exp(-(((v-.49)/.22)**2));
+      const corner=.038*THREE.MathUtils.smoothstep(a,.71,.95)*(1-THREE.MathUtils.smoothstep(v,0,.25));
+      return [x,y,nose+.156-.173*a*a*a+.023*Math.sin(v*Math.PI)-.044*(1-v)**3-cheek+corner];
     };
     perforatedFace(g,m.black,bumperOutline,[lowerAir,...fogBlanks],bumperPoint,.075).name='sprinter-molded-bumper-apertures';
     const bumperLoop=[...bumperOutline,bumperOutline[0]];
     surface(g,m.black,bumperLoop.length-1,10,(u,v)=>{
       const [x,y]=bumperLoop[Math.round(u*(bumperLoop.length-1))],p=bumperPoint(x,y);
       const q=THREE.MathUtils.smoothstep(v,0,1);return [x*(1-.008*Math.sin(v*Math.PI)),y+(y-.655)*.025*Math.sin(v*Math.PI),THREE.MathUtils.lerp(p[2],nose-.235,q)];
-    });
+    },true);
     recessedOpening(g,m.grille,m.black,lowerAir,bumperPoint,.075,.095);
     const lowerGrid=lowerAir.map(([x,y])=>[x*.89,.710+(y-.710)*.82]);
     const lowerSlots=[];for(let i=-8;i<=8;i++)lowerSlots.push(roundedOutline([[i*.038-.010,.667,0],[i*.038+.010,.667,0],[i*.038+.010,.753,0],[i*.038-.010,.753,0]],.004,3).map(([x,y])=>[x,y]));
@@ -570,24 +588,31 @@ export function buildSprinter(view, geometry) {
     }
     roundedBox(g,m.black,0,.548,nose+.182,.392,.170,.028,.010);
     roundedBox(g,m.dark,0,.548,nose+.197,.324,.138,.003,.004);
-    for(const x of [-.119,.119])for(const y of [.499,.598])cylinder(g,m.satinMetal||m.chrome,x,y,nose+.200,.0033,.003,'z',8);
+    sprinterBumper(g,m,nose,bumperPoint);
     const rearBumper=new THREE.Group();rearBumper.position.z=tail;rearBumper.rotation.y=Math.PI;g.add(rearBumper);
     sweptBumper(rearBumper,m.black,[[-1.00,.416,.563,.046,-.033],[-.92,.401,.567,.090,-.029],[-.67,.389,.568,.108,-.025],[0,.388,.568,.109,-.025],[.67,.389,.568,.108,-.025],[.92,.401,.567,.090,-.029],[1.00,.416,.563,.046,-.033]],.61);
     // Molded traction ribs share the black step material; bright metal-like
     // stripes made the stock bumper look like an aftermarket serrated bar.
     for(let i=-12;i<=12;i++)roundedBox(g,m.black,i*.061,.569,tail-.032,.026,.003,.073,.001);
 
-    // Rear frame, two separate bowed door skins and actual pressed lower
-    // panels. The door presses use the same negative-depth sheet construction
-    // as the cargo wall, with no painted box behind either aperture.
+    // Bowed rear doors. Keep both panes, the upper rail, license carrier
+    // and latch hardware on the same formed surface as the door creases.
     const rearDoorPlane=tail-.035,rearDoorGroup=new THREE.Group();rearDoorGroup.position.z=rearDoorPlane;rearDoorGroup.rotation.y=Math.PI/2;g.add(rearDoorGroup);
     // Each leaf is pressed individually. The joint and upright jambs
     // stay fixed while the belt below the glass stands proud of the panel.
     const rearX=(side,y,extra=0,x=0)=>{
       const a=Math.abs(x);
       const leaf=THREE.MathUtils.smoothstep(a,.010,.19)*(1-THREE.MathUtils.smoothstep(a,.67,.89));
-      const beltFold=.019*Math.exp(-(((y-1.32)/.080)**2));
-      return .006*(1-(x/.94)**2)+leaf*beltFold+extra;
+      const beltFold=.016*Math.exp(-(((y-1.305)/.111)**2));
+      const ridge=1.158+.099*a,lower=.862;
+      // The W906 doors have a folding shoulder and a full-width lower
+      // return. The large rectangular cargo pressing is confined to the sides.
+      const wing=THREE.MathUtils.smoothstep(a,.366,.825);
+      const shoulder=wing*(.010*Math.exp(-(((y-ridge)/.022)**2))
+        -.006*Math.exp(-(((y-ridge+.036)/.035)**2)));
+      const step=leaf*(.011*Math.exp(-(((y-lower)/.037)**2))
+        -.008*(1-THREE.MathUtils.smoothstep(y,.817,.870)));
+      return .006*(1-(x/.94)**2)+leaf*beltFold+shoulder+step+extra;
     };
     const doorContours=[-1,1].map(side=>roundedOutline([[side*.005,.607,0],[side*.803,.607,0],[side*.887,.920,0],[side*.903,1.355,0],[side*.892,2.247,0],[side*.860,2.337,0],[side*.767,2.369,0],[side*.005,2.383,0]],.035,10));
     const frameShape=new THREE.Shape();frameShape.moveTo(-.951,.442);frameShape.lineTo(.951,.442);
@@ -611,28 +636,36 @@ export function buildSprinter(view, geometry) {
       if(dot<0){for(let i=0;i<ids.count;i+=3){const a=ids.getX(i+1);ids.setX(i+1,ids.getX(i+2));ids.setX(i+2,a);}for(let i=0;i<n.count;i++)n.setXYZ(i,-n.getX(i),-n.getY(i),-n.getZ(i));}
       wall.name='sprinter-rear-door-aperture-return';
     }
+    // A tucked internal lip bridges the few mm of the header weld flange
+    // between independently triangulated frame and door perimeter strips.
+    roundedBox(g,m.dark,0,2.371,tail+.004,1.546,.035,.018,.005);
     // Keep the weatherseal close behind the bowed door edges and wide enough
     // to cover the slot at oblique views. A narrow strip 17 mm farther inside
     // exposed alternating pieces of the frame/cabin through the center gap.
     roundedBox(g,m.black,0,1.485,rearDoorPlane-.003,.032,1.80,.003,.001).name='sprinter-rear-door-weatherseal';
     for(const [index,side] of [-1,1].entries()){
       const contour=doorContours[index],shape=new THREE.Shape();contour.forEach(([x,y],i)=>i?shape.lineTo(-x,y):shape.moveTo(-x,y));shape.closePath();
-      const windowXY=[[side*.067,1.398],[side*.789,1.398],[side*.780,2.217],[side*.069,2.225]];
-      const windowOutline=roundedOutline(windowXY.map(([x,y])=>[0,y,x]),.082,9);
-      const pressing=roundedOutline([[0,.704,side*.098],[0,.704,side*.755],[0,1.253,side*.771],[0,1.269,side*.101]],.059,10);
-      for(const holePoints of [windowOutline,pressing]){const hole=new THREE.Path();holePoints.forEach(([,y,x],i)=>i?hole.lineTo(-x,y):hole.moveTo(-x,y));hole.closePath();shape.holes.push(hole);}
-      finish(new THREE.Mesh(sheetGeometry(shape,1,rearX,0,.055),m.paint),rearDoorGroup);
-      // Mirroring a door reverses its contour winding. The recess still faces
-      // the same rearward direction on both doors, including its rim normals.
-      stampedRecess(rearDoorGroup,m.paint,1,side>0?[...pressing].reverse():pressing,rearX,.018);
-      const rearWindow=windowXY.map(([x,y])=>[x,y,rearDoorPlane-rearX(1,y,0,x)-.003]);
-      windowPanel(g,{...m,glass:m.privacyGlass||m.glass},rearWindow,.045,.082);
+      // The lower edge rises towards the outboard corners. The centre
+      // seal is narrow enough to carry one shared badge across the divide.
+      const windowXY=[[side*.021,1.398],[side*.335,1.398],[side*.636,1.446],
+        [side*.829,1.511],[side*.821,2.237],[side*.400,2.250],[side*.022,2.252]];
+      const windowOutline=roundedOutline(windowXY.map(([x,y])=>[0,y,x]),.062,9);
+      const aperture=new THREE.Path();
+      windowOutline.forEach(([,y,x],i)=>aperture[i?'lineTo':'moveTo'](-x,y));
+      aperture.closePath();shape.holes.push(aperture);
+      finish(new THREE.Mesh(sheetGeometry(shape,1,rearX,0,.029),m.paint),rearDoorGroup);
+      const rearWindow=windowXY.map(([x,y])=>[x,y,rearDoorPlane-rearX(1,y,0,x)-.004]);
+      windowPanel(g,{...m,glass:m.privacyGlass||m.glass},rearWindow,.045,.062);
       // Two articulated factory-style hinge assemblies, with visible pins and
       // mounting plates instead of three disconnected rectangular blocks.
-      for(const y of [.734,2.127]){
+      for(const y of [.770,1.952]){
         roundedBox(g,m.paint,side*.923,y,tail-.014,.052,.094,.022,.008);
         roundedBox(g,m.paint,side*.854,y,rearDoorPlane-.016,.095,.043,.025,.006);
-        cylinder(g,m.paint,side*.904,y,tail-.047,.014,.118,'y',16);
+        cylinder(g,m.dark,side*.904,y,tail-.047,.012,.109,'y',18);
+        for(const [h,l] of [[-.044,.021],[0,.058],[.044,.021]])
+          cylinder(g,m.paint,side*.904,y+h,tail-.047,.016,l,'y',20);
+        for(const dy of [-.012,.012])for(const dx of [.822,.864])
+          cylinder(g,m.grille,side*dx,y+dy,rearDoorPlane-.029,.004,.004,'z',8);
         for(const dy of [-.027,.027])cylinder(g,m.dark,side*.922,y+dy,tail-.029,.0035,.005,'z',10);
       }
       // One curved molded lamp envelope wraps the rear corner. The prior
@@ -666,66 +699,28 @@ export function buildSprinter(view, geometry) {
         for(let i=0;i<lp.count;i++)luv.setXY(i,(side*lp.getX(i)-.923)/opticalPitch,lp.getY(i)/opticalPitch);
         lens.name='sprinter-curved-molded-tail-lens';
       };
-      for(const [y,h,material] of [[1.485,.168,m.red],[1.243,.104,m.red],[1.137,.100,m.reverse],[.973,.218,m.red]])lampCell(y,h,material,material===m.reverse?m.sprinterPrismaticLens:m.sprinterRedPrismaticLens);
+      for(const [y,h,material] of [[1.477,.182,m.red],[1.176,.135,m.red],[1.076,.052,m.reverse],
+        [1.018,.051,m.redPaint],[.962,.047,m.chrome],[.898,.071,m.redPaint]]){
+        const clear=material===m.reverse||material===m.chrome;
+        lampCell(y,h,material,clear?m.sprinterPrismaticLens:m.sprinterRedPrismaticLens);
+      }
       // PY21W amber source behind the clear turn chamber; a white reversing
       // lens remains separately tied to reverse, as in the factory bulb map.
-      lampCell(1.347,.098,m.chrome,m.sprinterPrismaticLens);
-      rearLampPatch(m.amber,Array.from({length:24},(_,i)=>[Math.cos(i*Math.PI/12)*.0105,1.347+Math.sin(i*Math.PI/12)*.012]),.001);
+      lampCell(1.314,.132,m.chrome,m.sprinterPrismaticLens);
+      rearLampPatch(m.amber,Array.from({length:24},(_,i)=>[Math.cos(i*Math.PI/12)*.0105,1.314+Math.sin(i*Math.PI/12)*.012]),.001);
       for(const y of [1.543,1.219,.907]){
         const p=rearLampPoint(-.060,y,.001);
         cylinder(g,m.black,p[0],p[1],p[2],.0034,.004,'z',8);
       }
     }
-    // Pull handle, lock barrel, blank plate carrier, third stop lamp and badges.
-    roundedBox(g,m.dark,-.129,1.203,rearDoorPlane-.009,.210,.067,.010,.005);
-    roundedBox(g,m.black,-.125,1.202,rearDoorPlane-.027,.169,.030,.034,.008);
-    cylinder(g,m.chrome,-.211,1.202,rearDoorPlane-.043,.008,.008,'z',16);
-    roundedBox(g,m.black,0,2.379,tail-.007,.320,.049,.024,.007);
-    roundedBox(g,m.red,0,2.379,tail-.024,.284,.024,.011,.004);
-    roundedBox(g,m.redLens,0,2.379,tail-.033,.306,.039,.012,.005);
-    roundedBox(g,m.black,.404,.869,rearDoorPlane-.004,.397,.142,.013,.004);
-    for(const x of [.266,.542])cylinder(g,m.dark,x,.918,rearDoorPlane-.013,.004,.004,'z',8);
-    const label=new THREE.Group();label.position.z=rearDoorPlane-.013;label.rotation.y=Math.PI;g.add(label);
-    frontText(label,'SPRINTER',.476,1.317,0,.284,.041,'#c9cccd');frontText(label,'2500',-.594,1.319,0,.111,.038,'#c9cccd');
-    const rearBadge=new THREE.Group();rearBadge.position.set(-.113,1.324,rearDoorPlane-.022);rearBadge.rotation.y=Math.PI;g.add(rearBadge);
-    const rearRing=new THREE.Mesh(new THREE.TorusGeometry(.055,.004,8,40),m.chrome);rearBadge.add(rearRing);
-    const rearStar=new THREE.Shape();for(let i=0;i<6;i++){const a=i*Math.PI/3,rr=i%2?.0098:.050;rearStar[i?'lineTo':'moveTo'](Math.sin(a)*rr,Math.cos(a)*rr);}rearStar.closePath();
-    finish(new THREE.Mesh(new THREE.ExtrudeGeometry(rearStar,{depth:.0035,bevelEnabled:true,bevelSize:.0007,bevelThickness:.0007,bevelSegments:2,steps:1}),m.chrome),rearBadge,0,0,0);
-    const interiorStart=g.children.length;
+    sprinterRear(g,m,tail,rearDoorPlane,rearX);
     view._interior({frontZ:1.224,rearZ:0.04,floor:0.54,dashY:1.361,dashZ:1.936,width:1.71,seatY:0.99,doorCards:false});
-    // The W906 wheel has a broad padded center and two distinct lower spokes.
-    // Keep the established driving position and column tilt while replacing
-    // the generic three-spoke group. Optional steering-button clusters are
-    // not assumed on the configured base commercial-van wheel.
-    const steeringCenter=v3(1.71*.27,1.373,1.586),oldSteering=g.children.slice(interiorStart).find(child=>child.isGroup&&child.position.distanceTo(steeringCenter)<.00001);
-    if(oldSteering){g.remove(oldSteering);oldSteering.traverse(child=>{if(child.isMesh)child.geometry.dispose();});}
-    const steering=new THREE.Group();steering.position.copy(steeringCenter);steering.rotation.x=-.22;steering.name='sprinter-four-spoke-steering-wheel';g.add(steering);
-    finish(new THREE.Mesh(new THREE.TorusGeometry(.157,.0165,12,60),m.black),steering);
-    const wheelPlate=(points,material)=>{
-      const outline=roundedOutline(points.map(([x,y])=>[x,y,0]),.008,6),shape=new THREE.Shape();outline.forEach(([x,y],i)=>shape[i?'lineTo':'moveTo'](x,y));shape.closePath();
-      return finish(new THREE.Mesh(new THREE.ExtrudeGeometry(shape,{depth:.027,bevelEnabled:true,bevelSize:.003,bevelThickness:.003,bevelSegments:2,steps:1}),material),steering,0,0,-.020);
-    };
-    for(const side of [-1,1]){
-      wheelPlate([[side*.072,.040],[side*.146,.063],[side*.161,.018],[side*.079,-.019]],m.black);
-      wheelPlate([[side*.026,-.061],[side*.061,-.054],[side*.111,-.127],[side*.072,-.147]],m.black);
-      wheelPlate([[side*.042,-.074],[side*.059,-.073],[side*.093,-.125],[side*.078,-.133]],m.interior);
-    }
-    const padOutline=roundedOutline([[-.119,.022,0],[-.083,.057,0],[0,.068,0],[.083,.057,0],[.119,.022,0],[.103,-.036,0],[.052,-.077,0],[0,-.084,0],[-.052,-.077,0],[-.103,-.036,0]],.020,7),padLoop=[...padOutline,padOutline[0]];
-    surface(steering,m.interior,padLoop.length-1,10,(u,v)=>{
-      const q=padLoop[Math.round(u*(padLoop.length-1))];return [q[0]*v,-.006+(q[1]+.006)*v,-.031-.015*(1-v*v)];
-    },true);
-    surface(steering,m.interior,padLoop.length-1,4,(u,v)=>{
-      const q=padLoop[Math.round(u*(padLoop.length-1))];return [q[0]*(1-.04*v),-.006+(q[1]+.006)*(1-.04*v),-.031+.043*v];
-    });
-    finish(new THREE.Mesh(new THREE.TorusGeometry(.024,.0015,8,36),m.chrome),steering,0,-.006,-.047);
-    const wheelStar=new THREE.Shape();for(let i=0;i<6;i++){const a=i*Math.PI/3,rr=i%2?.0047:.022;wheelStar[i?'lineTo':'moveTo'](Math.sin(a)*rr,Math.cos(a)*rr);}wheelStar.closePath();
-    finish(new THREE.Mesh(new THREE.ExtrudeGeometry(wheelStar,{depth:.0017,bevelEnabled:false,steps:1}),m.chrome),steering,0,-.006,-.048);
     // W906 cab cards stop at the front-door shut lines. The generic full-length
     // slab had extended behind the Crew bench and used a horizontal bright
     // handle unlike the shaped commercial-van armrest and pull pocket.
     for(const side of [-1,1]){
       const cardX=(ignored,y,extra=0,z=0)=>side*(.907-.036*THREE.MathUtils.smoothstep(z,1.64,2.06)-.012*Math.sin(clamp((y-.61)/.78,0,1)*Math.PI)+extra);
-      const cardContour=roundedOutline([[0,.625,.576],[0,.625,1.371],[0,.929,1.710],[0,1.257,2.033],[0,1.359,2.033],[0,1.367,.639]],.046,8);
+      const cardContour=roundedOutline([[0,.625,.576],[0,.625,1.349],[0,.929,1.661],[0,1.257,2.033],[0,1.359,2.033],[0,1.367,.639]],.046,8);
       const pull=roundedOutline([[0,1.095,1.015],[0,1.095,1.315],[0,1.268,1.445],[0,1.283,1.214]],.027,8);
       const bin=roundedOutline([[0,.726,.673],[0,.718,1.334],[0,.935,1.571],[0,.954,.682]],.035,8);
       const card=new THREE.Shape();cardContour.forEach(([,y,z],i)=>card[i?'lineTo':'moveTo'](-z,y));card.closePath();
@@ -752,16 +747,8 @@ export function buildSprinter(view, geometry) {
       }
       // A short textured sill belongs to each cab door, while the existing
       // passenger sliding-door step remains in its original position.
-      roundedBox(g,m.black,side*.895,.568,1.074,.145,.036,.861,.008);
-      for(let i=0;i<13;i++)roundedBox(g,m.grille,side*.895,.588,.718+i*.059,.103,.004,.013,.001);
-    }
-    // W906 uses tall rectangular registers, not the round SUV outlets in the
-    // generic cabin. Remove just those four register assemblies before adding
-    // their model-specific housings and horizontal louvres.
-    for(const mesh of g.children.slice(interiorStart)){
-      if(!mesh.isMesh)continue;
-      const p=mesh.position,ventX=[-1.71*.41,-1.71*.23,1.71*.23,1.71*.41].some(x=>Math.abs(p.x-x)<.00001);
-      if(ventX&&p.y>1.36&&p.y<1.410&&p.z>1.735&&p.z<1.780){g.remove(mesh);mesh.geometry.dispose();}
+      roundedBox(g,m.black,side*.856,.568,1.003,.145,.036,.725,.008);
+      for(let i=0;i<13;i++)roundedBox(g,m.grille,side*.856,.588,.711+i*.051,.103,.004,.013,.001);
     }
     // The vertical central vents belong to a raised, moulded dash console.
     // Blend that console back into the low passenger tray so its vent backs
@@ -805,19 +792,27 @@ export function buildSprinter(view, geometry) {
     const glovebox=roundedOutline([[-.755,1.073,0],[-.331,1.043,0],[-.322,1.263,0],[-.758,1.268,0]],.018,8);
     curvedLine(g,m.black,[...glovebox,glovebox[0]].map(([x,y])=>{const p=lowerDashPoint(x,y);p[2]-=.0018;return p;}),.0017);
     const gloveHandle=lowerDashPoint(-.548,1.209);roundedBox(g,m.black,gloveHandle[0],gloveHandle[1],gloveHandle[2]-.009,.092,.018,.020,.005);
-    line(g,m.black,[.462,1.370,1.612],[.462,1.312,1.865],.033);
     // Fitted rubber toe-board and floor covering meet beneath the dash. The
     // material remains separate from exterior paint and ends at the cab sill.
-    surface(g,m.black,34,15,(u,v)=>{
-      const x=(u*2-1)*.835,y=THREE.MathUtils.lerp(.568,1.274,v);
+    // The front tubs rise through the toe boards either side of the
+    // transmission tunnel. The pedal mat turns up next to each box.
+    const toeY=(x,z)=>{
+      const a=Math.abs(x);
+      const base=.561+.115*THREE.MathUtils.smoothstep(z,1.826,2.061);
+      const lip=THREE.MathUtils.smoothstep(a,.426,.483);
+      const cut=Math.min(1,Math.abs(z-f)/.495);
+      return base+lip*Math.max(0,.409+.499*Math.sqrt(1-cut*cut)-base);
+    };
+    surface(g,m.black,78,15,(u,v)=>{
+      const x=(u*2-1)*.835,y=THREE.MathUtils.lerp(toeY(x,2.008),1.274,v);
       return [x,y,2.071-.045*Math.sin(v*Math.PI)-.029*(x/.835)**2];
     },true);
-    surface(g,m.black,34,22,(u,v)=>{
-      const x=(u*2-1)*.835,z=THREE.MathUtils.lerp(1.286,2.061,v);return [x,.561+.115*THREE.MathUtils.smoothstep(z,1.826,2.061),z];
+    surface(g,m.black,78,39,(u,v)=>{
+      const x=(u*2-1)*.835,z=THREE.MathUtils.lerp(1.286,2.061,v);return [x,toeY(x,z),z];
     },true);
-    for(const side of [-1,1])for(let i=0;i<7;i++)surface(g,m.interior,16,1,(u,v)=>{
-      const z=THREE.MathUtils.lerp(1.465,1.985,u),x=side*(.260+i*.066)+(v-.5)*.004;
-      return [x,.5628+.115*THREE.MathUtils.smoothstep(z,1.826,2.061),z];
+    for(const side of [-1,1])for(let i=0;i<7;i++)surface(g,m.interior,26,1,(u,v)=>{
+      const z=THREE.MathUtils.lerp(1.465,1.985,u),x=side*(.172+i*.042)+(v-.5)*.004;
+      return [x,toeY(x,z)+.0018,z];
     });
     // A fitted short cab headliner, stowed sun visors and a real mirror support
     // provide scale inside the tall windscreen without blocking the glass.
@@ -844,8 +839,12 @@ export function buildSprinter(view, geometry) {
     roundedBox(g,m.black,0,2.219,1.642,.043,.039,.018,.006);
     line(g,m.black,[0,2.212,1.636],[0,2.133,1.601],.007);
     roundedBox(g,m.black,0,2.121,1.596,.226,.079,.033,.015);
-    roundedBox(g,m.chrome,0,2.121,1.577,.201,.055,.006,.002);
-    roundedBox(g,m.interior,0,0.58,-1.32,1.79,0.035,3.15,0.010);
+    roundedBox(g,silver(),0,2.121,1.577,.201,.055,.006,.002);
+    cargoBox(g,m,r);
+    floorPressing(g,m.interior,'w906-load-floor',[
+      [-2.895,.895,.58],[r-.471,.895,.58],[r-.406,.692,.58],
+      [r+.406,.692,.58],[r+.471,.895,.58],[.255,.895,.58]
+    ],.035);
     // The old fascia construction added its bumper depth outside a nominal
     // body length. Calibrate the exterior overhangs to the 2016 drawing while
     // leaving both wheel apertures, cab, mirrors and the recovery datum fixed.
@@ -866,7 +865,11 @@ export function buildSprinter(view, geometry) {
     const formedSheetOffset=(x,y,z)=>{
       const side=Math.sign(x),weight=THREE.MathUtils.smoothstep(Math.abs(x),.70,.95),gauss=(value,centre,width)=>Math.exp(-(((value-centre)/width)**2));
       const length=THREE.MathUtils.smoothstep(z,tail+.035,tail+.205)*(1-THREE.MathUtils.smoothstep(z,2.04,2.37));
-      let draw=.011*gauss(y,1.053,.076)-.009*gauss(y,1.166,.076)+.0045*gauss(y,1.337,.045);
+      let draw=.015*gauss(y,1.053,.076)-.011*gauss(y,1.166,.076)+.0045*gauss(y,1.337,.045);
+      const sideRidge=1.164-.036*z-.029*Math.max(0,z);
+      const fade=1-THREE.MathUtils.smoothstep(z,.776,1.410);
+      draw+=fade*(.010*gauss(y,sideRidge-.034,.041)-.009*gauss(y,sideRidge+.004,.032))
+        -.010*gauss(y,.712,.044)+.005*gauss(y,.632,.041);
       for(const axle of [-f,f])draw+=.009*gauss(z,axle,.46)*gauss(y,.876,.16);
       for(const centre of [.711,...(side<0?[.150]:[])]){
         const q=Math.hypot((y-1.179)/.045,(z-centre)/.132);draw-=.012*(1-THREE.MathUtils.smoothstep(q,.18,1));

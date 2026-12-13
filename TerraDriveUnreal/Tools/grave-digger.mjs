@@ -1,9 +1,15 @@
 // Original contemporary Grave Digger interpretation from Monster Jam photographs.
 // Official class dimensions and tires anchor scale; chassis/body stations are estimates.
-import {T,mesh,box,surface,mappedPolygon,line,curve,lerp,station,roundedContour,panelReturn,newReferenceView,finishMaterial,rod,cylinder,ring,label,pane,rimBarrel,refineReferenceWheel} from './reference-vehicle-kit.mjs';
-import {instrumentDial} from './cabin-controls.mjs';
+import {combustionParts} from './combustion-parts.mjs';
+import {box} from './cabin-fitting.mjs';
+import {T,mesh,surface,mappedPolygon,line,curve,lerp,station,roundedContour,panelReturn,newReferenceView,finishMaterial,rod,cylinder,ring,pane,refineReferenceWheel} from './reference-vehicle-kit.mjs';
+import {monsterWheel,monsterTire} from './monster-wheels.mjs';
+import {printedSkin,fourIntoOne,coolingPack,pennant,bellyPlates} from './monster-hardware.mjs';
+import {relief,oval,turned} from './formed-trim.mjs';
+import {inscription} from './casting.mjs';
+import {drawPanel,drawRoof} from './grave-art.mjs';
 import {moldedOptic} from './vehicle-optics.mjs';
-export const GRAVE_DIGGER_SPEC={id:'grave-digger',name:'Grave Digger',brand:'Monster Jam',year:2024,trim:'Supercharged methanol V8 / tube chassis / 66-inch tires',bodyStyle:'monster',monsterTruck:1,droopTravel:.42,wheelInertia:48,color:'#111518',powertrain:'combustion',fuelCapacityGallons:30,bodyWidthM:2.0,powerHP:1500,torqueNm:2000,torqueLbFt:2000/1.3558179483,mass:12000*.45359237,curbMass:12000*.45359237,length:17*.3048,width:12.5*.3048,height:10.5*.3048,wheelbase:3.50,track:2.72,trackFront:2.72,trackRear:2.72,frontWeightFraction:.5,cgHeight:1.45,clearance:.65,tireSize:'66X43R25',tireRadius:66*.0254/2,tireWidth:43*.0254,rearTireWidth:43*.0254,tireType:'mud-terrain',rimDiameterInches:25,stockPSI:23,stockPSIFront:23,stockPSIRear:23,transmissionType:'automatic',transmissionName:'Two-speed racing automatic',gears:[1.8,1],reverseRatio:1.8,finalDrive:12,lowRatio:1,defaultMode:'4H',driveModes:['4H'],frontTorqueFraction:.5,dragCoefficient:.70,topSpeedMPH:75,features:{frontLocker:true,rearLocker:true,swayDisconnect:false,tractionControl:false,abs:false,hillDescent:false},engine:{idleRPM:1200,redlineRPM:8500,peakTorqueRPM:5000,peakPowerRPM:7500,curve:[[1200,550],[2500,1250],[4000,1800],[5000,2000],[6500,1820],[7500,1424.2],[8500,1050]],curveStatus:'Simulator curve through representative 1500 hp class output, not a measured Grave Digger dyno'},suspension:{travel:.762,droopTravel:.42,restLength:.94,springRate:105000,damping:12000,antiRoll:14000,frontType:'four-link solid axle with nitrogen shocks',rearType:'four-link solid axle with nitrogen shocks',parameterStatus:'Official class 30-inch travel; estimated spring/damper calibration'},notes:['Reference reconstruction of the modern black/green 1951 Chevy-panel-wagon-inspired body with exposed green tube cage, rear engine and red headlights.','Official class approximate envelope, 12000-pound mass, 1500 hp, 66x43-inch tires and 30-inch travel. Exact chassis number, wheelbase, track, CG, torque, fuel capacity and gearing are estimates.','Stock 66-inch monster tires are retained; the passenger/off-road 50-inch conversion limit does not shrink this truck. Independent rear-steer control is simplified to speed-sensitive coordinated rear steering.'],sources:['https://www.monsterjam.com/en-us/truck/grave-digger/','https://www.monsterjam.com/en-gb/monster-jam-101/']};
+export const GRAVE_DIGGER_SPEC={id:'grave-digger',name:'Grave Digger',brand:'Monster Jam',year:2024,trim:'Supercharged methanol V8 / tube chassis / 66-inch tires',bodyStyle:'monster',monsterTruck:1,droopTravel:.42,wheelInertia:48,color:'#111518',powertrain:'combustion',fuelCapacityGallons:30,bodyWidthM:2.0,powerHP:1500,torqueNm:2000,torqueLbFt:2000/1.3558179483,mass:12000*.45359237,curbMass:12000*.45359237,length:17*.3048,width:12.5*.3048,height:10.5*.3048,wheelbase:3.50,track:2.72,trackFront:2.72,trackRear:2.72,frontWeightFraction:.5,cgHeight:1.45,clearance:.65,tireSize:'66X43R25',tireRadius:66*.0254/2,tireWidth:43*.0254,rearTireWidth:43*.0254,tireType:'mud-terrain',rimDiameterInches:25,stockPSI:23,stockPSIFront:23,stockPSIRear:23,transmissionType:'automatic',transmissionName:'Two-speed racing automatic',gears:[1.8,1],reverseRatio:1.8,finalDrive:12,lowRatio:1,defaultMode:'4H',driveModes:['4H'],frontTorqueFraction:.5,dragCoefficient:.70,topSpeedMPH:75,features:{frontLocker:true,rearLocker:true,swayDisconnect:false,tractionControl:false,abs:false,hillDescent:false},engine:{idleRPM:1200,redlineRPM:8500,peakTorqueRPM:5000,peakPowerRPM:7500,curve:[[1200,550],[2500,1250],[4000,1800],[5000,2000],[6500,1820],[7500,1424.2],[8500,1050]],curveStatus:'Simulator curve through representative 1500 hp class output, not a measured Grave Digger dyno'},suspension:{travel:.762,droopTravel:.42,restLength:.94,springRate:105000,damping:12000,antiRoll:14000,frontType:'four-link solid axle with nitrogen shocks',rearType:'four-link solid axle with nitrogen shocks',parameterStatus:'Official class 30-inch travel; estimated spring/damper calibration'},notes:['Reference reconstruction of the modern black/green 1951 Chevy-panel-wagon-inspired body with exposed green tube cage, rear engine and red headlights.','Official class approximate envelope, 12000-pound mass, 1500 hp, 66x43-inch tires and 30-inch travel. Exact chassis number, wheelbase, track, CG, torque, fuel capacity and gearing are estimates.','Stock 66-inch monster tires are retained; the passenger/off-road 50-inch conversion limit does not shrink this truck. Speed-sensitive coordinated steering can be switched to independent hydraulic rear control.'],sources:['https://www.monsterjam.com/en-us/truck/grave-digger/','https://www.monsterjam.com/en-gb/monster-jam-101/']};
 const tailZ=-2.24;
 const roofFront=.16;
 const cowlZ=.68;
@@ -86,15 +92,7 @@ function fenderPoint(side,u,t) {
 }
 
 
-function cleanContour(points){const p=points.filter((q,i)=>!i||Math.hypot(q[0]-points[i-1][0],q[1]-points[i-1][1])>1e-8);if(p.length>2&&Math.hypot(p[0][0]-p.at(-1)[0],p[0][1]-p.at(-1)[1])<1e-8)p.pop();return p;}
 function paintNormal(base,u,v,flip){const e=.00001,du=new T.Vector3(...base(u+e,v)).sub(new T.Vector3(...base(u-e,v))),dv=new T.Vector3(...base(u,v+e)).sub(new T.Vector3(...base(u,v-e)));return du.cross(dv).normalize().multiplyScalar(flip?-1:1);}
-function paintPatch(g,material,outline,base,flip,name,layer=0){
- // Paint follows the very same panel surface and normal. A 0.8 mm base
- // offset (0.2 mm between ink layers) replaces centimetre-thick tubes.
- const offset=.0008+layer*.0002,map=(u,v)=>new T.Vector3(...base(u,v)).addScaledVector(paintNormal(base,u,v,flip),offset).toArray();
- const o=mappedPolygon(g,material,cleanContour(outline),map,[],flip,12);o.name='grave-painted-'+name;o.castShadow=false;
- o.userData.gravePaint={base,offset,flip};return o;
-}
 function smoothPath(points,steps=32,closed=false){const c=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(p[0],p[1],0)),closed,'centripetal');return Array.from({length:steps+(closed?0:1)},(_,i)=>{const p=c.getPoint(i/steps);return[p.x,p.y];});}
 const triangleArea=([a,b,c])=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
 
@@ -239,107 +237,33 @@ function paintWords(g,inks,text,project,base,flip) {
   }
 }
 
-function paintSkull(g,inks,base,flip,place) {
-  const patch=(material,points,name,layer)=>paintPatch(g,material,
-    smoothPath(points,Math.max(24,points.length*5),true).map(p=>place(...p)),base,flip,name,layer);
-  const face=[
-    [-.88,.30],[-.86,.65],[-.62,.91],[-.14,1],[.43,.91],[.77,.67],[.86,.35],
-    [.68,.03],[.48,-.18],[.38,-.68],[.12,-.86],[-.15,-.87],[-.38,-.74],
-    [-.53,-.31],[-.72,-.12]
-  ];
-  for(const [ink,sx,sy,name,layer] of [
-    [inks.violet,1.12,1.05,'spectre-halo',1],
-    [inks.bone,1,1,'spectre',2]
-  ]) {
-    const outline=smoothPath(face,72,true);
-    paintGrid(g,ink,base,flip,name,layer,outline.length,25,(u,t)=>{
-      const [x,y]=outline[Math.round(u*outline.length)%outline.length];
-      return place(x*sx*t,lerp(.17,y*sy,t));
-    });
-  }
-  for(const side of [-1,1]) {
-    patch(inks.black,[[side*.16,.31],[side*.28,.48],[side*.62,.48],
-      [side*.70,.32],[side*.61,.12],[side*.40,.07],[side*.23,.17]],'spectre-eye',4);
-    paintStroke(g,inks.shade,smoothPath([[side*.68,.58],[side*.70,.32],[side*.59,.04],
-      [side*.44,-.19],[side*.31,-.45],[side*.23,-.73]].map(p=>place(...p)),36),
-      t=>.018+.016*Math.sin(Math.PI*t),base,flip,'spectre-cheek-shadow',3);
-  }
-  patch(inks.black,[[-.12,-.17],[.005,.092],[.128,-.18],[.051,-.29],[-.054,-.27]],'spectre-nose',4);
-  paintStroke(g,inks.black,[place(-.36,-.50),place(-.19,-.43),place(.17,-.42),place(.39,-.48)],
-    .013,base,flip,'jaw',4);
-  for(let tooth=0;tooth<6;tooth++) {
-    const x=lerp(-.30,.31,tooth/5);
-    paintStroke(g,inks.black,[place(x,-.70),place(x*.94,-.46)],.006,base,flip,'teeth',4);
-  }
-}
-function paintMoon(g,inks,base,flip) {
-  const z=.343,y=2.286;
-  for(const [ink,xRadius,yRadius,name,layer] of [
-    [inks.violet,.240,.227,'moon-halo',1],
-    [inks.bone,.214,.206,'moon',2]
-  ])paintGrid(g,ink,base,flip,name,layer,64,24,(u,t)=>{
-    const angle=u*Math.PI*2;
-    return [z+xRadius*t*Math.cos(angle),y+yRadius*t*Math.sin(angle)];
-  });
-  const house=[
-    [.291,2.127],[.298,2.252],[.264,2.264],[.339,2.357],
-    [.373,2.337],[.376,2.408],[.411,2.408],[.412,2.335],
-    [.487,2.275],[.460,2.265],[.460,2.149]
-  ];
-  paintPatch(g,inks.black,house,base,flip,'haunted-house',3);
-  for(const [x,h] of [[.345,2.238],[.411,2.242],[.393,2.289]]) {
-    paintPatch(g,inks.yellow,[[x-.010,h-.016],[x+.010,h-.016],[x+.010,h+.016],[x-.010,h+.016]],
-      base,flip,'house-window',4);
-  }
-  for(const path of [
-    [[.194,2.144],[.197,2.268],[.179,2.366],[.210,2.431]],
-    [[.196,2.264],[.151,2.315],[.145,2.373]],
-    [[.188,2.307],[.233,2.348],[.240,2.396]],
-    [[.183,2.358],[.163,2.405]]
-  ])paintStroke(g,inks.black,smoothPath(path,14),.009,base,flip,'moon-branches',3);
+function sidePrint(){
+  const sill=x=>3200-1000*low(x*.001-2.27);
+  return printedSkin('TD_PanelNight',()=>drawPanel(sill));
 }
 
 function paintSide(g,inks,side) {
   const firstPaint=g.children.length;
   const base=(z,y)=>graveSidePaintBase(side,z,y);
   const flip=side>0;
-  const fogZ=Array.from({length:61},(_,i)=>lerp(-2.175,.531,i/60));
-  paintGrid(g,inks.fog,base,flip,'graveyard-mist',0,152,14,(u,t)=>{
-    const z=lerp(fogZ[0],fogZ.at(-1),u);
-    return [z,low(z)+lerp(.021,.173+.040*Math.sin(34.8*(1-u)),t)];
-  });
-  for(let band=0;band<3;band++) {
-    const z=band===0?fogZ.slice(0,35):band===1?fogZ.slice(15,54):fogZ.slice(37);
-    paintStroke(g,band===1?inks.lichen:inks.mist,z.map((v,i)=>[
-      v,low(v)+.061+band*.038+.024*Math.sin(i*.66+band)
-    ]),t=>(.018+.014*Math.sin(Math.PI*t))*(.60+.40*Math.sin(Math.PI*t)),base,flip,'mist-wisp',1);
-  }
-  for(let i=0;i<11;i++) {
-    const z=-2.115+i*.207,y=low(z)+.045+(i%2)*.043,h=.10+(i%4)*.022;
-    paintGrid(g,i%3?inks.grass:inks.lichen,base,flip,'gravestone',2,12,10,(u,t)=>{
-      const arch=Math.sqrt(Math.max(0,1-(2*u-1)**2));
-      return [z+lerp(-.048,.048,u),y+(h-.034+.034*arch)*t];
-    });
-    paintStroke(g,inks.black,[[z-.023,y+h*.60],[z+.024,y+h*.61]],.007,base,flip,'stone-cross',3);
-    paintStroke(g,inks.black,[[z,y+.017],[z+.004,y+h-.017]],.006,base,flip,'stone-cross',3);
-  }
-  for(let j=0;j<6;j++) {
+  // Fine violet keylines continue across the darker airbrushed trails.
+  // The lower ones follow the wheel cutout and skirt the two large motifs.
+  for(let j=0;j<6;j++){
     const path=smoothPath([
-      [-2.17,2.402+j*.071],[-1.91,2.424+j*.063],[-1.61,2.476+j*.050],
-      [-1.29,2.379+j*.057],[-1.01,2.431+j*.043],[-.71,2.381+j*.045],
-      [-.43,2.384+j*.031],[-.19,2.344+j*.027],[.086,2.338+j*.023]
-    ],56);
-    paintStroke(g,j%2?inks.purple:inks.violet,path,t=>(.015+.018*Math.sin(Math.PI*t))*(1-.62*t**5),
+      [-2.16,2.495+j*.045],[-1.95,2.531+j*.046],[-1.67,2.507+j*.046],
+      [-1.35,2.460+j*.019],[-1.05,2.425+j*.023],[-.74,2.361+j*.024],
+      [-.46,2.315+j*.031],[-.18,2.342+j*.022],[.067,2.287+j*.021]
+    ].map(([z,y])=>[z,y+.039*Math.sin(6.4*z+j*1.16)]),75);
+    paintStroke(g,j%3?inks.purple:inks.violet,path,
+      t=>.002+.009*Math.sin(t*Math.PI)**.69*(.69+.31*Math.sin(25*t+j*1.64)),
       base,flip,'spectral-trail',1);
   }
-  paintMoon(g,inks,base,flip);
-  paintSkull(g,inks,base,flip,(x,y)=>[-.748+x*.222,2.744+y*.250]);
   const title='GRAVE DIGGER';
   const start=-2.119,span=1.074;
-  paintWords(g,[[inks.black,.047,1],[inks.red,.037,2],[inks.bone,.023,3]],title,(i,x,y)=>{
+  paintWords(g,[[inks.black,.065,1],[inks.red,.055,2],[inks.bone,.0295,3]],title,(i,x,y)=>{
     const t=(i+.76*x+.12*y)/title.length;
     const z=start+span*(side>0?1-t:t);
-    return [z,top(z)-.253+.142*y];
+    return [z,top(z)-.221+.130*y-.004*Math.sin(i*13.8)];
   },base,flip);
   for(const artwork of g.children.slice(firstPaint))clipPaintOpening(artwork,sideWindow);
 }
@@ -368,12 +292,19 @@ function paintFlames(g,inks) {
       }
     }
     const fender=(u,t)=>fenderPoint(side,u,t);
+    for(const [layer,ink] of [inks.yellow,inks.flame].entries()){
+      paintGrid(g,ink,fender,side<0,'front-flame',layer,44,16,(u,t)=>{
+        const w=lerp(.014,.985,u);
+        const aft=.748+.067*Math.cos(3.4*Math.PI*w)+.029*Math.cos(7.6*w)+.008*layer;
+        return [lerp(aft,.999,t),w];
+      });
+    }
     for(const points of [
       [[.930,.74],[.820,.64],[.676,.48],[.544,.68],[.379,.56],[.188,.39]],
       [[.922,.42],[.778,.29],[.634,.27],[.535,.17],[.388,.23]]
     ]) {
       const path=smoothPath(points,38);
-      for(const [ink,width,layer] of [[inks.yellow,.142,0],[inks.flame,.106,1]]) {
+      for(const [ink,width,layer] of [[inks.yellow,.148,2],[inks.flame,.121,3]]) {
         paintStroke(g,ink,path,t=>width*(1-t)**.66,fender,side<0,'fender-flame',layer);
       }
     }
@@ -398,16 +329,9 @@ function paintRoof(g,inks) {
   // The roof reads from the rear of the truck with the hood ahead.
   for(const [line,z] of [['GRAVE',-.666],['DIGGER',-1.026]]) {
     paintWords(g,[[inks.red,.058,1],[inks.bone,.036,2]],line,(i,x,y)=>[
-      .70-(i+.77*x+.13*y)*1.40/line.length,z+.251*y
+      Math.asin((.5-(i+.78*x+.13*y)/line.length)*1.765)*2/Math.PI,z+.251*y
     ],map,true);
   }
-  for(const side of [-1,1]) {
-    const bone=smoothPath([[side*.42,-1.958],[side*.218,-1.861],
-      [-side*.238,-1.676],[-side*.41,-1.560]],35);
-    paintStroke(g,inks.violet,bone,t=>.117+.029*Math.cos(2*t*Math.PI),map,true,'roof-crossbone');
-    paintStroke(g,inks.bone,bone,t=>.081+.026*Math.cos(2*t*Math.PI),map,true,'roof-crossbone',1);
-  }
-  paintSkull(g,inks,map,true,(x,y)=>[-x*.405,-1.530+y*.295]);
   for(const [ink,layer,inset] of [[inks.yellow,0,0],[inks.flame,1,.012]]) {
     paintGrid(g,ink,map,true,'roof-leading-flame',layer,80,22,(u,t)=>{
       const edge=2*u-1;
@@ -420,95 +344,6 @@ function paintRoof(g,inks) {
       paintStroke(g,ink,tip,t=>(.110-1.7*inset)*(1-t)**.63,map,true,'roof-flame-tip',layer+2);
     }
   }
-}
-
-function tire(spec,m) {
-  const group=new T.Group(),r=spec.tireRadius,w=spec.tireWidth,bead=25*.0254/2;
-  const profile=[
-    [bead*.975,-w*.414],[bead*1.08,-w*.461],[r*.60,-w*.497],[r*.73,-w*.517],
-    [r*.85,-w*.511],[r*.925,-w*.474],[r*.950,-w*.383],[r*.951,-w*.273],
-    [r*.951,0],[r*.951,w*.273],[r*.950,w*.383],[r*.925,w*.474],
-    [r*.85,w*.511],[r*.73,w*.517],[r*.60,w*.497],[bead*1.08,w*.461],[bead*.975,w*.414]
-  ];
-  const carcass=mesh(group,new T.LatheGeometry(profile.map(p=>new T.Vector2(...p)),112),m.rubber);
-  carcass.rotation.z=Math.PI/2;
-  carcass.name='monster-bulged-66in-carcass';
-  const moldings=[.61,.83].map(factor=>{
-    const radius=r*factor;
-    const end=profile.findIndex(([outer])=>outer>=radius);
-    const [a,b]=[profile[end-1],profile[end]];
-    const axial=Math.abs(lerp(a[1],b[1],(radius-a[0])/(b[0]-a[0])));
-    // Seat each molding slightly into the same straight profile used by the lathe.
-    return [radius,axial-.0007];
-  });
-  for(let i=0;i<24;i++) {
-    for(const side of [-1,1]) {
-      const pitch=i*Math.PI/12+(side>0?.022:0);
-      const lug=(u,t,drop=0)=>{
-        const x=side*lerp(.019,w*.466,u);
-        const sweep=.133*u+.207*u*u-.016*Math.sin(Math.PI*u);
-        const halfWidth=lerp(.030,.044,Math.sin(u*Math.PI*.81));
-        const angle=pitch+sweep+(2*t-1)*halfWidth;
-        const edge=.006*Math.abs(2*t-1)**6;
-        const radius=r-.034*u**3-edge-drop;
-        return [x,Math.cos(angle)*radius,Math.sin(angle)*radius];
-      };
-      surface(group,m.tread,12,7,(u,t)=>lug(u,t),side>0).name='monster-directional-chevron-lug';
-      for(const edge of [0,1]) {
-        surface(group,m.tread,12,4,(u,t)=>lug(u,edge,t*.056),(side>0)!==!!edge);
-      }
-      for(const end of [0,1])surface(group,m.tread,7,4,(u,t)=>lug(end,u,t*.056),(side<0)!==!!end);
-    }
-  }
-  for(const side of [-1,1]) {
-    ring(group,m.rubber,[side*w*.466,0,0],bead*1.09,.008);
-    for(const [radius,axial] of moldings)ring(group,m.rubber,[side*axial,0,0],radius,.0035)
-      .name='monster-sidewall-molding';
-    for(let i=0;i<28;i++) {
-      const a=i*Math.PI/14;
-      rod(group,m.tread,[side*w*.505,Math.cos(a)*r*.848,Math.sin(a)*r*.848],
-        [side*w*.483,Math.cos(a+.035)*r*.914,Math.sin(a+.035)*r*.914],.007,8);
-    }
-    for(const angle of [-.30,Math.PI-.30]) {
-      const p=[side*w*.523,Math.cos(angle)*r*.728,Math.sin(angle)*r*.728];
-      const stencil=label(group,m.white,'BKT',.234,.091,p,side*Math.PI/2);
-      stencil.rotateZ(side*(angle+(angle>1?Math.PI:0)));
-    }
-    label(group,m.satinMetal,'66 X 43 - 25',.280,.029,[side*w*.524,r*.593,0],side*Math.PI/2);
-  }
-  return group;
-}
-
-function wheel(spec,m) {
-  const group=new T.Group(),r=25*.0254/2,w=spec.tireWidth;
-  const green=finishMaterial('#41cc17','wheel',.36);
-  rimBarrel(group,m.dark,r,w);
-  for(const side of [-1,1]) {
-    const lip=side*w*.426;
-    const bowl=[[.93,0],[.89,.019],[.855,.052],[.81,.086],[.747,.117],[.55,.138],[.34,.145]];
-    const barrel=mesh(group,new T.LatheGeometry(bowl.map(([radius,depth])=>
-      new T.Vector2(radius*r,-lip+side*depth)),72),m.satinMetal);
-    barrel.rotation.z=Math.PI/2;
-    ring(group,m.dark,[lip+side*.005,0,0],r*.958,.012);
-    const lock=[[.959,-.005],[.970,0],[.969,.010],[.942,.017],[.874,.016],[.853,.006],[.868,-.003],[.959,-.005]];
-    const flange=mesh(group,new T.LatheGeometry(lock.map(([radius,depth])=>
-      new T.Vector2(radius*r,-lip-side*depth)),72),green);
-    flange.rotation.z=Math.PI/2;
-    cylinder(group,m.dark,[lip-side*.145,0,0],r*.34,.025,'x',32);
-    cylinder(group,m.satinMetal,[lip-side*.133,0,0],r*.197,.037,'x',32);
-    for(let i=0;i<32;i++) {
-      const angle=i*Math.PI/16;
-      cylinder(group,m.satinMetal,[lip+side*.017,Math.cos(angle)*r*.916,Math.sin(angle)*r*.916],
-        .0062,.0062,'x',6);
-    }
-    for(let i=0;i<8;i++) {
-      const angle=i*Math.PI/4;
-      cylinder(group,m.chrome,[lip-side*.126,Math.cos(angle)*r*.273,Math.sin(angle)*r*.273],
-        .0105,.017,'x',6);
-    }
-  }
-  group.name='monster-deep-25in-beadlock-wheel';
-  return group;
 }
 
 function addChassis(g,m,green) {
@@ -537,12 +372,42 @@ function addChassis(g,m,green) {
     const frontHoop=[side*.730,2.979,.139],frontFoot=[side*.581,1.825,.786];
     for(const [a,b,r] of [
       [rearFoot,rearHoop,.037],[rearHoop,frontHoop,.036],[frontHoop,frontFoot,.036],
-      [[side*.676,1.702,-.31],rearHoop,.035],[[side*.678,2.449,-.487],frontHoop,.029],
-      [[side*.692,2.451,.479],rearHoop,.028],[[side*.741,2.458,-.561],[side*.708,2.456,.477],.029],
+      // Keep the driver's exit clear. The diagonals meet at the sill
+      // below the aperture, then continue up the B pillar.
+      [[side*.676,1.702,-.31],[side*.741,2.458,-.561],.035],
+      [[side*.741,2.458,-.561],rearHoop,.036],
+      [[side*.676,1.702,-.31],[side*.708,2.456,.477],.032],
+      [[side*.612,1.842,.67],[side*.741,2.458,-.561],.032],
+      [[side*.741,2.458,-.561],[side*.708,2.456,.477],.029],
       [[side*.406,1.772,1.39],[side*.725,2.409,.532],.032],
       [[side*.423,1.509,-2.13],[side*.458,1.990,-1.690],.031],
       [[side*.458,1.990,-1.690],[side*.755,2.413,-1.155],.031]
     ])rod(g,green,a,b,r);
+    // The paired damper eyes share these four stations with the animated
+    // nitrogen assemblies. At the rear the bridge sits on the fan triangulation.
+    for(const front of [false,true]){
+      const sign=front?1:-1,x=side*(front?.305:.390),z=sign*1.750,y=1.992;
+      const pin=(d=0)=>[x,y+.067,z+d];
+      rod(g,green,pin(-.119),pin(.119),.029,14).name='monster-top-bridge';
+      for(const a of [-1,1]){
+        const h=z+.067*a;
+        rod(g,m.dark,[x-.050,y,h],[x+.050,y,h],.014,14).name='monster-top-pivot';
+        for(const s of [-1,1]){
+          const foot=x+s*.034;
+          rod(g,green,[foot,y,h],[foot,y+.067,h],.022,12).name='monster-mount-ear';
+          rod(g,m.satinMetal,[x+s*.044,y,h],[x+s*.055,y,h],.019,6).name='monster-top-fastener';
+        }
+        const base=front?point(a<0?bays[5]:bays[6],side,true):
+          a<0?[side*.458,1.990,-1.690]:point(bays[1],side,true);
+        rod(g,green,pin(a*.112),base,.027,14).name='monster-tower-rail';
+      }
+      const low=[side*(front?.436:.350),front?.835:.775,front?.67:-.89];
+      const node=[side*.176,low[1]+.214,low[2]];
+      rod(g,green,low,node,.028,14).name='monster-inboard-tie';
+      rod(g,green,node,[side*.176,low[1],low[2]],.027,14);
+      rod(g,green,node,point(front?bays[4]:bays[2],side,true),.025,12);
+    }
+
     // Mount the rear reservoirs and their lines inboard of the steered tires.
     const x=side*.300,y=1.728,z=-1.475;
     cylinder(g,rearMetal,[x,y,z],.047,.256,'y',18).name='monster-rear-reservoir';
@@ -572,6 +437,7 @@ function addChassis(g,m,green) {
 }
 
 function addPowertrain(g,m) {
+  const assemblyStart=g.children.length;
   box(g,m.dark,[0,1.193,-.652],[.596,.591,.864],.066).name='grave-rear-mounted-v8';
   box(g,m.satinMetal,[0,.950,-.586],[.466,.158,.656],.044);
   const header=m.chrome.clone(),outlet=m.glossBlack.clone();
@@ -583,23 +449,10 @@ function addPowertrain(g,m) {
       const z=-.997+rib*.132;
       rod(g,m.satinMetal,[side*.186,1.589,z],[side*.364,1.526,z],.009,8);
     }
-    for(let port=0;port<4;port++) {
-      const z=-.988+port*.171;
-      // Sweep the outlets forward of the rear tire at full bump and steer.
-      // The second pipe from the rear passes over the diagonal cage brace.
-      const rise=port===1?.100:0;
-      const points=[[side*.351,1.454,z],[side*.500,1.384,z+.056],
-        [side*.648,1.167+rise,z+.151],[side*.835,1.098+rise,z+.244]];
-      curve(g,header,points,.031).name='grave-exhaust-header';
-      const tip=new T.Vector3(...points.at(-1));
-      const direction=tip.clone().sub(new T.Vector3(...points.at(-2))).normalize();
-      const inner=tip.clone().addScaledVector(direction,-.007);
-      const face=tip.clone().addScaledVector(direction,-.002);
-      rod(g,outlet,inner.toArray(),face.toArray(),.024,18).name='grave-exhaust-outlet';
-    }
+    fourIntoOne(g,header,outlet,side);
   }
   box(g,m.chrome,[0,1.719,-.640],[.382,.234,.657],.039);
-  for(let fin=0;fin<10;fin++)box(g,m.satinMetal,[0,1.740,-.911+fin*.061],[.397,.237,.013],.006);
+  for(let fin=0;fin<10;fin++)box(g,m.satinMetal,[0,1.740,-.911+fin*.061],[.397,.237,.013]);
   box(g,m.black,[0,1.889,-.667],[.354,.118,.477],.037);
   for(const x of [-.103,0,.103])cylinder(g,m.satinMetal,[x,1.920,-.919],.040,.014,'z',24);
   for(const [y,radius] of [[1.633,.069],[1.264,.089]]) {
@@ -607,6 +460,7 @@ function addPowertrain(g,m) {
     ring(g,m.satinMetal,[0,y,-1.125],radius*.85,.004,'z');
   }
   for(const x of [-.069,.069])rod(g,m.rubber,[x,1.263,-1.126],[x,1.633,-1.126],.013,9);
+  combustionParts(g,assemblyStart);
   const cooler=box(g,m.satinMetal,[0,1.342,-1.808],[.705,.403,.114],.040);
   cooler.rotation.x=.102;
   for(let fin=0;fin<14;fin++) {
@@ -614,17 +468,28 @@ function addPowertrain(g,m) {
     rod(g,m.dark,[x,1.181,-1.875],[x,1.498,-1.842],.008,8);
   }
   for(const side of [-1,1]) {
+    const hoseStart=g.children.length;
     curve(g,m.dark,[[side*.284,1.456,-1.826],[side*.370,1.442,-1.600],
       [side*.337,1.362,-1.298],[side*.261,1.405,-1.028]],.027);
-    cylinder(g,m.satinMetal,[side*.513,1.581,-2.154],.054,.048,'z',24);
-    cylinder(g,m.red,[side*.513,1.581,-2.184],.043,.014,'z',28);
-    cylinder(g,m.reverse,[side*.358,1.587,-2.173],.027,.016,'z',22);
+    combustionParts(g,hoseStart);
+    // Both hydraulic locks can be selected independently. Keep the two
+    // lenses and their backing strap inside the rear upper frame rail.
+    const stopX=side*.398,backX=side*.300,y=1.605;
+    box(g,m.dark,[side*.346,y,-2.074],[.177,.070,.036],.014).name='grave-tail-lamp-bracket';
+    cylinder(g,m.satinMetal,[stopX,y,-2.114],.054,.048,'z',32);
+    cylinder(g,m.red,[stopX,y,-2.144],.043,.014,'z',32);
+    ring(g,m.black,[stopX,y,-2.139],.046,.0025,'z');
+    cylinder(g,m.black,[backX,y,-2.124],.033,.070,'z',24);
+    cylinder(g,m.reverse,[backX,y,-2.165],.027,.014,'z',24);
   }
 }
 
-function addShell(g,m) {
-  surface(g,m.paint,64,100,(u,t)=>roofPoint(u,lerp(tailZ,roofFront,t)),true)
-    .name='grave-digger-domed-wagon-roof';
+function addShell(g,m,inks) {
+  const roof=surface(g,printedSkin('TD_Crown',drawRoof),64,100,(u,t)=>roofPoint(u,lerp(tailZ,roofFront,t)),true);
+  roof.name='grave-digger-domed-wagon-roof';
+  const {position,uv:topUV}=roof.geometry.attributes;
+  for(let i=0;i<topUV.count;i++)topUV.setXY(i,.5-position.getX(i)/2.4,topUV.getY(i));
+  const skin=sidePrint();
   const range=Array.from({length:77},(_,i)=>lerp(tailZ,cowlZ,i/76));
   const outline=[...range.map(z=>[z,low(z)]),...range.slice().reverse().map(z=>[z,top(z)])];
   for(const side of [-1,1]) {
@@ -633,7 +498,13 @@ function addShell(g,m) {
       p[0]-=side*depth;
       return p;
     };
-    const panel=mappedPolygon(g,m.paint,outline,map,[sideWindow],side>0,9);
+    const panel=mappedPolygon(g,skin,outline,map,[sideWindow],side>0,9);
+    // Reuse the unrolled panel coordinates. Projecting the finished
+    // positions would stretch the checked flag across the rolled corners.
+    const uv=panel.geometry.attributes.uv;
+    for(let i=0;i<uv.count;i++){
+      uv.setXY(i,(uv.getX(i)+2.27)/3,(uv.getY(i)-1.70)/1.50);
+    }
     panel.name='grave-digger-panel-wagon-side';
     panel.userData.windowContour=sideWindow;
     panelReturn(g,m.black,sideWindow,sideWindow,map,.021,side>0).name='grave-open-side-window-edge';
@@ -665,6 +536,12 @@ function addShell(g,m) {
   pane(g,{...m,glass:m.windscreen},glassOutline,screen).name='reference-open-window';
   const glassBorder=glassOutline.map(([x,y])=>[x*1.025,lerp(2.69,y,1.030)]);
   mappedPolygon(g,m.paint,glassBorder,screen,[glassOutline],false,8).name='grave-rolled-windshield-frame';
+  // Small red brow across the front of the cab.
+  inscription(g,inks.red,'monster-screen-type',(u,v,d)=>{
+    const p=screen(u,2.909+v);
+    p[2]+=.005+d;
+    return p;
+  },'GRAVE DIGGER',1.10,.051,{bevel:0,slant:.133});
   // Join the horizontal panel crown to the windshield instead of leaving
   // a slit between the glass and the leading roof edge.
   surface(g,m.paint,64,8,(u,t)=>{
@@ -686,6 +563,15 @@ function addShell(g,m) {
   },true).name='grave-bonnet-rolled-leading-lip';
 
   for(const side of [-1,1]) {
+    // Round the trailing end down into the door panel. Join the hood
+    // shoulder to the cowl along the same line as the side graphic.
+    surface(g,m.paint,21,14,(u,t)=>{
+      const a=fenderPoint(side,0,u);
+      const b=graveSidePaintBase(side,.514-.109*u,a[1]-.072*u);
+      const p=mix(b,a,t);
+      p[0]+=side*.024*Math.sin(Math.PI*t);
+      return p;
+    },side>0).name='grave-fender-cowl-return';
     surface(g,m.paint,92,32,(u,t)=>fenderPoint(side,u,t),side<0)
       .name='grave-digger-separate-rounded-front-fender';
     surface(g,m.paint,94,8,(u,t)=>{
@@ -699,7 +585,7 @@ function addShell(g,m) {
       p[1]-=rollDepth*Math.sin(t*Math.PI*.53);
       return p;
     },side<0).name='grave-fender-rolled-edge';
-    surface(g,m.paint,30,7,(u,t)=>{
+    surface(g,inks.flame,30,7,(u,t)=>{
       const p=fenderPoint(side,1,u);
       p[1]-=.064*t;
       p[2]-=.028*t;
@@ -716,33 +602,67 @@ function addShell(g,m) {
   }
 }
 
-function addHeadlights(g,m) {
-  const lens=new T.MeshStandardMaterial({
-    color:'#761021',emissive:'#fb0515',emissiveIntensity:.93,roughness:.17,metalness:.05
+function finishFront(g,m,inks) {
+  const redGlass=new T.MeshStandardMaterial({
+    color:'#74030e',emissive:'#c90409',emissiveIntensity:.21,roughness:.14,metalness:.04
   });
-  lens.userData.nativeRole='';
+  const focus=new T.MeshStandardMaterial({
+    color:'#ce262b',emissive:'#fc1417',emissiveIntensity:1.33,roughness:.18,metalness:.017
+  });
+  const hot=new T.MeshStandardMaterial({color:'#fcafb2',emissive:'#ff5858',emissiveIntensity:1.63,roughness:.16});
   for(const side of [-1,1]) {
     const x=side*.849,y=2.181,z=2.342;
-    // The lamps sit in the rounded noses of the fiberglass fenders.
-    // The opening follows the sealed beam while the back grows into the
-    // broader eyebrow. Leave the bottom open behind the apron.
-    surface(g,m.paint,48,12,(u,v)=>{
-      const a=2*Math.PI*u,c=Math.cos(a),s=Math.sin(a);
-      const outer=T.MathUtils.smoothstep(v,0,.78);
-      return[x+c*lerp(.101,.129,outer)-side*.010*outer,
-        y+s*lerp(.099,.104,outer)+outer*(.010+.016*Math.max(0,s)),
-        z+.024-.144*v+.010*outer*s];
-    },true).name='grave-fiberglass-headlamp-bucket-'+side;
-    cylinder(g,m.dark,[x,y,z-.015],.102,.067,'z',42);
-    ring(g,m.satinMetal,[x,y,z+.022],.089,.012,'z');
-    ring(g,m.glossBlack,[x,y,z+.022],.079,.004,'z');
-    // The red sealed beam has optical flutes molded into the domed face.
-    // Its separate ring and bezel seat it in the wagon's original round lamp.
-    moldedOptic(g,lens,'monster-constant-red-headlight',(u,v,depth)=>{
-      const vertical=(2*v-1)*.984,horizontal=(2*u-1)*Math.sqrt(1-vertical*vertical);
-      const crown=.020*(1-horizontal*horizontal-vertical*vertical);
-      return [x+horizontal*.078,y+vertical*.078,z+.024+crown+depth];
-    },{cells:13,rows:18,relief:.0013,facing:1});
+    // Swept eyebrow and its return. Roll the lower edge back towards the
+    // lamp apron, with a green point and gold edge on the black fender.
+    const bucket=(a,v,d=0)=>{
+      const c=Math.cos(a),s=Math.sin(a),outer=T.MathUtils.smoothstep(v,0,.78);
+      return[x+c*(lerp(.101,.129,outer)+d)-side*.010*outer,
+        y+s*(lerp(.099,.104,outer)+d)+outer*(.010+.016*Math.max(0,s)),
+        z+.024-.165*v+.010*outer*s];
+    };
+    surface(g,inks.flame,64,10,(u,v)=>bucket(2*Math.PI*u,v),true)
+      .name='grave-fiberglass-headlamp-bucket-'+side;
+    const map=(u,v,d)=>[x+u,y+v,z+d];
+    turned(g,m.dark,'monster-beam-seat',map,0,0,[[.093,-.065],[.103,.018],[.102,.025],[.087,.029]]);
+    turned(g,m.chrome,'monster-sealed-trim',map,0,0,[
+      [.100,.020],[.099,.026],[.096,.032],[.093,.034],[.087,.034],[.083,.031],[.080,.027]
+    ],{n:64});
+    ring(g,m.glossBlack,[x,y,z+.027],.079,.004,'z');
+    // Clear rib spacing over a dark red lens around a smaller hot spot.
+    const dome=(u,v,d=0)=>[x+u,y+v,z+.026+.018*(1-(u*u+v*v)/.078**2)+d];
+    const glass=(radius,d)=> (u,v,depth)=>{
+      const a=(2*v-1)*.996,b=(2*u-1)*Math.sqrt(1-a*a);
+      return dome(b*radius,a*radius,d+depth);
+    };
+    moldedOptic(g,redGlass,'monster-sealed-beam',glass(.078,0),
+      {cells:15,rows:18,relief:.0011,facing:1});
+    moldedOptic(g,focus,'monster-constant-red-headlight',glass(.048,.0014),
+      {cells:9,rows:13,relief:.0008,facing:1});
+    relief(g,hot,'monster-focus',dome,oval(-.003,.003,.015,.012,24),.0018,.0042,.156);
+    for(const angle of [.75,2.391,4.712]){
+      const u=.090*Math.cos(angle),v=.090*Math.sin(angle);
+      relief(g,m.dark,'monster-sealed-screw',map,oval(u,v,.004,.004,8),.032,.035,.12);
+    }
+    // A split under the beam lets the crew remove each fiberglass wing.
+    for(const [j,paint] of [inks.yellow,inks.flame].entries()){
+      surface(g,paint,26,5,(u,v)=>{
+        const a=j*.037+(Math.PI-.074*j)*u;
+        const p=bucket(Math.PI+a,.039-j*.017,.0015+j*.0006);
+        const q=[x-.011*side+.162*(u-.5),2.018+.112*(2*u-1)**2+j*.006,
+          2.339-.029*(2*u-1)**2+j*.006];
+        return mix(p,q,v);
+      },true).name='monster-lamp-bib';
+    }
+  }
+  const plate=(u,v,d)=>[u,2.111+v,2.374+.132*v+d-.008*(u/.156)**2];
+  const shield=roundedContour([[-.147,.081],[-.148,.032],[-.017,-.106],
+    [.017,-.106],[.148,.032],[.147,.081]],.012,4);
+  for(const [i,[ink,scale]] of [[m.black,1],[m.satinMetal,.943],[m.black,.833]].entries()){
+    relief(g,ink,'monster-nose-shield',plate,shield.map(([u,v])=>[u*scale,v*scale]),
+      -.031+.019*i,.005+.004*i,.038);
+  }
+  for(const [word,v,w,h] of [['MONSTER',.038,.211,.033],['JAM',-.009,.106,.040]]){
+    inscription(g,inks.bone,'monster-nose-type',(x,y,d)=>plate(x,y+v,d+.013),word,w,h,{bevel:0});
   }
 }
 
@@ -754,48 +674,36 @@ function addCab(g,m) {
   box(g,m.upholstery,[0,2.383,-.107],[.337,.451,.076],.048);
   for(const side of [-1,1]) {
     box(g,m.interior,[side*.232,2.433,-.132],[.101,.472,.157],.041);
-    const strap=box(g,m.dark,[side*.133,2.417,.005],[.047,.527,.008],.003);
-    strap.rotation.x=-.408;strap.rotation.z=side*.055;
-    const slider=box(g,m.satinMetal,[side*.136,2.367,.027],[.053,.034,.011],.004);
-    slider.rotation.copy(strap.rotation);
   }
   box(g,m.black,[0,2.730,-.206],[.329,.205,.146],.052);
-  box(g,m.satinMetal,[0,2.426,.514],[.471,.119,.125],.026);
-  for(const [x,angle] of [[-.136,-1.58],[-.054,-.96],[.051,-.23],[.137,.24]]){
-    instrumentDial(g,{face:m.black,bezel:m.satinMetal,marks:m.headliner,center:[x,2.441,.447],radius:.027,angle});
-  }
-  ring(g,m.black,[0,2.466,.365],.183,.016,'z').rotation.x=-.24;
-  rod(g,m.satinMetal,[0,2.325,.618],[0,2.463,.372],.032,12);
-  cylinder(g,m.dark,[0,2.467,.365],.061,.030,'z',24);
-  for(const angle of [.24,2.90,-Math.PI/2])rod(g,m.satinMetal,[0,2.467,.365],
-    [.171*Math.cos(angle),2.467+.171*Math.sin(angle),.365],.013,8);
 }
 
 export function graveDiggerView(spec=GRAVE_DIGGER_SPEC) {
   const view=newReferenceView(spec),g=view.body,m=view.materials;
   const green=finishMaterial('#39c413','paint',.35);
   const inks={
-    black:m.black,flame:finishMaterial('#229a30','paint',.34),yellow:finishMaterial('#e0d334','paint',.36),
-    red:finishMaterial('#c72920','paint',.41),bone:finishMaterial('#e2ddd4','paint',.43),
-    shade:finishMaterial('#776381','paint',.48),purple:finishMaterial('#521b7c','paint',.36),
-    violet:finishMaterial('#8549a3','paint',.39),fog:finishMaterial('#226b49','paint',.36),
-    mist:finishMaterial('#a6d9ad','paint',.43),lichen:finishMaterial('#66a759','paint',.43),
-    grass:finishMaterial('#429141','paint',.37),stripe:m.satinMetal
+    black:m.black,flame:finishMaterial('#18b43d','paint',.34),yellow:finishMaterial('#f3db39','paint',.36),
+    red:finishMaterial('#d72c21','paint',.41),bone:finishMaterial('#f2f0ed','paint',.43),
+    purple:finishMaterial('#521b7c','paint',.36),
+    violet:finishMaterial('#683594','paint',.39),stripe:finishMaterial('#eae8ee','paint',.40)
   };
   m.paint.color.set('#080c10');
   m.windscreen.color.set('#28363b');
   m.windscreen.opacity=.32;
   addChassis(g,m,green);
   addPowertrain(g,m);
-  addShell(g,m);
+  coolingPack(g,m);
+  bellyPlates(g,m);
+  pennant(g,m);
+  addShell(g,m,inks);
   addCab(g,m);
-  addHeadlights(g,m);
+  finishFront(g,m,inks);
   for(const side of [-1,1])paintSide(g,inks,side);
   paintFlames(g,inks);
   paintRoof(g,inks);
   Object.assign(view.root.userData,{
     nativeConstruction:{
-      version:4,bodySurfaceRevision:4,paintedLivery:true,originalReferenceGeometry:true,
+      version:4,bodySurfaceRevision:5,paintedLivery:true,originalReferenceGeometry:true,
       realWindowApertures:true,exposedTubeChassis:true,geometryLettering:true
     },
     bodyRefinement:{
@@ -805,11 +713,11 @@ export function graveDiggerView(spec=GRAVE_DIGGER_SPEC) {
     },
     visualModel:{version:2,landmarks:GRAVE_DIGGER_LANDMARKS},
     nativeFidelity:{
-      version:4,bodyClearcoat:true,geometryLettering:true,factorySpokeProfile:'monster-deep-beadlock',
+      version:4,bodyClearcoat:true,printedLivery:true,geometryLettering:true,factorySpokeProfile:'monster-deep-beadlock',
       monsterChevronTread:true,flatPaintedLivery:true
     }
   });
   return view;
 }
 
-export const refineGraveDigger=(view,spec=view.spec)=>refineReferenceWheel(view,spec,wheel,tire);
+export const refineGraveDigger=(view,spec=view.spec)=>refineReferenceWheel(view,spec,monsterWheel,monsterTire);

@@ -22,27 +22,7 @@ if($null -eq $taskExit){throw 'Native process exit code unavailable'}
 if(!(Test-Path -LiteralPath $taskReport) -or (Get-Item -LiteralPath $taskReport).LastWriteTime -lt $taskStart){throw 'No fresh mechanical report'}
 $taskResult=Get-Content -LiteralPath $taskReport -Raw | ConvertFrom-Json
 # The native validator writes its exact vehicle/stage matrix before testing.
-# Requiring a fresh plan prevents a partial run or an old packaged executable
-# from satisfying a smaller historical count.
-$taskPlanPath=Join-Path $taskOut 'mechanical-fixtures.json'
-if(!(Test-Path -LiteralPath $taskPlanPath) -or (Get-Item -LiteralPath $taskPlanPath).LastWriteTime -lt $taskStart){throw 'No fresh mechanical fixture plan'}
-$taskPlan=Get-Content -LiteralPath $taskPlanPath -Raw | ConvertFrom-Json
-# Pin the supported roster independently of the package's reported plan.
-$taskVehicleCount=12
-$taskPlanValid=$taskPlan.version -eq 1 -and $taskPlan.vehicleCount -eq $taskVehicleCount -and
- $taskPlan.partCount -eq 14 -and $taskPlan.portalStages -eq 4 -and $taskPlan.migrationChecks -eq 9 -and $taskPlan.persistenceChecks -eq 3 -and
- $taskPlan.capabilityChecksPerVehicle -eq 8 -and $taskPlan.growthChecksPerVehicle -eq 3 -and $taskPlan.spinChecksPerVehicle -eq 4 -and
- $taskPlan.stationaryChecksPerTrial -eq 10 -and @($taskPlan.trials).Count -eq $taskVehicleCount*$taskPlan.portalStages -and
- $taskPlan.trackTireChecksPerVehicle -eq 4 -and $taskPlan.trackCapableVehicles -eq ($taskVehicleCount-3)
-$taskCoverage=[Collections.Generic.HashSet[string]]::new()
-foreach($taskTrial in $taskPlan.trials){
- $taskPlanValid=$taskPlanValid -and $taskTrial.vehicle -ge 0 -and $taskTrial.vehicle -lt $taskVehicleCount -and $taskTrial.stage -ge 0 -and $taskTrial.stage -lt $taskPlan.portalStages
- [void]$taskCoverage.Add(('{0}:{1}' -f $taskTrial.vehicle,$taskTrial.stage))
-}
-$taskExpected=[int]$taskPlan.migrationChecks+[int]$taskPlan.persistenceChecks+
- $taskVehicleCount*([int]$taskPlan.capabilityChecksPerVehicle+[int]$taskPlan.growthChecksPerVehicle+[int]$taskPlan.spinChecksPerVehicle)+
- @($taskPlan.trials).Count*[int]$taskPlan.stationaryChecksPerTrial+[int]$taskPlan.trackCapableVehicles*[int]$taskPlan.trackTireChecksPerVehicle
-if(!$taskPlanValid -or $taskCoverage.Count -ne $taskVehicleCount*$taskPlan.portalStages -or $taskPlan.expectedChecks -ne $taskExpected){throw 'Mechanical fixture plan does not cover the expected roster and portal-stage matrix'}
+$taskExpected=& (Join-Path $PSScriptRoot 'mechanical-coverage.ps1') -OutputDirectory $taskOut -StartTime $taskStart
 $taskFailures=@($taskResult.tests | Where-Object {!$_.pass});$taskErrors=@(Select-String -LiteralPath $taskLog -Pattern 'Fatal error|Assertion failed|doesn.t have a valid ShaderMap|LogProceduralComponent: Error|missing usage flag')
 if($taskExit -ne 0 -or $taskFailures.Count -or $taskErrors.Count -or $taskResult.tests.Count -ne $taskExpected){$taskFailures | Select-Object case,value,pass | Format-Table -AutoSize | Out-String | Write-Output;throw ('Mechanical check failed: '+$taskReport+'; exit '+$taskExit+'; checks '+$taskResult.tests.Count+'/'+$taskExpected)}
 Write-Output ('PASS '+$taskResult.tests.Count+' native mechanical checks; exit 0')

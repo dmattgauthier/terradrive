@@ -266,7 +266,12 @@ bool Tick(ATerraVehicle* V,float Dt,TFunctionRef<void(const FString&,bool,float)
     State.Time+=Dt;
     return FitSwap(V,Check);
   }
-  if(State.Vehicle.Get()!=V){State=FState();State.Vehicle=V;if(PatchDiagnostic())State.Car=ATerraVehicle::VehicleCount;UE_LOG(LogTemp,Display,TEXT("TERRA_DAMAGE_READY vehicles=9 checks=228 captures=45 boundariesOnly=%d"),PatchDiagnostic());}
+  if(State.Vehicle.Get()!=V){
+    State=FState();State.Vehicle=V;
+    if(PatchDiagnostic())State.Car=ATerraVehicle::VehicleCount;
+    UE_LOG(LogTemp,Display,TEXT("TERRA_DAMAGE_READY vehicles=%d boundariesOnly=%d"),
+        ATerraVehicle::VehicleCount,PatchDiagnostic());
+  }
   State.Time+=Dt;
   if(State.Car>=ATerraVehicle::VehicleCount){if(!Boundaries(V,Check,Capture))return false;if(State.WallActor.IsValid())State.WallActor->Destroy();V->SetDamageEnabled(false,false);return true;}
   const FString Prefix=FString::Printf(TEXT("damage vehicle %d "),State.Car);

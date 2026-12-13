@@ -27,13 +27,22 @@ for(const i of [5,7,8]){
    check(spec.id,'whole front crown edge meets the actual fascia sheet '+side,front.length>=37&&frontMisses.length===0,{samples:front.length,maximumGapIn:Math.max(...frontGaps)/.0254,misses:frontMisses});
    const covers=[];view.body.traverse(o=>{if(o.name==='urus-formed-clear-headlamp-cover')covers.push(o);});
    const coverMesh=covers.find(o=>points(o).reduce((n,p)=>n+p.x,0)*side>0),rim=hull(points(coverMesh)),misses=[];
+   let wrapEdges=0;
    for(let k=0;k<rim.length;k++){
     const a=rim[k],b=rim[(k+1)%rim.length],dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);
     const x=(a.x+b.x)*.5+dy/len*.008,y=(a.y+b.y)*.5-dx/len*.008;
-    const hit=ray([x,y,3],[0,0,-1]).find(h=>!h.object.material.transparent);
+    const column=ray([x,y,3],[0,0,-1]),hit=column.find(h=>!h.object.material.transparent);
+    // Only the outboard end continues through the fender. At that joint
+    // there must be a second real lens ahead of its recessed return.
+    if(side*x>.883&&column[0]?.object.name==='urus-outboard-lamp-lens'&&
+       hit?.object.name==='urus-outboard-headlamp-return'&&hit.distance<.95&&
+       hit.distance-column[0].distance>.005){
+      wrapEdges++;
+      continue;
+    }
     if(!hit||hit.object.material!==view.materials.paint||hit.distance>.95)misses.push({x,y,firstSolid:hit?.object.name});
    }
-   check(spec.id,'formed lamp cover has a visible painted rim around its whole perimeter '+side,misses.length===0,{rimEdges:rim.length,misses});
+   check(spec.id,'formed lamp has a painted rim terminating in a glazed fender return '+side,misses.length===0&&wrapEdges>=1&&wrapEdges<=3,{rimEdges:rim.length,wrapEdges,misses});
    const hits=ray([side*.70,.981,3],[0,0,-1]);
    const cover=hits.find(h=>h.object.name==='urus-formed-clear-headlamp-cover');
    const opaque=hits.find(h=>!h.object.material.transparent);

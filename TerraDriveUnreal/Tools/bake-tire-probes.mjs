@@ -51,19 +51,24 @@ async function readTire(asset,radiusM){
  const result={asset:asset.name,sha256:asset.sha256,radiusM,maxAxialHalfWidthM:maxAxial/100,maxRadialM:maxRadial/100,
   sourceVertexCount:vertices.length/3,sourceVertexIndices,pointsCm};cached.set(asset.name,result);return result;
 }
-const vehicles=[];
-for(const spec of manifest.vehicles){
- const base=assets.get(spec.asset+'_tire');
+async function tireStages(spec,name){
+ const base=assets.get(name);
  assert.ok(base,'exported stock tire exists: '+spec.asset);
  const stock=await readTire(base,spec.tireRadius);
  const stages=[{stage:0,...stock}];
  for(const fit of spec.tireFits){
-  const assetName=spec.asset+'_tire_size'+fit.stage+'_0',asset=assets.get(assetName);
+  const assetName=name+'_size'+fit.stage+'_0',asset=assets.get(assetName);
   assert.ok(asset,'exported tire asset exists: '+assetName);
   stages.push({stage:fit.stage,...await readTire(asset,fit.diameterInches*.0127)});
  }
- const compounds=[1,2,3].map(stage=>({stage,...stock}));
- vehicles.push({id:spec.id,stages,compounds});
+ return stages;
+}
+const vehicles=[];
+for(const spec of manifest.vehicles){
+ const stages=await tireStages(spec,spec.asset+'_tire');
+ const rearStages=spec.rearTireSize?await tireStages(spec,spec.asset+'_rear_tire'):undefined;
+ const compounds=[1,2,3].map(stage=>({...stages[0],stage}));
+ vehicles.push({id:spec.id,stages,rearStages,compounds});
  console.log(JSON.stringify({tireProbes:spec.id,stages:stages.map(s=>({stage:s.stage,points:s.pointsCm.length,maxAxialHalfWidthM:s.maxAxialHalfWidthM,maxRadialM:s.maxRadialM})),
   compounds:compounds.map(s=>({stage:s.stage,asset:s.asset,points:s.pointsCm.length}))}));
 }
@@ -72,4 +77,4 @@ const data={version:3,coordinateSystem:'Unreal imported tire-local centimeters (
  nativeAcceptance:false,vehicles};
 fs.writeFileSync(path.join(root,'Content','NativeData','vehicle-tire-probes.json'),JSON.stringify(data));
 console.log(JSON.stringify({vehicles:vehicles.length,stages:vehicles.reduce((count,v)=>count+v.stages.length,0),compounds:vehicles.length*3,
- uniqueMeshes:cached.size,maxProbes:Math.max(...vehicles.flatMap(v=>[...v.stages,...v.compounds].map(s=>s.pointsCm.length)))}));
+ uniqueMeshes:cached.size,maxProbes:Math.max(...Array.from(cached.values(),s=>s.pointsCm.length))}));

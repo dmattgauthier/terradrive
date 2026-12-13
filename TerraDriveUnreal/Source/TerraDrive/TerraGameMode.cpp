@@ -13,6 +13,8 @@
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "HAL/PlatformMisc.h"
+#include "HAL/PlatformProcess.h"
+#include "HAL/PlatformTime.h"
 #include "HAL/IConsoleManager.h"
 #include "PhysicsEngine/PhysicsSettings.h"
 #include "Kismet/GameplayStatics.h"
@@ -36,6 +38,10 @@
 #include "TerraGardenValidation.h"
 #include "TerraDamageValidation.h"
 #include "TerraSprayValidation.h"
+#include "TerraCoachworkValidation.h"
+#include "TerraCockpitValidation.h"
+#include "TerraWindscreenValidation.h"
+#include "TerraWinchValidation.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
 #include "TerraWorld.h"
@@ -56,6 +62,39 @@
 #include "TerraPlayerController.h"
 #include "Misc/App.h"
 #include "UnrealClient.h"
+namespace {
+// Shift a full-vehicle validation shot only if the old composition cuts
+// into a tire, roof or overhang. Solve the four frustum inequalities in
+// camera space, keeping the same lens and azimuth. Test at 16:9.
+bool FramePhoto(const ATerraVehicle& Vehicle,float Field,FVector& Focus,FVector& Eye){
+  const FRotationMatrix Basis((Focus-Eye).Rotation());
+  const double H=.91*FMath::Tan(FMath::DegreesToRadians(Field*.5)),K=H*9./16.;
+  double Left=1.e9,Right=-1.e9,Low=1.e9,High=-1.e9;
+  auto Include=[&](const UStaticMeshComponent& Part){
+    FVector A,B;
+    Part.GetLocalBounds(A,B);
+    for(int I=0;I<8;++I){
+      const FVector Corner(I&1?A.X:B.X,I&2?A.Y:B.Y,I&4?A.Z:B.Z);
+      const FVector P=Basis.InverseTransformVector(Part.GetComponentTransform().TransformPosition(Corner)-Focus);
+      Left=FMath::Min(Left,P.Y+P.X*H);
+      Right=FMath::Max(Right,P.Y-P.X*H);
+      Low=FMath::Min(Low,P.Z+P.X*K);
+      High=FMath::Max(High,P.Z-P.X*K);
+    }
+  };
+  Include(*Vehicle.Body);
+  for(const auto& Wheel:Vehicle.Wheels)Include(*Wheel);
+  const double Before=(Focus-Eye).Size();
+  if(Left>=-Before*H&&Right<=Before*H&&Low>=-Before*K&&High<=Before*K)return true;
+  const double Distance=FMath::Max3(Before,(Right-Left)/(2*H),(High-Low)/(2*K));
+  const double Y=(Left+Right)*.5,Z=(Low+High)*.5;
+  Focus+=Basis.GetUnitAxis(EAxis::Y)*Y+Basis.GetUnitAxis(EAxis::Z)*Z;
+  Eye=Focus-Basis.GetUnitAxis(EAxis::X)*Distance;
+  return !Eye.ContainsNaN()&&Left-Y>=-Distance*H-.01&&Right-Y<=Distance*H+.01&&
+    Low-Z>=-Distance*K-.01&&High-Z<=Distance*K+.01;
+}
+}
+
 ATerraGameMode::ATerraGameMode() {
   DefaultPawnClass = ATerraVehicle::StaticClass();
   PlayerControllerClass = ATerraPlayerController::StaticClass();
@@ -106,6 +145,23 @@ void ATerraGameMode::Tick(float Dt) {
   TerraGraphics::Tick(GraphicsVehicle&&(GraphicsVehicle->Garage||GraphicsVehicle->PauseMenuOpen),!Automated&&!FApp::HasFocus());
   if (!FParse::Param(FCommandLine::Get(), TEXT("TerraValidate")))
     return;
+  // Only throttle unattended offscreen image capture. Keep the fixed
+  // simulation interval and every capture, leaving performance runs alone.
+  static const int CapturePace=[](){
+    int Cap=0;
+    const auto* Args=FCommandLine::Get();
+    if(FParse::Param(Args,TEXT("RenderOffscreen"))&&FParse::Param(Args,TEXT("TerraCapture"))&&
+       FParse::Value(Args,TEXT("TerraCapturePace="),Cap)&&Cap>=10&&Cap<20)return Cap;
+    return 0;
+  }();
+  if(Automated&&CapturePace>0&&GEngine&&GEngine->bUseFixedFrameRate){
+    static double LastFrame=0;
+    const double Remaining=LastFrame+1./CapturePace-FPlatformTime::Seconds();
+    if(Remaining>0)FPlatformProcess::SleepNoStats(float(Remaining));
+    if(LastFrame==0)UE_LOG(LogTemp,Display,TEXT("TERRA_CAPTURE_PACE ceiling=%d fixedHz=%.2f dt=%.6f"),
+        CapturePace,GEngine->FixedFrameRate,Dt);
+    LastFrame=FPlatformTime::Seconds();
+  }
   TestTime += Dt;
   if (TestTime > 1100) {
     Results.Add(TEXT("{\"case\":\"validation timeout or missing world\",\"pass\":false}"));
@@ -118,7 +174,8 @@ void ATerraGameMode::Tick(float Dt) {
   // Regression routes deliberately crash/roll vehicles to test terrain and controls.
   // Damage behavior has its own enabled-impact acceptance mode.
   const bool DamageValidation=FParse::Param(FCommandLine::Get(),TEXT("TerraDamageOnly"));
-  if(!DamageValidation&&V->DamageEnabled)V->SetDamageEnabled(false,false);
+  const bool GlassValidation=FParse::Param(FCommandLine::Get(),TEXT("TerraRainGlassOnly"));
+  if(!DamageValidation&&!GlassValidation&&V->DamageEnabled)V->SetDamageEnabled(false,false);
   StageTime += Dt;
   if(Stage==0&&FParse::Param(FCommandLine::Get(),TEXT("TerraSoilOnly"))){Stage=51;StageTime=0;}
   auto Check = [&](const FString &Name, bool Pass, float Value=0.f) {
@@ -147,6 +204,14 @@ void ATerraGameMode::Tick(float Dt) {
   }
   if(FParse::Param(FCommandLine::Get(),TEXT("TerraInterfaceOnly"))){
     if(TerraInterfaceValidation::Tick(V,FMath::Clamp(float(FApp::GetDeltaTime()),.001f,.1f),Check,Capture))FinishValidation();
+    return;
+  }
+  if(FParse::Param(FCommandLine::Get(),TEXT("TerraWinchOnly"))){
+    if(TerraWinchValidation::Tick(V,Dt,Check,Capture))FinishValidation();
+    return;
+  }
+  if(GlassValidation){
+    if(TerraWindscreenValidation::Tick(V,Dt,Check,Capture))FinishValidation();
     return;
   }
   if(FParse::Param(FCommandLine::Get(),TEXT("TerraCarcassOnly"))){
@@ -218,6 +283,14 @@ void ATerraGameMode::Tick(float Dt) {
   }
   if(FParse::Param(FCommandLine::Get(),TEXT("TerraMechanicalOnly"))){
     if(TerraMechanicalValidation::Tick(V,Dt,Check,Capture))FinishValidation();
+    return;
+  }
+  if(FParse::Param(FCommandLine::Get(),TEXT("TerraCockpitOnly"))){
+    if(TerraCockpitValidation::Tick(V,Dt,Check,Capture))FinishValidation();
+    return;
+  }
+  if(FParse::Param(FCommandLine::Get(),TEXT("TerraCoachworkOnly"))||FParse::Param(FCommandLine::Get(),TEXT("TerraOrbitOnly"))){
+    if(TerraCoachworkValidation::Tick(V,Dt,Check,Capture))FinishValidation();
     return;
   }
   if(FParse::Param(FCommandLine::Get(),TEXT("TerraSprayOnly"))){
@@ -787,8 +860,11 @@ void ATerraGameMode::Tick(float Dt) {
     Check(TEXT("wheel upgrade reduces rotating inertia at the factory diameter"),V->WheelInertia()<1.6f,V->WheelInertia());
     const float FactoryDiameter=V->TireDiameter();
     const UStaticMesh* FactoryTire=V->Wheels[0]->GetStaticMesh();
+    const float StandardTravel=V->SuspensionTravel();
     V->SetUpgrade(TerraSim::Suspension,3,false);
-    Check(TEXT("suspension upgrade extends contact travel"),V->SuspensionTravel()>.65f&&V->Tuning.Damping>1.6f,V->SuspensionTravel());
+    Check(TEXT("three damper stages extend the stock 255 mm front stroke by 210 mm"),
+      FMath::IsNearlyEqual(StandardTravel,.255f,.0001f)&&FMath::IsNearlyEqual(V->SuspensionTravel(),.465f,.0001f)&&
+      V->BumpTravel(true)>.19f&&V->ReboundTravel(0)>.26f&&V->Tuning.Damping>1.6f,V->SuspensionTravel());
     V->SetUpgrade(TerraSim::TireSize,1,false);
     const UStaticMesh* FittedTire=V->Wheels[0]->GetStaticMesh();
     const float FittedDiameter=V->TireDiameter(),GripBeforeCompound=V->GripMultiplier();
@@ -1339,10 +1415,11 @@ void ATerraGameMode::Tick(float Dt) {
     }
     else if(ModelView==8){Focus=Target+F*60+S*45+FVector(0,0,55);Eye=Focus+(S*370+FVector(0,0,40))*PhotoScale;}
     else{Focus=Target+FVector(0,0,15);Eye=Focus+(F*40+S*15+FVector(0,0,850))*PhotoScale;PhotoFov=70;}
+    const bool FullView=!AllModels||ModelView>=6||FramePhoto(*V,PhotoFov,Focus,Eye);
     SoilCamera->GetCameraComponent()->SetFieldOfView(PhotoFov);
     SoilCamera->SetActorLocationAndRotation(Eye,(Focus-Eye).Rotation());
     if(StageTime>2&&!Captured){
-      Check(FString::Printf(TEXT("Vehicle %d body renders in close photo view %d"),AllModels?ModelVehicle:5,ModelView),V->Body->WasRecentlyRendered(.4f));
+      Check(FString::Printf(TEXT("Vehicle %d body renders in close photo view %d"),AllModels?ModelVehicle:5,ModelView),FullView&&V->Body->WasRecentlyRendered(.4f));
       const FString Name=AllModels?FString::Printf(TEXT("native-vehicle-%d-hero-%d.png"),ModelVehicle,ModelView):FString::Printf(TEXT("native-urus-hero-%d.png"),ModelView);
       Capture(*Name);Captured=true;
     }

@@ -1515,17 +1515,17 @@ bool ATerraWorld::ProbeSoilCollision(int& Samples,float& MaximumErrorCM) const {
   }
   return Complete&&Samples>0;
 }
-FVector ATerraWorld::FindAnchor(FVector P, float MaxDistance) const {
-  FVector Best = FVector::ZeroVector;
-  float D = MaxDistance;
-  for (const auto &T : Trees)
-    if (!T.Falling && T.Damage < .7f) {
-      FVector B = T.Base + FVector(0, 0, 80);
-      float Distance = FVector::Dist(P, B);
-      if (Distance < D && Distance > 400) {
-        D = Distance;
-        Best = B;
-      }
+int32 ATerraWorld::FindAnchorTree(FVector P,float MaxDistance) const {
+  int32 Best=INDEX_NONE;
+  double Limit=MaxDistance;
+  for(int32 I=0;I<Trees.Num();I++){
+    const auto& T=Trees[I];
+    if(T.Falling||T.Damage>=.7f)continue;
+    const double Range=FVector::Dist(P,T.Base+FVector(0,0,80));
+    if(Range<Limit&&Range>400.){
+      Best=I;
+      Limit=Range;
     }
+  }
   return Best;
 }

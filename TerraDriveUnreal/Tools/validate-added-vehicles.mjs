@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {T} from './reference-vehicle-kit.mjs';
 import {prepareNativeVehicle} from './vehicle-realism.mjs';
+import {suspensionModels} from './native-models.mjs';
 import {VEHICLES} from './native-vehicles.mjs';
 import {tireDiameterInches,resizeTireObj} from './tire-size-geometry.mjs';
 export const addedReferenceStyle=s=>['monster','subaru22b'].includes(s.bodyStyle);
@@ -110,7 +111,7 @@ export function inspectAddedReference(view,spec,parts){
   test('1998 factory spec anchors',spec.wheelbase===2.52&&spec.width===1.77&&spec.height===1.39&&spec.mass===1270&&spec.tireSize==='235/40R17');
   const paint=meshes.filter(o=>o.material===view.materials.paint);
   for(const z of [-1.26,1.26])for(const side of [-1,1])test('real wheel opening '+z+'/'+side,cast([side*1.1,.48,z],[-side,0,0],paint,.28).length===0);
-  for(const name of ['22b-crowned-bonnet','22b-open-scoop-roof','22b-adjustable-rear-wing','22b-gold-ten-paired-spoke-17in-wheel'])test(name+' present',!!view.body.getObjectByName(name)||!!parts.rim.getObjectByName(name));
+  for(const name of ['22b-crowned-bonnet','22b-open-scoop-roof','22b-adjustable-rear-wing','22b-eight-fork-17in-wheel'])test(name+' present',!!view.body.getObjectByName(name)||!!parts.rim.getObjectByName(name));
   const roofPanel=view.body.getObjectByName('22b-crowned-short-coupe-roof');
   const roofHalfWidth=new T.Box3().setFromObject(roofPanel).max.x;
   const roof=cast([0,2,-.3],[0,-1,0],[roofPanel])[0];
@@ -196,9 +197,19 @@ export function inspectAddedReference(view,spec,parts){
   const length=column.geometry.parameters.height;
   const [wheelEnd,dashEnd]=[-length/2,length/2].map(y=>column.localToWorld(new T.Vector3(0,y,0)));
   const columnAxis=dashEnd.clone().sub(wheelEnd).normalize();
-  const seatsInside=(point,part)=>[columnAxis,columnAxis.clone().negate()].every(direction=>
-   new T.Raycaster(point,direction).intersectObject(meshByName(part),false).length>0);
+  // Looking out from inside the solid hits the back of the cap. Test
+  // the mesh independently of whether its finish renders both sides.
+  const probe=new T.MeshBasicMaterial({side:T.DoubleSide});
+  const seatsInside=(point,part)=>{
+   const mesh=meshByName(part),solid=new T.Mesh(mesh.geometry,probe);
+   solid.matrixWorld.copy(mesh.matrixWorld);
+   return [columnAxis,columnAxis.clone().negate()].every(direction=>{
+    const hit=new T.Raycaster(point,direction).intersectObject(solid,false)[0];
+    return hit&&hit.distance>.001&&hit.face.normal.clone().transformDirection(solid.matrixWorld).dot(direction)>0;
+   });
+  };
   const hubSeated=seatsInside(wheelEnd,'22b-steering-hub'),dashSeated=seatsInside(dashEnd,'22b-curved-dash');
+  probe.dispose();
   test('steering column seats inside the hub and dashboard',hubSeated&&dashSeated,{hubSeated,dashSeated,lengthM:length});
   const shelf=meshByName('22b-rear-parcel-shelf');let shelfRays=0,shelfMin=Infinity;
   for(const x of [-.60,-.30,0,.30,.60])for(const z of [-1.42,-1.30,-1.18]){const hit=cast([x,1.5,z],[0,-1,0],[shelf],1)[0];if(hit){shelfRays++;shelfMin=Math.min(shelfMin,view.body.worldToLocal(hit.point.clone()).y);}}
@@ -224,8 +235,14 @@ export function inspectAddedReference(view,spec,parts){
  }else{
   const exhaust=meshes.filter(o=>o.material.userData.nativeRole==='exhaust');
   const headers=exhaust.filter(o=>o.name==='grave-exhaust-header'&&o.geometry.type==='TubeGeometry').length;
-  const outlets=exhaust.filter(o=>o.name==='grave-exhaust-outlet'&&o.geometry.type==='CylinderGeometry').length;
-  test('all eight exhaust pipes and outlets are tagged for the cooked clearance check',headers===8&&outlets===8&&exhaust.length===16,{headers,outlets});
+  const collectors=exhaust.filter(o=>o.name==='grave-exhaust-collector');
+  const outlets=exhaust.filter(o=>o.name==='grave-exhaust-outlet');
+  const taggedNames=['grave-exhaust-header','grave-exhaust-collector','grave-exhaust-outlet','grave-exhaust-bore','grave-exhaust-bore-edge'];
+  const coverage=meshes.filter(o=>taggedNames.includes(o.name));
+  test('each bank of four exhaust headers feeds a tagged rolled collector, inner wall and bore',
+   headers===8&&collectors.length===2&&outlets.length===2&&coverage.length===16&&exhaust.length===coverage.length&&
+   new Set(exhaust.map(o=>o.material)).size===2&&coverage.every(o=>exhaust.includes(o)),
+   {headers,collectors:collectors.length,outlets:outlets.length,tagged:coverage.length});
   const reservoirs=meshes.filter(o=>o.material.userData.nativeRole==='rearReservoir');
   const reservoirParts=[['monster-rear-reservoir',2],['monster-rear-reservoir-collar',4],
    ['monster-rear-reservoir-mount',2],['monster-rear-reservoir-hose',2]];
@@ -261,6 +278,34 @@ export function inspectAddedReference(view,spec,parts){
   }
   test('both pairs of sidewall moldings seat in the actual tire carcass',moldings.length===4&&moldingProbes===64&&
    minimumEmbedM>.001&&minimumReliefM>.001,{moldingProbes,minimumEmbedM,minimumReliefM});
+  // Use the actual collar and bush locations in the exported top assembly.
+  // A normalized shock mesh would also slide its eyes and its barrel.
+  const struts=suspensionModels().nitrogen;
+  struts.updateMatrixWorld(true);
+  const partsByName=name=>struts.children.filter(o=>o.name==='monster-'+name);
+  const eyes=partsByName('damper-eye'),seals=partsByName('wiper-seal'),barrels=partsByName('nitrogen-cylinder');
+  const mounts=meshes.filter(o=>o.name==='monster-top-pivot');
+  let joined=0,narrowest=Infinity,longest=-Infinity;
+  for(const forward of [-1,1])for(const side of [-1,1])for(const eye of eyes){
+    const x=side*(forward>0?.305:.390),z=forward*spec.wheelbase/2;
+    const center=eye.position.clone().add(new T.Vector3(x,1.992,z));
+    if(mounts.some(m=>m.position.distanceTo(center)<.0001))joined++;
+    const seal=seals.find(o=>Math.abs(o.position.z-eye.position.z)<.001);
+    assert.ok(seal,'each eye has a matching gland');
+    const end=new T.Box3().setFromObject(seal).min.y;
+    for(const dy of [-spec.droopTravel,0,spec.suspension.travel-spec.droopTravel]){
+      const exposed=center.y+end-(spec.tireRadius+dy-.15)-.031;
+      narrowest=Math.min(narrowest,exposed);
+      longest=Math.max(longest,exposed);
+    }
+  }
+  test('two fixed barrels mount on every green bridge',joined===8&&mounts.length===8&&
+    barrels.length===2&&barrels.every(m=>m.geometry.parameters.height>.8)&&
+    Math.abs(Math.abs(eyes[0].position.z-eyes[1].position.z)-.134)<1e-5,{joined});
+  const longestBarrel=Math.min(...barrels.map(o=>o.geometry.parameters.height));
+  test('rod clears the wiper at full bump and retains overlap at droop',narrowest>.024&&
+    longest<longestBarrel-.014&&Math.abs(longest-narrowest-spec.suspension.travel)<1e-5,
+    {narrowest,longest,longestBarrel});
   // Artwork used to be tubes and accidentally counted as chassis structure.
   // Inspect the actual structural rails, extent, and diagonal bracing.
   const frame=meshes.filter(o=>o.geometry.type==='CylinderGeometry'&&o.geometry.parameters.radiusTop>=.025&&o.material.userData.automotive==='paint'&&o.material.color.getHexString()==='39c413');

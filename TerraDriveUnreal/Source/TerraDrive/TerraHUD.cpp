@@ -13,7 +13,8 @@ void ATerraHUD::DrawHUD() {
   if(!bShowHUD||!V||!Canvas||V->Garage||V->PauseMenuOpen)return;
   using A=TerraControls::Action;
   const FLinearColor White(.94f,.97f,.96f),Muted(.61f,.70f,.72f),Mint(.48f,.94f,.72f),Amber(1.f,.76f,.30f);
-  const float S=FMath::Min(1.35f,Canvas->SizeX/1280.f),H=82*S,Gap=6*S;
+  const bool Seated=V->UsingCockpit();
+  const float S=FMath::Min(1.35f,Canvas->SizeX/1280.f),H=(Seated?49:82)*S,Gap=(Seated?1:6)*S;
   struct Card {FString Id,Title,Value,Key;int Icon;bool On;float Width;};
   TArray<Card> Cards;
   auto Add=[&](FString Id,FString Title,FString Value,FString Key,int Icon,bool On,float Width){Cards.Add({Id,Title,Value,Key,Icon,On,Width*S});};
@@ -38,8 +39,18 @@ void ATerraHUD::DrawHUD() {
       V->ControlLabel(A::Garage)+TEXT(" SERVICE"),V->IsElectric()?8:11,V->EnergyUsageEnabled&&Energy<.15f,98);
   Add(TEXT("garage"),TEXT("GARAGE"),TEXT("BUILD"),V->ControlLabel(A::Garage),9,false,81);
   Add(TEXT("menu"),TEXT("MENU"),TEXT("PAUSE"),TEXT("Esc"),10,false,81);
+  // From the driver's seat leave the lower spoke and hub unobscured.
+  // Keep every active control, key and live value at the two lower edges.
+  auto Left=[](int Icon){return Icon<=3||Icon==7||Icon==8||Icon==11;};
+  float LeftW=0,RightW=0;
+  if(Seated)for(auto& Item:Cards){
+    const int Icon=Item.Icon;
+    Item.Width=S*(Icon==7?106.f:Icon==8||Icon==11?90.f:Icon==9||Icon==10?62.f:72.f);
+    (Left(Icon)?LeftW:RightW)+=Item.Width+Gap;
+  }
   float Total=Gap*(Cards.Num()-1);for(const auto& C:Cards)Total+=C.Width;
-  const float Fit=FMath::Min(1.f,(Canvas->SizeX-24*S)/Total);
+  const float Fit=Seated?FMath::Min(1.f,(Canvas->SizeX*.39f-12*S)/FMath::Max(LeftW,RightW)):
+       FMath::Min(1.f,(Canvas->SizeX-24*S)/Total);
   // At 720p every fitted card stays inside the viewport; higher resolutions
   // scale text and line art together rather than stretching bitmap icons.
   const float Q=S*Fit,Y=Canvas->SizeY-12*S-H*Fit;LastStatusTop=Y;VehicleSafeBottom=Y-85*S;float X=(Canvas->SizeX-Total*Fit)*.5f;
@@ -49,9 +60,20 @@ void ATerraHUD::DrawHUD() {
     if(Backing)DrawRect(FLinearColor(.018f,.032f,.038f,.84f),PX-4*Q,PY-2*Q,TW*Scale+8*Q,TH*Scale+4*Q);
     DrawText(T,Color,PX,PY,GEngine->GetSmallFont(),Scale);
   };
+  float NearEdge=12*S,FarEdge=Canvas->SizeX-12*S-(RightW-Gap)*Fit;
   for(const auto& C:Cards){
     VisibleStatusIds.Add(C.Id);const float CW=C.Width*Fit,CH=H*Fit;
     const auto Accent=C.On?Amber:Mint;
+    if(Seated){
+      float& Edge=Left(C.Icon)?NearEdge:FarEdge;
+      DrawRect(FLinearColor(.009f,.018f,.022f,.78f),Edge,Y,CW,CH);
+      DrawRect(Accent,Edge,Y,CW,1.5f*Q);
+      Text(C.Title,Muted,Edge+6*Q,Y+4*Q,.71f,CW-12*Q);
+      Text(C.Value,C.On?Amber:White,Edge+6*Q,Y+16*Q,1.04f,CW-12*Q);
+      Text(C.Key,Mint,Edge+6*Q,Y+34*Q,.75f,CW-12*Q);
+      Edge+=CW+Gap*Fit;
+      continue;
+    }
     DrawRect(FLinearColor(0,0,0,.20f),X+2*Q,Y+3*Q,CW,CH);
     DrawRect(FLinearColor(.018f,.032f,.038f,.89f),X,Y,CW,CH);
     DrawRect(C.On?Amber:FLinearColor(.20f,.35f,.35f),X,Y,CW,2*Q);
@@ -83,10 +105,12 @@ void ATerraHUD::DrawHUD() {
   }
   LastStatusBottom=Y+H*Fit;
   FString Details=V->VehicleName+TEXT("   /   ")+V->SurfaceName+TEXT("   /   ")+(V->DamageEnabled?FString::Printf(TEXT("Condition %.0f%%"),(1-V->Damage)*100):TEXT("FREE RUN"));
+  if(V->HasRearModes())Details+=TEXT("   /   ")+V->RearRackLabel();
   if(V->DescentAssist)Details+=TEXT("   /   DESCENT [")+V->ControlLabel(A::DescentAssist)+TEXT("]");
   if(V->Tracks)Details+=TEXT("   /   TRACKS [")+V->ControlLabel(A::Tracks)+TEXT("]");
   if(V->WinchAttached)Details+=FString::Printf(TEXT("   /   WINCH %.0f lbf ["),TerraUnits::PoundsForce(V->WinchTension))+V->ControlLabel(A::WinchReel)+TEXT("]");
-  Text(Details,White,20*S,Y-38*S,.83f,Canvas->SizeX-40*S,true);
+  Text(Details,White,20*S,Y-(Seated&&V->RouteStatus.IsEmpty()?21:38)*S,.83f,
+       Canvas->SizeX*(Seated?.38f:1.f)-40*S,true);
   if(!V->RouteStatus.IsEmpty())Text(V->RouteStatus,White,20*S,Y-21*S,.8f,Canvas->SizeX-40*S,true);
   float NoticeY=Y-61*S;
   const FTerraRoute* Route=V->Terrain&&V->Terrain->Routes.IsValidIndex(V->RouteIndex)?&V->Terrain->Routes[V->RouteIndex]:nullptr;

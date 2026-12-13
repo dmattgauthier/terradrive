@@ -5,11 +5,14 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import * as THREE from '../../TerraDrive-v1.13/dist/vendor/three.module.js';
+import {mountedOn} from './mounted-wheel.mjs';
+import {exportPrint} from './paint-raster.mjs';
 import {Terrain} from './native-terrain.mjs';
 import {buildGardenGeology} from './garden-geology.mjs';
 import {VEHICLES} from './native-vehicles.mjs';
 import {prepareNativeVehicle} from './vehicle-realism.mjs';
 import {refineExpRoof} from './refine-exp-roof.mjs';
+import {exportWipers} from './windscreen.mjs';
 import {bodyRefinement} from './body-refinement.mjs';
 import {fabScenery} from './fab-scenery.mjs';
 import {scannedEnvironment} from './scanned-environment.mjs';
@@ -27,7 +30,8 @@ import {createChallengeCourse,challengeLoopFrame} from './native-challenge-cours
 import {createChallengeView} from '../../TerraDrive-v1.13/dist/src/challenge-view.js';
 import {buildRockCourses,challengeCollisionMesh,inQuarry} from './offroad-courses.mjs';
 import {vehicleAdditions,suspensionModels,environmentModels} from './native-models.mjs';
-import {refineVehicle,brakeCaliperModel,brakeRotorModel} from './vehicle-fidelity.mjs';
+import {refineVehicle,staggeredRearRim} from './vehicle-fidelity.mjs';
+import {brakeSpec,brakeRotor,brakeCaliper,exportBrakes} from './brake-assembly.mjs';
 import {beginSourceExport,publishSourceExport} from './source-export-state.mjs';
 import {bakeTireFits} from './tire-fit.mjs';
 import {readCachedJson} from './read-cached-json.mjs';
@@ -41,7 +45,7 @@ globalThis.document={createElement(){return {width:0,height:0,getContext:()=>({f
 const mats=[],matIds=new Map(),assets=[],tints=new Map();
 // Retain existing material IDs when geometry changes. Otherwise adding one
 // seat fabric renumbers every scenery OBJ and forces unrelated bulk imports.
-const materialKeys=['color','roughness','metallic','opacity','vertexColors','diffuse','alpha','alphaTest','clearcoat','coatRoughness','emissive','role','automotive','automotiveOwner','normal','roughMap'];
+const materialKeys=['color','roughness','metallic','opacity','vertexColors','diffuse','alpha','alphaTest','clearcoat','coatRoughness','emissive','role','automotive','automotiveOwner','bodyCoat','rain','normal','roughMap'];
 const materialKey=d=>JSON.stringify(materialKeys.map(k=>d[k]??null)),previousMaterials=new Map();
 let nextMaterial=0;
 const cachedMaterials=readCachedJson(manifestPath)?.materials;
@@ -52,18 +56,28 @@ if(Array.isArray(cachedMaterials)){
   previousMaterials.get(key).push(m.id);nextMaterial=Math.max(nextMaterial,Number(m.id.slice(2))+1);
  }
 }
-const automotiveRoles=new Set(['paint','carbon','black','rubber','metal','satinMetal','plastic','alcantara','wheel','rotor','brakeSteel','wood']);
+const automotiveRoles=new Set(['paint','carbon','black','rubber','metal','satinMetal','plastic','alcantara','wheel','rotor','brakeSteel','wood','canvas']);
 function matId(m){
  if(m.userData.automotive&&!automotiveRoles.has(m.userData.automotive))throw new Error('Unmapped automotive finish: '+m.userData.automotive);
  if(matIds.has(m.uuid))return matIds.get(m.uuid);
+ if(m.map?.userData?.print&&!m.map.userData.source)m.map.userData.source=exportPrint(out,m.map);
  const record={color:m.color?.toArray()||[1,1,1],roughness:m.roughness??.85,metallic:m.metalness??0,opacity:m.transparent?m.opacity:1,vertexColors:!!m.vertexColors,diffuse:m.map?.userData?.source||null,alpha:m.alphaMap?.userData?.source||null,alphaTest:m.alphaTest||0,clearcoat:m.clearcoat||0,coatRoughness:m.clearcoatRoughness??.15,emissive:m.emissive?.toArray().map(v=>v*(m.emissiveIntensity??1))||[0,0,0],role:m.userData.nativeRole||'',automotive:m.userData.automotive||'',automotiveOwner:m.userData.automotiveOwner||'',normal:m.normalMap?.userData?.source||null,roughMap:m.roughnessMap?.userData?.source||null};
+ if(m.userData.rain)record.rain=m.userData.rain;
+ if(m.userData.bodyCoat)record.bodyCoat=m.userData.bodyCoat;
  const available=previousMaterials.get(materialKey(record));
  const id=available?.length?available.shift():'M_'+String(nextMaterial++).padStart(3,'0');
  matIds.set(m.uuid,id);mats.push({id,...record});return id;
 }
-function exportObj(name,group,excludeCanvas=false){
+function exportObj(name,group,excludeCanvas=false,rimSide=0){
+ let sizeMark=false;
  group.updateMatrixWorld(true);let lines=['# Converted directly from Terra Drive 1.15 source. Metres baked to Unreal centimetres.'],offset=1,slots=[];
- group.traverse(obj=>{if(!obj.isMesh||!obj.visible)return;const n=obj.isInstancedMesh?obj.count:1;
+ group.traverse(obj=>{if(!obj.isMesh||!obj.visible||(rimSide&&!mountedOn(obj,rimSide)))return;const n=obj.isInstancedMesh?obj.count:1;
+ if(name.endsWith('_tire')){
+   // The last group uses the same rubber material as the tread. Taller
+   // replacements inherit everything except the factory size mark.
+   if(obj.userData.factorySize&&!sizeMark){lines.push('# factory size');sizeMark=true;}
+   if(sizeMark&&!obj.userData.factorySize)throw Error(name+' factory size must be the final group');
+ }
  for(let instance=0;instance<n;instance++){
  const matrix=obj.matrixWorld.clone();if(obj.isInstancedMesh){const im=new THREE.Matrix4();obj.getMatrixAt(instance,im);matrix.multiply(im);}
  const geo=obj.geometry,pa=geo.attributes.position,na=geo.attributes.normal,uv=geo.attributes.uv,normalMatrix=new THREE.Matrix3().getNormalMatrix(matrix);
@@ -108,13 +122,53 @@ for(let row=0;row<n;row++){
 }
 const vehicles=[];for(const spec of VEHICLES){const {view,parts}=prepareNativeVehicle(spec);
  if(spec.bodyStyle==='earthcruiser')view.root.userData.nativeFidelity.roofDamageTopology=refineExpRoof(view.body);
- const prefix=spec.id.replaceAll('-','_');exportObj(prefix+'_body',view.root,true);exportObj(prefix+'_wheel',view.wheels[0].root,true);exportObj(prefix+'_tire',parts.tire,true);exportObj(prefix+'_rim',parts.rim,true);const track=createTrackModule({...spec,tracks:{length:1.35,width:.48}},view.materials);track.track.update({rotation:0});exportObj(prefix+'_track',track.root);
+ const prefix=spec.id.replaceAll('-','_');
+ // Isolate the moving steering assembly. The body retains the column,
+ // gauges and fixed switch stalks. Preserve the analytical hub transform
+ // and export the wheel in shaft coordinates for arbitrary turns.
+ const {wheel,slot,config}=view.cockpit;
+ const {parent}=wheel,center=wheel.position.clone(),tilt=wheel.quaternion.clone();
+ wheel.removeFromParent();
+ wheel.position.set(0,0,0);wheel.quaternion.identity();
+ exportWipers(view,prefix,out);
+ exportObj(prefix+'_body',view.root,true);
+ exportObj(prefix+'_steering',wheel,true);
+ parent.add(wheel);wheel.position.copy(center);wheel.quaternion.copy(tilt);
+ wheel.updateWorldMatrix(true,true);
+ const mirrors=view.cockpit.mirrors.map(({panes,...optics})=>({
+   ...optics,slots:panes.map(p=>matId(p.material))
+ }));
+ const cockpit={...config,material:matId(slot),mirrors};
+ exportObj(prefix+'_wheel',view.wheels[0].root,true,1);
+ exportObj(prefix+'_tire',parts.tire,true);
+ if(parts.rearTire)exportObj(prefix+'_rear_tire',parts.rearTire,true);
+ exportObj(prefix+'_rim',parts.rim,true,1);
+ exportObj(prefix+'_rim_right',parts.rim,true,-1);
+ const rearRim=staggeredRearRim(spec);
+ if(rearRim){
+   exportObj(prefix+'_rear_rim',rearRim,true,1);
+   exportObj(prefix+'_rear_rim_right',rearRim,true,-1);
+ }
+ const caliperPorts=exportBrakes(exportObj,prefix,spec.id);
+ const {hub,bore}=brakeSpec(spec.id);
+ const track=createTrackModule({...spec,tracks:{length:1.35,width:.48}},view.materials);track.track.update({rotation:0});exportObj(prefix+'_track',track.root);
  const bodyMaterials=assets.find(a=>a.name===prefix+'_body').slots.map(id=>mats.find(m=>m.id===id));
  const lamps=bodyMaterials.filter(m=>['brake','reverse'].includes(m.role)).map(m=>({material:m.id,role:m.role}));
+ // Reference the source slot, not an importer's numeric section order.
+ // The monster truck has separately UV-mapped exterior artwork.
+ const weatherSlots=bodyMaterials.filter(m=>m.opacity===1&&(!m.role||m.role==='paint'||m.role==='carbon')&&
+   (['paint','plastic','black','satinMetal','metal','carbon','rubber','canvas'].includes(m.automotive)||
+    m.diffuse?.startsWith('vehicle/TD_'))).map(m=>m.id);
+ if(!weatherSlots.length)throw Error('Missing exterior finishes on '+prefix);
+ const combustionSlots=bodyMaterials.filter(m=>m.role==='exhaust'||m.role==='combustion').map(m=>m.id);
  const exhaustSlots=bodyMaterials.filter(m=>m.role==='exhaust').map(m=>m.id);
  const rearReservoirSlots=bodyMaterials.filter(m=>m.role==='rearReservoir').map(m=>m.id);
- vehicles.push({...spec,asset:prefix,lamps,...(exhaustSlots.length?{exhaustSlots}:{}),
-  ...(rearReservoirSlots.length?{rearReservoirSlots}:{}),nativeModel:{...view.root.userData.nativeFidelity,construction:view.root.userData.nativeConstruction,upgradeTireBeads:true,bodyShape:spec.bodyStyle==='urus'?{...view.root.userData.visualModel,refinement:view.root.userData.bodyRefinement}:view.root.userData.bodyRefinement}});
+ const glassSlots=bodyMaterials.filter(m=>m.role==='glass').map(m=>m.id);
+ const wiperSlot=bodyMaterials.find(m=>m.role==='wiper'&&!m.rain?.rear)?.id;
+ const rearWiperSlot=bodyMaterials.find(m=>m.role==='wiper'&&m.rain?.rear)?.id;
+ vehicles.push({...spec,asset:prefix,cockpit,lamps,weatherSlots,glassSlots,wiperSlot,rearWiperSlot,combustionSlots,caliperPorts,wheelSeatCM:100*hub,rearSeatCM:100*brakeSpec(spec.id,false).hub,
+   staggeredRims:!!rearRim,journalRadiusCM:100*bore,...(exhaustSlots.length?{exhaustSlots}:{}),
+  ...(rearReservoirSlots.length?{rearReservoirSlots}:{}),nativeModel:{...view.root.userData.nativeFidelity,construction:view.root.userData.nativeConstruction,handedRims:true,upgradeTireBeads:true,bodyShape:spec.bodyStyle==='urus'?{...view.root.userData.visualModel,refinement:view.root.userData.bodyRefinement}:view.root.userData.bodyRefinement}});
  view.dispose();console.log('Vehicle exported',spec.name);}
 // Export the actual shared scenery geometry and original placements.
 const world=Object.create(OffroadWorld.prototype);Object.assign(world,{terrain,scene:new THREE.Scene(),groundMeshes:new Map(),spec:VEHICLES[0],clock:0,_textureLoader:{load(url){return new THREE.Texture();}}});
@@ -158,10 +212,9 @@ const routes=[
 ];
 for(const spec of VEHICLES){const prefix=spec.id.replaceAll('-','_'),parts=vehicleAdditions(spec);exportObj(prefix+'_armor',parts.armor);exportObj(prefix+'_equipment',parts.equipment);}
 const suspension=suspensionModels();exportObj('detail_coil',suspension.coil);exportObj('detail_airstrut',suspension.air);exportObj('detail_nitrogenstrut',suspension.nitrogen);
-exportObj('detail_brake_caliper',brakeCaliperModel());
-exportObj('detail_brake_rotor',brakeRotorModel());
-exportObj('detail_brake_rotor_ceramic',brakeRotorModel(true));
-exportObj('detail_brake_rotor_solid',brakeRotorModel(false,true));
+const pinion=brakeSpec('pinion');
+exportObj('detail_pinion_disc',brakeRotor(pinion));
+exportObj('detail_pinion_caliper',brakeCaliper(pinion));
 const clod=new THREE.Group();clod.add(new THREE.Mesh(new THREE.IcosahedronGeometry(.5,1),new THREE.MeshStandardMaterial({color:'#766858',roughness:.96})));exportObj('detail_soil_clod',clod);
 const environment=environmentModels(terrain,routes,terrain.zones),scans=scannedEnvironment(root,terrain,routes),trail=quarryTrail(terrain,scans,quarry.base);routes.push(trail.route);
 routes.push(...adventureRoutes(terrain));
