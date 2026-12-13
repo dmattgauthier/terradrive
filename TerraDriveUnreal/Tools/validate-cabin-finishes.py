@@ -51,6 +51,8 @@ if '--imported' in sys.argv:
             assert record['automotiveOwner'] == car['bodyStyle'], car['id']
             binding = bindings[material]
             assert binding['parent'] == '/Game/AutomotiveMaterials/Materials/' + parent
+            assert binding['switches']['Use Tint'] is True, (car['id'], material, parent)
+            assert binding['boundLinearColor'] == record['color']
             for name, value in params.items():
                 if name in binding['scalarReadback']:
                     assert abs(binding['scalarReadback'][name] - value) < 1.e-5

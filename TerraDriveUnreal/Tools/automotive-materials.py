@@ -58,6 +58,17 @@ for record in data['materials']:
     scalars = set(str(n) for n in edit.get_scalar_parameter_names(instance))
     vectors = set(str(n) for n in edit.get_vector_parameter_names(instance))
     switch_names = set(str(n) for n in edit.get_static_switch_parameter_names(instance))
+    # Vinyl defaults to its green sample colour even after the Tint vector
+    # has been written. Enable the parameter on our instance before binding.
+    if cabin_parent:
+        if 'Use Tint' not in switch_names:
+            raise RuntimeError('Missing cabin tint switch on ' + name)
+        if not edit.get_material_instance_static_switch_parameter_value(instance, 'Use Tint'):
+            edit.set_material_instance_static_switch_parameter_value(instance, 'Use Tint', True)
+            edit.update_material_instance(instance)
+            vectors = set(str(n) for n in edit.get_vector_parameter_names(instance))
+        if 'Tint' not in vectors or not edit.get_material_instance_static_switch_parameter_value(instance, 'Use Tint'):
+            raise RuntimeError('Disabled cabin tint on ' + name)
     switches_to_disable = ['Add Dust', 'Add Fingerprints', 'Add Stains']
     if role in ('paint', 'wheel'): switches_to_disable += ['UseFlakes']
     if role == 'carbon': switches_to_disable += ['Use Anisotropy']
