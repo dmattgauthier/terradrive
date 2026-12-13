@@ -211,10 +211,6 @@ bool Tick(ATerraVehicle* Vehicle,float Dt,TFunctionRef<void(const FString&,bool,
   R.Peak=FMath::Max(R.Peak,Speed);
   R.Support=FMath::Min(R.Support,V.ContactCount);
   R.MaxOffset=FMath::Max(R.MaxOffset,FMath::Abs(P.Y-LaneCM)*.01);
-  if(Range){
-    R.AllLow&=V.LowRange&&V.FourDrive&&V.EffectiveLowRatio()>1;
-    if(V.Gear>0&&V.Throttle>.6f&&Torque>50)++R.ElevatedFrames;
-  }
   R.PeakGear=FMath::Max(R.PeakGear,V.Gear+1);
   R.PeakRPM=FMath::Max(R.PeakRPM,double(V.RPM));
   R.Upright&=V.GetActorUpVector().Z>.8;
@@ -228,6 +224,10 @@ bool Tick(ATerraVehicle* Vehicle,float Dt,TFunctionRef<void(const FString&,bool,
       Load+=W.Load;
     }
     Torque+=V.LastWheelDriveNm[I];
+  }
+  if(Range){
+    R.AllLow&=V.LowRange&&V.FourDrive&&V.EffectiveLowRatio()>1;
+    if(V.Gear>0&&V.Throttle>.6f&&Torque>50)++R.ElevatedFrames;
   }
   if(Time>=R.Next){
     UE_LOG(LogTemp,Display,TEXT("TERRA_ROAD_TRACE vehicle=%d dir=%d t=%.4f phase=%d mph=%.3f ")
