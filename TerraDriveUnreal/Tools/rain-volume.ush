@@ -1,0 +1,23 @@
+// One moving line segment per drop. UV is the signed corner of the
+// exposure, not a billboard mapped to the screen. Wind is in cm/s.
+// Select stable world copies of a 32 m period around the eye. Integer
+// velocities keep the same seed positions at the time wrap.
+float fall = Properties.x;
+float scatter = Properties.y;
+float3 velocity = float3(104.+floor(scatter*20.),44.+floor(scatter*13.),-fall);
+float3 start = Position - float3(Corner.x,0.,Corner.y);
+float3 relative = start - Observer + velocity * (frac(Seconds/3200.)*3200.);
+relative -= 3200. * floor(relative / 3200. + .5);
+float depth = max(1.,length(relative));
+float3 traverse = velocity - ViewSpeed;
+float3 axis = cross(traverse, relative/depth);
+axis *= rsqrt(max(1.e-6,dot(axis,axis)));
+float radius = .080 + .067*scatter + .00112*depth;
+float shutter = .010 + .006*scatter;
+// Keep the inner cabin and glass clear even when the viewer is outside.
+// This comes from the moving bounds of the selected shell.
+float3 clearance = abs(Observer + relative - CarCentre) - CarRadius;
+float free = smoothstep(4.,34.,max(clearance.x,max(clearance.y,clearance.z)));
+float visibility = free * smoothstep(125.,345.,depth) * (1.-smoothstep(910.,1495.,depth));
+float3 tip = .5 * shutter * traverse * Corner.y + radius * axis * Corner.x;
+return Observer + relative - Position + visibility * tip;

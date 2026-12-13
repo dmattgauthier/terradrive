@@ -66,6 +66,8 @@ def load_texture(filename, mask=False):
         lib.save_loaded_asset(texture)
     return texture
 
+park_material = runpy.run_path(os.path.join(root, 'Tools', 'park-materials.py'))['park_material']
+
 def material(name, color, roughness=.8, metallic=0, opacity=1,
              sky=False, texture=None, alpha=None, clip=.38, instance_tint=False, normal=None, rough_map=None,
              clearcoat=0, coat_roughness=.15, emissive=None, role='', rain=None):
@@ -193,6 +195,10 @@ def material(name, color, roughness=.8, metallic=0, opacity=1,
                 raise RuntimeError('Could not connect '+name+' '+pin)
         if not edit.connect_material_property(attributes,'',unreal.MaterialProperty.MP_MATERIAL_ATTRIBUTES):
             raise RuntimeError('Could not connect material attributes: '+name)
+    elif role == 'needles':
+        m.set_editor_property('shading_model', unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+        connect(output, unreal.MaterialProperty.MP_SUBSURFACE_COLOR, 'SubsurfaceColor')
+        edit.set_base_material_usage(m, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES, True)
     elif not sky:
         m.set_editor_property('shading_model',unreal.MaterialShadingModel.MSM_DEFAULT_LIT)
     if role == 'instruments':
@@ -342,6 +348,9 @@ screen = runpy.run_path(os.path.join(root, 'Tools', 'windscreen-materials.py'))
 instrument_signature = hashlib.sha256(instrument_code.encode()).hexdigest()
 materials = {}
 for d in data['materials']:
+    if d.get('role') in ('meadowStem', 'ridge'):
+        materials[d['id']] = park_material(d['id'], d['role'], load_texture)
+        continue
     color = [c*t for c, t in zip(d['color'], d.get('vertexTint', [1, 1, 1]))]
     materials[d['id']] = material(d['id'], color, d['roughness'], d['metallic'], d['opacity'],
         texture=load_texture(d.get('diffuse')), alpha=load_texture(d.get('alpha'), True),normal=load_texture(d.get('normal')),rough_map=load_texture(d.get('roughMap'),True),
@@ -359,7 +368,8 @@ with open(terrain_script, encoding='utf8') as terrain_stream:
 for name, color in [('mud',[.19,.12,.07]), ('water',[.40,.60,.68]), ('snow',[.90,.95,1]), ('sand',[.69,.50,.26]), ('stone',[.28,.26,.21]), ('grass',[.19,.25,.065])]:
     material('Spray_'+name, color, .3 if name == 'water' else .94)
 material('M_Sky', [.38,.58,.78], sky=True)
-exec(compile(open(os.path.join(root,'Tools','sky-material.py'),encoding='utf8').read(),'sky-material.py','exec'),globals())
+runpy.run_path(os.path.join(root,'Tools','sky-material.py'))['install_dome'](root, data)
+runpy.run_path(os.path.join(root,'Tools','rain-volume.py'))['rain_material']()
 exec(compile(open(os.path.join(root,'Tools','tire-mark-materials.py'),encoding='utf8').read(),'tire-mark-materials.py','exec'),globals())
 body_ground_script = os.path.join(root, 'Tools', 'body-ground-material.py')
 # This self-contained script uses a local variable named material. Keep its

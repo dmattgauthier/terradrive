@@ -11,6 +11,10 @@ import {mountedOn} from './mounted-wheel.mjs';
 import {exportPrint} from './paint-raster.mjs';
 import {Terrain} from './native-terrain.mjs';
 import {buildGardenGeology} from './garden-geology.mjs';
+import {signFaces} from './park-signs.mjs';
+import {restock} from './high-country.mjs';
+import {bunchGrass} from './bunch-grass.mjs';
+import {addRanges} from './park-ridges.mjs';
 import {VEHICLES} from './native-vehicles.mjs';
 import {prepareNativeVehicle} from './vehicle-realism.mjs';
 import {refineExpRoof} from './refine-exp-roof.mjs';
@@ -35,6 +39,7 @@ import {vehicleAdditions,suspensionModels,environmentModels} from './native-mode
 import {refineVehicle,staggeredRearRim} from './vehicle-fidelity.mjs';
 import {brakeSpec,brakeRotor,brakeCaliper,exportBrakes} from './brake-assembly.mjs';
 import {beginSourceExport,publishSourceExport} from './source-export-state.mjs';
+import {skySet} from './park-skies.mjs';
 import {bakeTireFits} from './tire-fit.mjs';
 import {readCachedJson} from './read-cached-json.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
@@ -177,7 +182,10 @@ const vehicles=[];for(const spec of VEHICLES.map(withRoadData)){const {view,part
  view.dispose();console.log('Vehicle exported',spec.name);}
 // Export the actual shared scenery geometry and original placements.
 const world=Object.create(OffroadWorld.prototype);Object.assign(world,{terrain,scene:new THREE.Scene(),groundMeshes:new Map(),spec:VEHICLES[0],clock:0,_textureLoader:{load(url){return new THREE.Texture();}}});
-terrain.obstacles=[];world._createVegetation();world._createLandmarks();world.scene.updateMatrixWorld(true);
+terrain.obstacles=[];world._createVegetation();world._createLandmarks();
+signFaces(world);
+restock(world);
+world.scene.updateMatrixWorld(true);
 const placements=[],meshMap=new Map();let counter=0;
 world.scene.traverse(obj=>{if(!obj.isMesh||!obj.visible)return;if(obj.name==='broken-tree-stumps')return;
  const key=obj.geometry.uuid+':'+(Array.isArray(obj.material)?obj.material.map(m=>m.uuid).join(','):obj.material.uuid);let asset=meshMap.get(key);
@@ -221,6 +229,10 @@ const pinion=brakeSpec('pinion');
 exportObj('detail_pinion_disc',brakeRotor(pinion));
 exportObj('detail_pinion_caliper',brakeCaliper(pinion));
 const clod=new THREE.Group();clod.add(new THREE.Mesh(new THREE.IcosahedronGeometry(.5,1),new THREE.MeshStandardMaterial({color:'#766858',roughness:.96})));exportObj('detail_soil_clod',clod);
+for(let i=0;i<3;++i){
+ const stand=bunchGrass(i);
+ exportObj(stand.name,stand);
+}
 const environment=environmentModels(terrain,routes,terrain.zones),scans=scannedEnvironment(root,terrain,routes),trail=quarryTrail(terrain,scans,quarry.base);routes.push(trail.route);
 routes.push(...adventureRoutes(terrain));
 const fab=fabScenery(root,terrain,routes,quarry.base),rockFidelity=refineRockPlacements(terrain,scans,environment,fab);
@@ -278,6 +290,8 @@ addTerrainChallenges(manifest,field);
 applySlateRimWorkings(manifest,field);
 // Fit the exact exported coachwork before publishing either manifest.
 await bakeTireFits(root,manifest);
+addRanges(manifest,field,exportObj);
 fs.copyFileSync(path.join(root,'..','TerraDrive-v1.13','dist','assets','terrain','manifest.json'),path.join(data,'texture-credits.json'));
+manifest.parkSkies=skySet();
 publishSourceExport(root,manifest,field);
 console.log('Export complete:',assets.length,'meshes,',placements.length,'instance groups,',trees.length,'trees');

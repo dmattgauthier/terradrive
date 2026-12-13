@@ -1319,7 +1319,8 @@ void ATerraVehicle::Simulate(float Dt) {
           G.MudCoverage,G.SnowCoverage,G.DustCoverage,G.Water*.01f,Terrain->Rain);
     }
     Terrain->TireMark(I,W.Contact,W.ForceForward,Tracks?.48f:(I<2?Width:Number(TEXT("rearTireWidth"),Number(TEXT("tireWidth"),.285f))*Tuning.TireWidth),W.Slip,W.LongSpeed,W.LateralSpeed,
-        W.ContactValid&&W.Load>50&&!Overturned,W.Constructed,Dt);
+        W.ContactValid&&W.Load>50&&!Overturned,W.Constructed,Dt,
+        W.Load/FMath::Max(1.f,Mass*9.81f*AxleLoadFraction(I/2)*.5f),W.Footprint);
     W.Rotation+=W.Omega*Dt; W.Pressure=WheelPressure(I);
   }
   LastRegenPowerW=0;
