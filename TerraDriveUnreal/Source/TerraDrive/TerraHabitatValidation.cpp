@@ -7,6 +7,7 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SkyLightComponent.h"
+#include "Components/PrimitiveComponent.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/SkyLight.h"
 #include "Engine/StaticMesh.h"
@@ -288,9 +289,13 @@ struct FStudy {
       TrackErrorCM=FMath::Max(TrackErrorCM,float(FMath::Abs(
         FVector::DotProduct(Centre-Crown,FVector::CrossProduct(FVector::UpVector,Downhill)))));
     }
-    const FVector Aim=Crown+Downhill*420;
-    Car.TestSteer=FMath::Clamp(float(FVector::DotProduct(Aim-Centre,Car.GetActorRightVector()))*.002f,-.24f,.24f);
-    if(Along>0)Car.TestSteer=0;
+    // Aim a short distance along the transect. Elevation and body roll must
+    // not become steering inputs as the axles climb and clear the crest.
+    const FVector Aim=Crown+Downhill*(Along+FMath::Clamp(Rate*56.f,300.f,510.f));
+    const float HeadingError=FMath::FindDeltaAngleDegrees(
+        float(Car.GetActorRotation().Yaw),float((Aim-Centre).Rotation().Yaw));
+    const float YawRate=Car.Chassis->GetPhysicsAngularVelocityInDegrees().Z;
+    Car.TestSteer=FMath::Clamp(HeadingError/28.f-YawRate*.012f,-.65f,.65f);
     Car.TestThrottle=Along<-68.f?FMath::Clamp((8.7f-Rate)*.34f,.08f,1.f):0;
     Car.TestBrake=Along<20?0:FMath::Clamp((Rate-5.6f)*.25f,0.f,.55f);
     ReachCM=FMath::Max(Along,ReachCM);

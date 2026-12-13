@@ -114,6 +114,9 @@ UDirectionalLightComponent* Daylight(UWorld& World,FRotator Facing){
   auto* Actor=World.SpawnActor<ADirectionalLight>(FVector(0,0,10000),Facing);
   auto* Source=CastChecked<UDirectionalLightComponent>(Actor->GetLightComponent());
   Source->SetMobility(EComponentMobility::Movable);
+  // The directional light template contributes its own orientation at spawn.
+  // Set the emitting component in world space after it is movable.
+  Source->SetWorldRotation(Facing);
   return Source;
 }
 }
