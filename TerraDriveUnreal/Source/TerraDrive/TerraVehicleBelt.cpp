@@ -3,6 +3,7 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
 
 void ATerraVehicle::UpdateTrackShoes(){
   if(!Tracks){
@@ -14,13 +15,17 @@ void ATerraVehicle::UpdateTrackShoes(){
   const int Count=TerraSim::BeltPath::Shoes;
   if(TrackShoes.Num()<N){
     auto* Shape=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Meshes/track_shoe"));
-    if(!ensure(Shape&&Wheels.Num()>=N))return;
+    // The export shares its mesh slot with the Jeep's regular tire. The
+    // instanced track pads use the project's cooked running gear rubber.
+    auto* Pad=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Materials/Native_RunningGearRubber"));
+    if(!ensure(Shape&&Pad&&Wheels.Num()>=N))return;
     while(TrackShoes.Num()<N){
       auto* Part=NewObject<UInstancedStaticMeshComponent>(this);
       Part->SetMobility(EComponentMobility::Movable);
       Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
       Part->SetCanEverAffectNavigation(false);
       Part->SetStaticMesh(Shape);
+      Part->SetMaterial(0,Pad);
       Part->SetupAttachment(Wheels[TrackShoes.Num()]);
       Part->RegisterComponent();
       TrackShoes.Add(Part);

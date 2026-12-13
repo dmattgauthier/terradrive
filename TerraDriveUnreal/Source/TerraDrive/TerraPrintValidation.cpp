@@ -1,4 +1,5 @@
 #include "TerraPrintValidation.h"
+#include "Materials/MaterialInterface.h"
 #include "TerraVehicle.h"
 #include "TerraWorld.h"
 #include "Engine/World.h"
@@ -91,6 +92,8 @@ bool CheckBelt(ATerraVehicle* V,int& Samples){
       if(!Group||!Group->GetStaticMesh()||!Group->IsVisible()||Group->GetInstanceCount()!=52){
         Valid=false;continue;
       }
+      const auto* Pad=Group->GetMaterial(0);
+      Valid&=Pad&&Pad->GetName()==TEXT("Native_RunningGearRubber");
       for(int J=0;J<52;++J){
         FTransform Pose;
         if(!Group->GetInstanceTransform(J,Pose,false)){Valid=false;continue;}
