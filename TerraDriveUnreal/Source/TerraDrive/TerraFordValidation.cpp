@@ -17,7 +17,8 @@ namespace {
 // pair enters from exactly the same point. Seed the rolling approach
 // once, with a free roll before applying the standard service brake.
 struct FPavementTrial {
-  int Index=0,StartDrops=0,StartTotal=0,Instances=0;
+  int Index=0,StartDrops=0,StartTotal=0,Instances=0,MinSupported=0;
+  float MinCoverage=1;
   double LastX=0,LastV=0,From=0,To=0,ContactMu=0,ReferenceMu=0,ReferenceM=0;
   bool OnRoad=true,Entry=false,Exit=false,DryHubs=true;
   int Model() const { return Index<4?2:Index<8?0:9; }
@@ -42,6 +43,7 @@ struct FPavementTrial {
     OnRoad=DryHubs=true;
     Entry=Exit=false;
     Instances=0;
+    MinSupported=V.WheelCount();MinCoverage=1;
     ContactMu=From=To=0;
   }
 
@@ -70,12 +72,18 @@ struct FPavementTrial {
     LastX=X;
     LastV=Speed;
     if(!Braking)ContactMu=0;
+    int Supported=0;
     for(int I=0;I<V.WheelCount();++I){
       const auto& W=V.WheelState[I];
       if(!Braking)ContactMu+=W.Grip/V.WheelCount();
-      OnRoad&=W.ContactValid&&W.Ground.PavementCoverage>.98f&&W.Ground.Surface==1;
+      // The support ray still samples the surface below an unloaded wheel.
+      // Require every footprint to be on pavement, even during axle lift.
+      MinCoverage=FMath::Min(MinCoverage,W.Ground.PavementCoverage);
+      OnRoad&=W.Ground.PavementCoverage>.98f&&W.Ground.Surface==1;
+      if(W.ContactValid)++Supported;
       DryHubs&=W.Ground.Water==0;
     }
+    MinSupported=FMath::Min(MinSupported,Supported);
     DryHubs&=V.Ford.WetWheels==0&&V.Ford.DragW==0&&V.Ford.UpliftN==0;
     if(V.SprayMeshes.IsValidIndex(1))
       Instances=FMath::Max(Instances,V.SprayMeshes[1]->GetInstanceCount());
@@ -86,7 +94,10 @@ struct FPavementTrial {
     const int Water=V.SprayKindEmitted[1]-StartDrops,Total=V.SprayEmitted-StartTotal;
     const FString Id=FString::Printf(TEXT("Brake case %d "),Index);
     Check(Id+TEXT("80–20 km/h measured across both speed crossings"),Entry&&Exit&&Metres>10&&Metres<128,Metres);
-    Check(Id+TEXT("every contact stays on pavement"),OnRoad&&V.GetActorUpVector().Z>.93,V.GetActorLocation().Y);
+    Check(Id+TEXT("every footprint stays on pavement through load transfer"),
+          OnRoad&&MinSupported>=V.WheelCount()-2&&V.GetActorUpVector().Z>.93,MinCoverage);
+    UE_LOG(LogTemp,Display,TEXT("TERRA_PAVEMENT case=%d minSupport=%d wheels=%d coverage=%.6f"),
+           Index,MinSupported,V.WheelCount(),MinCoverage);
     Check(Id+TEXT("rain film creates neither ford drag nor buoyancy"),DryHubs,V.Ford.DragW);
     Check(Id+TEXT("only wet pavement throws water"),
           Wet()?Water==Total&&Water>40&&Instances>8:Total==0&&Instances==0,Water);

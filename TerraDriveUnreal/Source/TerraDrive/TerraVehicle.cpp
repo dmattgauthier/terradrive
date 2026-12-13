@@ -300,6 +300,9 @@ void ATerraVehicle::TeleportZone(int Index) {
   FVector P =
       Terrain->Spawns[Zone] + FVector(0, 0, CG * 100 + 12 + Tuning.Lift * 100 + (Radius-Number(TEXT("tireRadius"),.42f))*100);
   Chassis->SetPhysicsLinearVelocity(FVector::ZeroVector);
+  // A running gear change can be requested before the next physics tick.
+  // Keep the cached speed in sync with the vehicle we just stopped.
+  Speed=0;
   Chassis->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector);
   SetActorLocationAndRotation(P, FRotator::ZeroRotator, false, nullptr,
                               ETeleportType::TeleportPhysics);
