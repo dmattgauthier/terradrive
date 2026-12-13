@@ -691,6 +691,7 @@ FTerraTile *ATerraWorld::EnsureTile(FIntPoint Key) {
       if(D>Distance){Distance=D;Farthest=Pair.Key;}}
     auto &Old=Detail.FindChecked(Farthest);
     FTerraSoilState State;State.Delta=MoveTemp(Old.Delta);State.Packing=MoveTemp(Old.Packing);
+    State.Prints=MoveTemp(Old.Prints);
     State.Churn=MoveTemp(Old.Churn);State.Heading.SetNumUninitialized(Old.UV.Num());
     for(int I=0;I<Old.UV.Num();++I)State.Heading[I]=StoreSoilHeading(Old.UV[I]);
     SoilCache.Add(Farthest,MoveTemp(State));
@@ -710,6 +711,7 @@ FTerraTile *ATerraWorld::EnsureTile(FIntPoint Key) {
   T.Key = Key;
   if(auto *Stored=SoilCache.Find(Key)){
     T.Delta=MoveTemp(Stored->Delta);T.Packing=MoveTemp(Stored->Packing);
+    T.Prints=MoveTemp(Stored->Prints);
     T.Churn=MoveTemp(Stored->Churn);T.UV.SetNumUninitialized(Stored->Heading.Num());
     for(int I=0;I<Stored->Heading.Num();++I)T.UV[I]=ReadSoilHeading(Stored->Heading[I]);
     SoilCache.Remove(Key);
@@ -797,6 +799,18 @@ void ATerraWorld::UpdateTile(FTerraTile &T) {
       uint8 S = Shared?0:SurfaceAt(V[A].X + 6, V[A].Y + 6);
       Idx[S].Append({A, A + Div + 1, A + 1, A + 1, A + Div + 1, A + Div + 2});
     }
+  // Encode the wheel angle on the unit circle so neighboring triangles
+  // interpolate through a wrap without drawing a backwards revolution.
+  TArray<FVector2D> Phase,Casing;
+  if(!T.Prints.Packed.IsEmpty()){
+    Phase.SetNumZeroed(V.Num());Casing.SetNumZeroed(V.Num());
+    for(int A=0;A<V.Num();++A)if(const uint32 Code=T.Prints.Read(A)){
+      double Sin,Cos;
+      FMath::SinCos(&Sin,&Cos,TerraSim::TirePrint::Angle(Code));
+      Phase[A]=FVector2D(Cos,Sin);
+      Casing[A]=FVector2D(TerraSim::TirePrint::Across(Code),TerraSim::TirePrint::Sheet(Code));
+    }
+  }
   for (int S = 0; S < (Shared?1:7); S++) {
     auto *Section=T.Mesh->GetProcMeshSection(S);
     if(Section&&Section->ProcVertexBuffer.IsEmpty())Section=nullptr;
@@ -804,9 +818,9 @@ void ATerraWorld::UpdateTile(FTerraTile &T) {
     // Topology is fixed. Update both render and collision vertices in place;
     // repeatedly cooking new bodies for every rut wastes memory and CPU.
     if (Section)
-      CastChecked<UTerraSoilMeshComponent>(T.Mesh)->UpdateSoilSurface(S,V,T.Normals,T.UV,T.Colors);
+      CastChecked<UTerraSoilMeshComponent>(T.Mesh)->UpdateSoilSurface(S,V,T.Normals,T.UV,Phase,Casing,T.Colors);
     else{
-      T.Mesh->CreateMeshSection_LinearColor(S,V,Idx[S],T.Normals,T.UV,T.Colors,{},true);
+      T.Mesh->CreateMeshSection_LinearColor(S,V,Idx[S],T.Normals,T.UV,Phase,Casing,{},T.Colors,{},true,false);
       T.Mesh->SetMaterial(S, GroundBlendMaterial?GroundBlendMaterial.Get():Materials[S].Get());
     }
   }
@@ -815,7 +829,7 @@ void ATerraWorld::UpdateTile(FTerraTile &T) {
 }
 void ATerraWorld::Deform(FVector P, FVector F, float Load, float Pressure,
                          float Width, float Length, float Slip, float Speed,
-                         float Dt,bool BodyContact) {
+                         float Dt,bool BodyContact,TerraSim::TirePrint Print) {
   auto S = Sample(P);
   if (S.MaxSink <= 0 || Load < 50)
     return;
@@ -913,6 +927,10 @@ void ATerraWorld::Deform(FVector P, FVector F, float Load, float Pressure,
             T->Packing[A] =
                 FMath::Clamp(T->Packing[A]+(1-T->Packing[A])*Response*Edge,0.f,1.f);
             const float Influence=FMath::Clamp(Response*Edge*2,0.f,1.f);
+            // The last tire that actually reaches this sample supplies
+            // its relief. Never stamp a belly scrape with a tire mold.
+            if(BodyContact||Along*Across>.015f)
+              T->Prints.Write(A,T->Delta.Num(),BodyContact?0:Print.At(U,V,Width));
             T->UV[A]=BodyContact?FVector2D::ZeroVector:(T->UV[A]*(1-Influence)+Heading*Influence).GetSafeNormal();
             T->Dirty = true;
           } else {
@@ -953,6 +971,7 @@ void ATerraWorld::Deform(FVector P, FVector F, float Load, float Pressure,
       if(Capacity<=.0001f)continue;
       const float Add=FMath::Min(float(Available*C.W/Sum/CellArea*100),Capacity);
       C.T->Delta[C.I]+=Add;
+      if(Add>.04f)C.T->Prints.Write(C.I,C.T->Delta.Num(),0);
       C.T->UV[C.I]=BodyContact?FVector2D::ZeroVector:Heading;
       C.T->Churn[C.I]=FMath::Max(C.T->Churn[C.I],MaximumDose*.60f);
       C.T->Dirty=true;
@@ -980,7 +999,10 @@ void ATerraWorld::Deform(FVector P, FVector F, float Load, float Pressure,
         const FVector2D Fwd=Active?Active->UV[Source]:ReadSoilHeading(Stored->Heading[Source]);
         const float OldChurn=T?T->Churn[Destination]:Cached->Churn[Destination];
         const FVector2D OldDirection=T?T->UV[Destination]:ReadSoilHeading(Cached->Heading[Destination]);
-        if(Delta[Destination]!=D||Packing[Destination]!=C||OldChurn!=H||OldDirection!=Fwd){
+        auto& Output=T?T->Prints:Cached->Prints;
+        const uint32 Code=(Active?Active->Prints:Stored->Prints).Read(Source);
+        if(Delta[Destination]!=D||Packing[Destination]!=C||OldChurn!=H||OldDirection!=Fwd||Output.Read(Destination)!=Code){
+          Output.Write(Destination,Delta.Num(),Code);
           Delta[Destination]=D;Packing[Destination]=C;
           if(T){T->Churn[Destination]=H;T->UV[Destination]=Fwd;T->Dirty=true;}
           else {Cached->Churn[Destination]=H;Cached->Heading[Destination]=StoreSoilHeading(Fwd);}}

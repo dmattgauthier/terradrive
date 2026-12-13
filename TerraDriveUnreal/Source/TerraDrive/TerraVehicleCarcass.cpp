@@ -114,6 +114,7 @@ void ATerraVehicle::SetTireCarcassVisual(int Wheel,const FVector& Normal,float P
 }
 
 void ATerraVehicle::RefreshGarageTirePose(){
+  UpdateTrackShoes();
   if(!Garage||!Terrain||!Terrain->Spawns.IsValidIndex(Zone))return;
   const float Raised=Tuning.Lift+(Radius-Number(TEXT("tireRadius"),.42f));
   const double Floor=Terrain->Routes.IsValidIndex(RouteIndex)?RouteSpawnPosition(Terrain->Routes[RouteIndex]).Z:Terrain->Spawns[Zone].Z;

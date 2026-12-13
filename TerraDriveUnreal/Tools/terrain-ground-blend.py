@@ -4,7 +4,23 @@ masks=[terrain_mask('TerrainBlendA'),terrain_mask('TerrainBlendB'),trail_mask]
 prefix,body=terrain_code.split('TerraSurface f;',1)
 prefix=prefix.rsplit('};',1)[0]
 body=body.replace('f.','')
-signature=hashlib.sha256((terrain_code+blend_report['signature']+open(os.path.join(root,'Tools','terrain-ground-blend.py'),encoding='utf8').read()+repr([(name,[[t.get_path_name() for t in layer['maps']] for layer in layers],wet,scale) for name,layers,wet,scale in terrain_specs])).encode()).hexdigest()
+atlas=data['printAtlas']
+if (atlas['file'],atlas['rows'],atlas['period'],atlas['breadth'])!=('TireContact.tga',16,2048,128):
+    raise RuntimeError('Invalid tire impression layout')
+with open(os.path.join(source,atlas['file']),'rb') as tread:
+    if hashlib.sha256(tread.read()).hexdigest()!=atlas['sha256']:
+        raise RuntimeError('Tire impression atlas changed since source export')
+with open(os.path.join(root,'Tools','soil-imprint.ush'),encoding='utf8') as shader:
+    print_code=shader.read()
+print_texture=terrain_mask('TireContact')
+if (not print_texture.get_editor_property('never_stream') or
+        print_texture.get_editor_property('compression_settings')!=unreal.TextureCompressionSettings.TC_BC7):
+    print_texture.set_editor_property('compression_settings',unreal.TextureCompressionSettings.TC_BC7)
+    print_texture.set_editor_property('never_stream',True)
+    print_texture.set_editor_property('address_x',unreal.TextureAddress.TA_WRAP)
+    lib.save_loaded_asset(print_texture)
+unreal.log('TERRA_CONTACT_PRINTS rows='+str(len(atlas['surfaces']))+' sha256='+atlas['sha256'])
+signature=hashlib.sha256((print_code+atlas['sha256']+terrain_code+blend_report['signature']+open(os.path.join(root,'Tools','terrain-ground-blend.py'),encoding='utf8').read()+repr([(name,[[t.get_path_name() for t in layer['maps']] for layer in layers],wet,scale) for name,layers,wet,scale in terrain_specs])).encode()).hexdigest()
 dest='/Game/Materials/Terrain_GroundBlend';m=lib.load_asset(dest) if lib.does_asset_exist(dest) else tools.create_asset('Terrain_GroundBlend','/Game/Materials',unreal.Material,unreal.MaterialFactoryNew())
 if lib.get_metadata_tag(m,'TerraGroundBlendSignature')!=signature:
     edit.delete_all_material_expressions(m);m.set_editor_property('two_sided',True);m.set_editor_property('tangent_space_normal',False);m.set_editor_property('blend_mode',unreal.BlendMode.BLEND_OPAQUE)
@@ -41,6 +57,8 @@ float3 terrainAtlas=Texture2DSample(TrailMask,GlobalTrilinearClampedSampler,uv).
 Wear=lerp(1,Wear,GroundData);LooseSoil*=GroundData;
 SoilDisplacement=lerp(128.0/255.0,SoilDisplacement,GroundData);Churn*=GroundData;
 TireDirection=lerp(float2(1,0),TireDirection,GroundData);
+// Keep the generic effect only for stamps without a recorded mold.
+if(dot(PrintPhase,PrintPhase)>.001&&GroundData>.5)TireDirection=float2(0,0);
 float w[7]={a.r,a.g,a.b,a.a,b.r,b.g,b.b};float sum=0;float paved=saturate(w[1]*16);
 // Moisture follows the continuous physical cover, before visual competition.
 // A thin isolated snow patch is still slushy even when it wins this pixel;
@@ -65,7 +83,7 @@ float threshold=max(0,dominant-join);
 [unroll]for(int i=0;i<7;i++){w[i]=max(0,w[i]-threshold);sum+=w[i];}
 [unroll]for(int i=0;i<7;i++)w[i]/=max(sum,.0001);
 float3 color=0,normal=0;float rough=0;
-'''+ '\n'.join(calls)+'''
+'''+ '\n'.join(calls)+'\n'+print_code+'''
 // Exposed soil in the wheel lanes, with the original scan detail and rut relief.
 float track=b.a*(1-w[1])*(1-w[4])*(1-w[6]*.55);
 color=lerp(color,color*float3(1.09,1.025,.92)+float3(.026,.013,.004),track*.68);
@@ -85,6 +103,7 @@ return color;
     custom=edit.create_material_expression(m,unreal.MaterialExpressionCustom,0,0);custom.set_editor_property('code',code);custom.set_editor_property('output_type',unreal.CustomMaterialOutputType.CMOT_FLOAT3)
     all_inputs=['World','GeoNormal','Wear','LooseSoil','SoilDisplacement','Churn','TireDirection','BlendA','BlendB','TrailMask','GroundData','RainFilm']+[pin for tex,pin in textures.values()]
     inputs=[]
+    all_inputs+=['PrintPhase','PrintCasing','TreadAtlas']
     for name in all_inputs:item=unreal.CustomInput();item.set_editor_property('input_name',name);inputs.append(item)
     custom.set_editor_property('inputs',inputs)
     outputs=[]
@@ -93,6 +112,12 @@ return color;
     custom.set_editor_property('additional_outputs',outputs)
     for name,klass,output in [('World',unreal.MaterialExpressionWorldPosition,''),('GeoNormal',unreal.MaterialExpressionVertexNormalWS,''),('Wear',unreal.MaterialExpressionVertexColor,'R'),('LooseSoil',unreal.MaterialExpressionVertexColor,'G'),('SoilDisplacement',unreal.MaterialExpressionVertexColor,'B'),('Churn',unreal.MaterialExpressionVertexColor,'A'),('TireDirection',unreal.MaterialExpressionTextureCoordinate,'')]:
         node=edit.create_material_expression(m,klass,-600,-200);edit.connect_material_expressions(node,output,custom,name)
+    for index,slot in [(1,'PrintPhase'),(2,'PrintCasing')]:
+        coord=edit.create_material_expression(m,unreal.MaterialExpressionTextureCoordinate,-630,-400-170*index)
+        coord.set_editor_property('coordinate_index',index)
+        if not edit.connect_material_expressions(coord,'',custom,slot):
+            raise RuntimeError('Missing soil coordinate '+slot)
+    textures['contact_prints']=(print_texture,'TreadAtlas')
     for tex,pin in [(masks[0],'BlendA'),(masks[1],'BlendB'),(masks[2],'TrailMask')]+list(textures.values()):
         obj=edit.create_material_expression(m,unreal.MaterialExpressionTextureObject,-600,100);obj.set_editor_property('texture',tex)
         if not tex.get_editor_property('srgb'):obj.set_editor_property('sampler_type',unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL if tex.get_editor_property('compression_settings')==unreal.TextureCompressionSettings.TC_NORMALMAP else unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)

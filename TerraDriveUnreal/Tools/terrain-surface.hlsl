@@ -374,7 +374,7 @@ if(Biome!=1&&Biome!=4&&looseBank>.01){
   SurfaceNormal=normalize(SurfaceNormal+float3(clodSlope*strength,0));
   color*=1+(clods-.5)*looseBank*visible*(Biome==6?.12:.20);
 }
-if(Biome!=1&&Biome!=4&&packed>.01){
+if(Biome!=1&&Biome!=4&&packed>.01&&dot(TireDirection,TireDirection)>.0001){
   // Subtle rolling tread impressions in the actual loaded strip, aligned to
   // its last tire tangent. These are filtered normal detail, never additional
   // collision spikes. High slip breaks up a clear tread into churned soil.

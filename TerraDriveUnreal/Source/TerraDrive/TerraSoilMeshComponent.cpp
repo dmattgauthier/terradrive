@@ -62,13 +62,14 @@ bool UTerraSoilMeshComponent::GetPhysicsTriMeshData(FTriMeshCollisionData* Data,
   return true;
 }
 void UTerraSoilMeshComponent::UpdateSoilSurface(int32 S,const TArray<FVector>& V,const TArray<FVector>& N,
-    const TArray<FVector2D>& UV,const TArray<FLinearColor>& C){
-  if(LegacyDense()){UpdateMeshSection_LinearColor(S,V,N,UV,C,{},false);return;}
+    const TArray<FVector2D>& UV,const TArray<FVector2D>& Phase,const TArray<FVector2D>& Casing,
+    const TArray<FLinearColor>& C){
+  if(LegacyDense()){UpdateMeshSection_LinearColor(S,V,N,UV,Phase,Casing,{},C,{},false);return;}
   auto* Section=GetProcMeshSection(S);if(!Section)return;
   // Change the display buffers without refitting every collision section.
   // The live body stays enabled; commit once after every section is updated.
   TGuardValue<bool> DisplayOnly(Section->bEnableCollision,false);
-  UpdateMeshSection_LinearColor(S,V,N,UV,C,{},false);
+  UpdateMeshSection_LinearColor(S,V,N,UV,Phase,Casing,{},C,{},false);
 }
 void UTerraSoilMeshComponent::CommitSoilCollision(){
   TRACE_CPUPROFILER_EVENT_SCOPE(TerraCommitSoilCollision);
