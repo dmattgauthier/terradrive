@@ -38,7 +38,9 @@ const TCHAR *Close[]={TEXT("native-rut-driven-mud-profile.png"),TEXT("native-rut
 
 bool GentlePure(ATerraWorld *T,FVector P,int Trial) {
   const auto S=T->Sample(P);const auto B=T->SurfaceBlend(P.X,P.Y);
-  return S.Surface==Surfaces[Trial]&&B.Weight[Surfaces[Trial]]>.97f&&
+  // The profile camera and tread probes need exposed soil, not the water
+  // column covering it. Test submerged driving separately in the ford.
+  return S.Water==0&&S.Surface==Surfaces[Trial]&&B.Weight[Surfaces[Trial]]>.97f&&
       S.Normal.Z>.985f&&FMath::IsFinite(S.Height)&&S.MaxSink>.03f;
 }
 bool OpenCorridor(ATerraVehicle *V,FVector P) {
