@@ -128,14 +128,23 @@ for(const s of [-1,1]){
  const optics=probe([s*.70,1.08,-3],[0,0,1]),cover=optics.find(h=>h.object.name==='urus-moulded-tail-lamp-cover'),emitter=optics.find(h=>h.object.material===view.materials.red),housing=optics.find(h=>h.object.name==='urus-recessed-full-width-lamp-housing');
  assert.ok(cover&&emitter&&housing&&cover.distance<emitter.distance&&emitter.distance<housing.distance,'each Y guide is recessed behind its lens and in front of a closed housing');
  opticalDepthM.push(emitter.distance-cover.distance);
- for(const x of [.647,.799]){
-  assert.equal(probe([s*x,.421,-3],[0,0,1],diffuser).length,0,'each exhaust throat is open through the diffuser skin');
-  const bore=probe([s*x,.421,-3],[0,0,1])[0],rim=probe([s*x,.463,-3],[0,0,1]).find(h=>h.object.name==='urus-oval-titanium-tip-rim');
+ for(const x of [.706,.816]){
+  assert.equal(probe([s*x,.344,-3],[0,0,1],diffuser).length,0,'each exhaust throat is open through the diffuser skin');
+  const bore=probe([s*x,.344,-3],[0,0,1])[0],rim=probe([s*x,.384,-3],[0,0,1]).find(h=>h.object.name==='urus-oval-titanium-tip-rim');
   assert.ok(bore&&rim&&bore.distance-rim.distance>.040,'oval rolled tips have visible depth to their backing');
   exhaustDepthM.push(bore.distance-rim.distance);
  }
  for(const axle of [-1.503,1.503]){
-  const flare=probe([s*1.6,URUS.tireRadius+.460,axle],[-s,0,0])[0];
+  // The previous sample at +460 mm now lies inside the jounce path.
+  // It must reach an inboard splash shield. Check the carbon return
+  // both at the crown and on either shoulder above that opening.
+  const inside=probe([s*1.6,URUS.tireRadius+.460,axle],[-s,0,0])[0];
+  assert.equal(inside?.object.name,'urus-wheelhouse-splash-shield','open well under the crown');
+  for(const dz of [-.225,.225]){
+    const flank=probe([s*1.6,URUS.tireRadius+.474,axle+dz],[-s,0,0])[0];
+    assert.equal(flank?.object.name,'urus-formed-carbon-wheel-arch','visible forward and rear flare returns');
+  }
+  const flare=probe([s*1.6,URUS.tireRadius+.528,axle],[-s,0,0])[0];
   assert.equal(flare?.object.name,'urus-formed-carbon-wheel-arch','each flare faces outward and is fitted to its wheel well');
   const bounds=new T.Box3().setFromBufferAttribute(flare.object.geometry.attributes.position);
   const halfWidth=s<0?-bounds.min.x:bounds.max.x;
@@ -201,6 +210,21 @@ assert.ok(greenhouse.quarterTrailingM> -1.54&&greenhouse.quarterGlazingM<.61&&gr
  'narrow quarter glazing leaves the rear shoulder and D-pillar while the front door opening remains full-size');
 // Evaluate the final profile after the shared panel-and-trim deformation.
 bodyRefinement(view,URUS);view.root.updateMatrixWorld(true);
+// Measure the actual post-warp surface in the vehicle frame. Its rolled
+// lower edge bends forward and up through the outer two sockets.
+const backs=view.body.children.filter(o=>o.name==='urus-outlet-backing');
+assert.equal(backs.length,2);
+for(const s of [-1,1])for(const [x,socket] of [[.706,-2.374],[.816,-2.355]]){
+ let closest=Infinity;
+ for(let j=0;j<64;j++){
+  const a=2*Math.PI*j/64;
+  const p=new T.Vector3(x*s+.026*Math.cos(a),-.268+.026*Math.sin(a),-3);
+  const hit=new T.Raycaster(p,new T.Vector3(0,0,1),0,1).intersectObjects(backs)[0];
+  assert.ok(hit,'the full pipe section fits behind a recessed backing');
+  closest=Math.min(closest,socket-hit.point.z);
+ }
+ assert.ok(closest>.045&&closest<.08,'feed depth behind the finished outlet '+x+' / '+closest);
+}
 const splitter=view.body.getObjectByName('urus-splitter-closed-leading-edge');
 const endZ=(mesh,height,accept,foremost=true)=>{
  const positions=mesh.geometry.attributes.position;

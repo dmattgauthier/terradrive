@@ -47,7 +47,10 @@ void ATerraVehicle::UpdateEnergy(float Dt){
     LastElectricDrawW=LastRegenPowerW=0;
     float WheelPower=0;
     for(int I=0;I<WheelCount();++I)WheelPower+=FMath::Max(0.f,(LastWheelDriveNm[I]-WheelShaftCouplingNm(I))*WheelState[I].Omega);
-    LastFuelGPH=TerraSim::FuelUseGallonsPerHour(WheelPower,.28f,.18f+PowerHP()*.00065f,HasPropulsionEnergy());
+    // Factory EV clusters retain their POWER dial with a gasoline kit fitted.
+    const float RatedHP=PowerHP();
+    MotorLoad=WheelPower/FMath::Max(1.f,RatedHP*745.7f);
+    LastFuelGPH=TerraSim::FuelUseGallonsPerHour(WheelPower,.28f,.18f+RatedHP*.00065f,HasPropulsionEnergy());
     if(EnergyUsageEnabled){
       const double Next=TerraSim::AdvanceFuel(double(FuelFraction)+FuelEnergyRemainder,Dt,FuelCapacityGallons(),LastFuelGPH,true);
       FuelFraction=float(Next);FuelEnergyRemainder=Next-FuelFraction;

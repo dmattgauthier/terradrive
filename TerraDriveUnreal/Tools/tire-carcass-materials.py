@@ -176,14 +176,74 @@ def build_tire_carcass_materials(manifest):
     return results
 
 
+def live_slots(mesh, asset, count):
+    # SectionInfoMap is read-only here, even in the editor commandlet.
+    reader = unreal.get_default_object(unreal.StaticMeshEditorSubsystem)
+    active = {reader.get_lod_material_slot(mesh, lod, section)
+              for lod in range(mesh.get_num_lods())
+              for section in range(mesh.get_num_sections(lod))}
+    if not active or min(active) < 0 or max(active) >= count:
+        raise RuntimeError('Cannot read live sections on ' + asset['name'])
+    return active
+
+
+def verify_body_finishes(mesh, asset, finishes, required):
+    # An automotive child can have a different object name from its
+    # exported ID. Compare the real interface in every live slot instead.
+    resolved = resolve_slot_ids(mesh, asset)
+    missing = set(required)
+    for index in live_slots(mesh, asset, len(resolved)):
+        key = resolved[index]
+        if key not in required:
+            continue
+        if mesh.get_material(index) != finishes[key]:
+            raise RuntimeError('Wrong live finish %s on %s at %d' % (key, asset['name'], index))
+        missing.discard(key)
+    if missing:
+        raise RuntimeError('No live section for %s on %s' % (sorted(missing), asset['name']))
+
+
+def resolve_slot_ids(mesh, asset):
+    # M_103 is Sprinter glazing and M_1033 moves the wipers. Interchange
+    # may add a namespace or a slot suffix, or reorder sections entirely.
+    # Treat each numeric token as one ID before consulting the manifest.
+    expected = set(asset['slots'])
+    slots = mesh.get_editor_property('static_materials')
+    active = None
+    result = []
+    for index, slot in enumerate(slots):
+        imported = str(slot.get_editor_property('imported_material_slot_name'))
+        if asset['name'].startswith('scan_native_') and imported == 'Terrain_rock':
+            # close-rocks.py owns the new faces used to cap the scan.
+            result.append(None)
+            continue
+        tokens = set(re.findall(r'M_[0-9]+', imported))
+        if not tokens:
+            tokens = set(re.findall(r'M_[0-9]+', str(slot.get_editor_property('material_slot_name'))))
+        if not tokens and len(expected) == 1 and imported in ('', 'Default', 'None'):
+            tokens = expected
+        if len(tokens) != 1 or not tokens.issubset(expected):
+            # A reimport can retain disused material slots. Only skip a
+            # legacy one if *no* section in any LOD addresses it.
+            if active is None:
+                active = live_slots(mesh, asset, len(slots))
+            if index in active:
+                raise RuntimeError('Unexpected active material slot %s on %s at %d' %
+                                   (imported, asset['name'], index))
+            result.append(None)
+            continue
+        result.append(next(iter(tokens)))
+    missing = expected.difference(result)
+    if not result or missing:
+        raise RuntimeError('Missing material IDs on %s %s' % (asset['name'], sorted(missing)))
+    return result
+
+
 def bind_mesh_materials(mesh, asset, finishes):
-    slot_ids = asset['slots']
     changed = False
-    for index, slot in enumerate(mesh.get_editor_property('static_materials')):
-        slot_name = str(slot.get_editor_property('imported_material_slot_name'))
-        # OBJ slot IDs are variable-width. M_110 must never match M_1101.
-        match = re.search(r'M_\d+', slot_name)
-        material_id = match.group() if match and match.group() in slot_ids else slot_ids[min(index, len(slot_ids)-1)]
+    for index, material_id in enumerate(resolve_slot_ids(mesh, asset)):
+        if material_id is None:
+            continue
         material = finishes[material_id]
         if mesh.get_material(index) != material:
             mesh.set_material(index, material)

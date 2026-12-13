@@ -1,3 +1,4 @@
+import {checkStockChassis} from './validate-stock-chassis.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
@@ -16,6 +17,22 @@ const data=JSON.parse(fs.readFileSync(path.join(root,'SourceAssets/import.json')
 assert.equal(data.nativeRevision,'boulders-mud-park-21');
 assert.ok(data.vehicles.every(v=>v.nativeModel.referenceCraftRevision===24));
 assert.equal(new Set(data.materials.map(m=>m.id)).size,data.materials.length,'stable material IDs stay unique');
+// All four prints are generated from original artwork during export. Check
+// the names against the bytes to catch stale artwork on incremental cooks.
+const truck=data.vehicles.find(v=>v.id==='grave-digger');
+const painted=data.assets.find(a=>a.name===truck.asset+'_body');
+for(const [sheet,w,h] of [['PanelNight',4096,2048],['Crown',2048,2048],['Belly',2048,1024],['Pirate',1024,768]]){
+ const base='vehicle/TD_'+sheet+'_';
+ const slots=data.materials.filter(m=>painted.slots.includes(m.id)&&m.diffuse?.startsWith(base));
+ assert.equal(slots.length,1,'visible print on body '+sheet);
+ const material=slots[0],file=material.diffuse;
+ const png=fs.readFileSync(path.join(root,'SourceAssets',file));
+ assert.equal(file,base+crypto.createHash('sha256').update(png).digest('hex').slice(0,16)+'.png');
+ assert.deepEqual([...png.subarray(0,8)],[137,80,78,71,13,10,26,10]);
+ assert.deepEqual([png.readUInt32BE(16),png.readUInt32BE(20),png[24],png[25]],[w,h,8,2]);
+ assert.equal(material.automotive,'','keep print on the imported material');
+ assert.equal(material.clearcoat>0,sheet!=='Pirate','fabric and paint use distinct finishes');
+}
 // Circularity is tested against a fixed centre/radius, independently of the
 // course generator. Both axial extrema and intermediate profile points matter.
 assert.equal(data.loopFrames.length,25);
@@ -71,6 +88,7 @@ for(const v of data.vehicles){
   previousDiameter=f.diameterInches;previousSuspension=f.minimumSuspensionStage;
  }
 }
+checkStockChassis(data.vehicles);
 assert.ok(data.vehicles[10].monsterTruck&&data.vehicles[10].droopTravel>.4&&data.vehicles[10].bodyWidthM<2.1);
 assert.ok(Math.abs(data.vehicles[11].fuelCapacityGallons*3.785411784-60)<1e-6);
 const squared=data.vehicles[8],six=data.vehicles[9];
@@ -296,33 +314,123 @@ for(const t of data.trees)for(const p of t.parts){assert.ok(data.placements[p.gr
 assert.equal(data.displayUnits,'imperial');
 for(const v of data.vehicles)for(const part of ['armor','equipment'])assert.ok(data.assets.some(a=>a.name===v.asset+'_'+part));
 for(const v of data.vehicles){
+ const slots=v.combustionSlots;
+ const fitted=v.bodyStyle!=='monster';
+ const tail=['jeep','bronco','g580','g63','subaru22b'].includes(v.bodyStyle);
+ const screens=data.materials.filter(m=>v.glassSlots.includes(m.id)&&m.rain&&!m.rain.rear);
+ const rear=data.materials.filter(m=>v.glassSlots.includes(m.id)&&m.rain?.rear);
+ assert.equal(rear.length,Number(tail));
+ assert.equal(Boolean(v.rearWiperSlot),tail);
+ if(tail){
+   const arm=data.materials.find(m=>m.id===v.rearWiperSlot);
+   assert.ok(arm?.rain?.rear&&arm.role==='wiper'&&arm.rain.frames===64&&v.rearWiperSlot!==v.wiperSlot);
+   assert.ok(rear[0].rain.width>1&&rear[0].rain.height>.42);
+   for(const [file,rows] of [[rear[0].rain.sweep,512],[arm.rain.poses,arm.rain.height]]){
+     const png=fs.readFileSync(path.join(root,'SourceAssets',file));
+     const stamp=crypto.createHash('sha256').update(png).digest('hex').slice(0,16);
+     assert.ok(file.endsWith('_Rear_'+v.asset+'_'+stamp+'.png'));
+     assert.equal(png.readUInt32BE(16),1024);
+     assert.equal(png.readUInt32BE(20),rows);
+   }
+ }
+ assert.equal(screens.length,1,v.id+' single front pane');
+ const {width,height,sweep}=screens[0].rain;
+ assert.ok(width>1.25&&width<2&&height>.50&&height<1.1);
+ const rig=data.materials.find(m=>m.id===v.wiperSlot);
+ assert.equal(Boolean(sweep&&rig),fitted);
+ if(fitted){
+   assert.equal(rig.role,'wiper');
+   assert.equal(rig.rain.frames,64);
+   for(const [file,rows] of [[sweep,512],[rig.rain.poses,rig.rain.height]]){
+     const png=fs.readFileSync(path.join(root,'SourceAssets',file));
+     const stamp=crypto.createHash('sha256').update(png).digest('hex').slice(0,16);
+     assert.ok(file.endsWith('_'+v.asset+'_'+stamp+'.png'));
+     assert.equal(png.readUInt32BE(16),1024);
+     assert.equal(png.readUInt32BE(20),rows);
+   }
+ }else assert.ok(!rig&&!sweep);
+ const removable=['jeep','bronco','sedan','van','urus','g63','g63six','monster','subaru22b'].includes(v.bodyStyle);
+ assert.equal(new Set(slots).size,slots.length,v.id+' hardware IDs');
+ assert.ok(removable?slots.length>=2:slots.length===0,v.id+' removable powertrain');
+ for(const name of new Set([v.asset+'_body',...(v.tireFits||[]).map(f=>f.bodyAsset).filter(Boolean)])){
+   const body=data.assets.find(a=>a.name===name);
+   assert.deepEqual(body.slots.filter(id=>data.materials.find(m=>m.id===id).role==='glass').sort(),
+     [...v.glassSlots].sort(),name+' has intact glazing for panel impacts');
+   if(tail)assert.ok(body.slots.includes(v.rearWiperSlot)&&!v.weatherSlots.includes(v.rearWiperSlot));
+   if(fitted)assert.ok(body.slots.includes(v.wiperSlot)&&!v.weatherSlots.includes(v.wiperSlot));
+   assert.deepEqual(body.slots.filter(id=>['combustion','exhaust'].includes(data.materials.find(m=>m.id===id).role)).sort(),
+     [...slots].sort(),name+' resolves the same ICE slots');
+ }
+ for(const id of slots)assert.ok(!v.weatherSlots.includes(id)&&!v.lamps.some(l=>l.material===id)&&
+   v.cockpit.material!==id,v.id+' powertrain slots do not share cockpit, lamp or weather overrides');
+ if(v.bodyStyle==='monster'){
+   assert.ok(v.exhaustSlots.length===2&&v.exhaustSlots.every(id=>slots.includes(id))&&slots.length>=7);
+ }
  const refined=['g63six','monster','subaru22b'].includes(v.bodyStyle)||v.gClassVariant==='squared';
  assert.equal(v.nativeModel.version,refined?4:3);
  assert.equal(v.nativeModel.splitTireAndRim,true);
  assert.equal(v.nativeModel.beveledTread,true);
- for(const part of ['tire','rim'])assert.ok(data.assets.some(a=>a.name===v.asset+'_'+part));
+ assert.equal(v.nativeModel.handedRims,true);
+ for(const part of ['tire','rim','rim_right'])assert.ok(data.assets.some(a=>a.name===v.asset+'_'+part));
  const rimRadius=Number(v.tireSize.match(/R(\d+)/)[1])*.0254*.5*100;
- const vertices=fs.readFileSync(path.join(root,'SourceAssets',v.asset+'_rim.obj'),'utf8').split('\n').filter(l=>l.startsWith('v ')).map(l=>l.slice(2).split(' ').map(Number));
- const maximum=vertices.reduce((maximum,p)=>Math.max(maximum,Math.hypot(p[0],p[2])),0);
- assert.ok(maximum>rimRadius*.97&&maximum<rimRadius*1.06,v.name+' rim matches its factory diameter');
+ assert.equal(v.staggeredRims,v.id==='urus-performante');
+ const axles=v.staggeredRims?['','_rear']:[''];
+ for(const axle of axles)for(const side of [-1,1]){
+  const file=v.asset+axle+(side>0?'_rim.obj':'_rim_right.obj');
+  const vertices=fs.readFileSync(path.join(root,'SourceAssets',file),'utf8').split('\n')
+    .filter(l=>l.startsWith('v ')).map(l=>l.slice(2).split(' ').map(Number));
+  const maximum=vertices.reduce((maximum,p)=>Math.max(maximum,Math.hypot(p[0],p[2])),0);
+  assert.ok(data.assets.some(a=>a.name+'.obj'===file),file+' has a current manifest entry');
+  if(v.staggeredRims){
+    const bead=vertices.filter(([x,y,z])=>Math.abs(Math.hypot(x,z)/rimRadius-1.004)<1e-4);
+    const station=(axle?11.5:10)*1.27;
+    assert.ok([-station,station].every(t=>bead.some(p=>Math.abs(p[1]-t)<.01)),file+' correct 22-inch front and rear bead widths');
+  }
+  assert.ok(maximum>rimRadius*.97&&maximum<rimRadius*1.06,file+' matches its factory diameter');
+  // OBJ Y is the axle and flips on import. Look between the hub and
+  // barrel for a second spoke or plate on the brake side.
+  const webs=vertices.filter(([x,y,z])=>{
+    const r=Math.hypot(x,z)/rimRadius;
+    return r>.38&&r<.67;
+  });
+  assert.ok(webs.length>12&&webs.every(p=>side*p[1]>=-.001),file+' outboard casting only');
+  for(const sign of [-1,1]){
+    assert.ok(vertices.some(([x,y,z])=>sign*y>v.tireWidth*25&&Math.hypot(x,z)>.80*rimRadius),
+      file+' continuous barrel to each bead');
+  }
+ }
  assert.equal(v.nativeModel.upgradeTireBeads,true);
  assert.ok(!data.assets.some(a=>[1,2,3].some(stage=>a.name===v.asset+'_tire_'+stage)),v.name+' compounds share factory size geometry');
 }
 // Explicit diameter kits retain the real stock wheel bead; compound stage
-// changes width/traction in native code and shares one immutable mesh per size.
-for(const v of data.vehicles){
+// changes width/traction and shares one immutable mesh per axle fit and size.
+for(const v of data.vehicles)for(const end of v.rearTireSize?['','_rear']:['']){
+ if(v.id==='urus-performante')assert.equal(v.rearTireSize,'325/35R22');
  const stockIn=v.tireRadius*2/.0254;if(stockIn>=50)continue;
  const bead=Number(v.tireSize.match(/R(\d+)/)[1])*.0254*.5*.97*100;
- const stock=fs.readFileSync(path.join(root,'SourceAssets',v.asset+'_tire.obj'),'utf8').split('\n').filter(l=>l.startsWith('v ')).map(l=>l.slice(2).split(' ').map(Number));
+ const stockText=fs.readFileSync(path.join(root,'SourceAssets',v.asset+end+'_tire.obj'),'utf8');
+ assert.ok(stockText.includes('# factory size'),'raised factory size on '+v.asset+end);
+ const stock=stockText.split('\n').filter(l=>l.startsWith('v ')).map(l=>l.slice(2).split(' ').map(Number));
  const stockMin=stock.reduce((a,p)=>Math.min(a,Math.hypot(p[0],p[2])),Infinity),stockWidth=stock.reduce((a,p)=>[Math.min(a[0],p[1]),Math.max(a[1],p[1])],[Infinity,-Infinity]);
  for(const fit of v.tireFits){
-  const name=v.asset+'_tire_size'+fit.stage+'_0';assert.ok(data.assets.some(a=>a.name===name),'explicit tire mesh '+name);
-  const positions=fs.readFileSync(path.join(root,'SourceAssets',name+'.obj'),'utf8').split('\n').filter(l=>l.startsWith('v ')).map(l=>l.slice(2).split(' ').map(Number));
+  const name=v.asset+end+'_tire_size'+fit.stage+'_0';assert.ok(data.assets.some(a=>a.name===name),'explicit tire mesh '+name);
+  const kitText=fs.readFileSync(path.join(root,'SourceAssets',name+'.obj'),'utf8');
+  assert.ok(!kitText.includes('# factory size'),'no stock size on '+name);
+  const positions=kitText.split('\n').filter(l=>l.startsWith('v ')).map(l=>l.slice(2).split(' ').map(Number));
+  assert.ok(positions.length<stock.length,'stock size geometry was omitted');
   const radial=positions.map(p=>Math.hypot(p[0],p[2])),min=radial.reduce((a,b)=>Math.min(a,b),Infinity),max=radial.reduce((a,b)=>Math.max(a,b),0),diameter=fit.diameterInches,width=positions.reduce((a,p)=>[Math.min(a[0],p[1]),Math.max(a[1],p[1])],[Infinity,-Infinity]);
   assert.ok(Math.abs(min-stockMin)<.02,v.name+' explicit kit bead stays seated');assert.ok(Math.abs(max-diameter*.0254*50)<.6,v.name+' explicit kit reaches selected diameter');assert.deepEqual(width,stockWidth,v.name+' size mesh avoids applying width scale twice');assert.ok(min<=bead+.05,v.name+' unchanged bead seat');
  }
 }
-assert.ok(data.assets.some(a=>a.name==='detail_brake_caliper'));
+for(const v of data.vehicles){
+ assert.ok(v.wheelSeatCM>0&&v.rearSeatCM>0&&v.journalRadiusCM>0,v.name+' machined hub data');
+ assert.ok(v.caliperPorts.length===2&&v.caliperPorts.every(p=>p.length===3&&p.every(Number.isFinite)),v.name+' brake hose anchors');
+ for(const axle of ['front','rear'])for(const part of ['disc','caliper','caliper_right']){
+  const name=v.asset+'_'+axle+'_'+part;
+  assert.ok(data.assets.some(a=>a.name===name&&a.slots.length>=2),name+' brake geometry has its friction and hardware materials');
+ }
+}
+for(const name of ['detail_pinion_disc','detail_pinion_caliper'])assert.ok(data.assets.some(a=>a.name===name));
 // Civic's coachwork already owns its molded front lip. The separate equipment
 // component must not reintroduce a straight bar ahead of the bumper.
 const civicEquipment=fs.readFileSync(path.join(root,'SourceAssets/civic_sport_equipment.obj'),'utf8').split('\n').filter(l=>l.startsWith('v ')).map(l=>Number(l.split(' ')[1]));

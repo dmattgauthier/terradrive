@@ -28,7 +28,7 @@ async function bodyPoints(file,spec,materials){
    // The six-wheeler's stainless main hoop is structural coachwork. Include
    // its explicitly tagged material while retaining cosmetic metal exclusions.
    const structuralHoop=spec.bodyStyle==='g63six'&&m.role==='structural'&&m.automotiveOwner==='g63six';
-   const solid=m.opacity>=.999&&!['glass','rubber','brake','reverse','sky','wheelLiner','instrumentMarks'].includes(m.role)&&(['paint','plastic','carbon','black',''].includes(m.automotive)||structuralHoop);
+   const solid=m.opacity>=.999&&!['glass','rubber','brake','reverse','sky','wheelLiner','wiper','instrumentMarks'].includes(m.role)&&(['paint','plastic','carbon','black',''].includes(m.automotive)||structuralHoop);
    if(solid)for(const p of block){
     // Flexible mirror tips, antennae and spare-wheel hardware are not the
     // structural shell. Catalogue width/height bound those accessories.

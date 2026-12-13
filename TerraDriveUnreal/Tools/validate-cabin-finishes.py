@@ -64,12 +64,15 @@ def validate_import(project):
     for car in source['vehicles']:
         names = {car['asset'] + '_body'} | {fit['bodyAsset'] for fit in car.get('tireFits', [])}
         for name in sorted(names):
+            gauge = car['cockpit']['material']
+            if gauge not in bodies[name] or records[gauge]['role'] != 'instruments':
+                raise ValueError('Missing instrument face on ' + name)
             has_seat = False
             for slot in bodies[name]:
                 record = records[slot]
                 parent, params = resolve(record)
                 actual = bindings[name].get(slot, {})
-                if record.get('role') == 'instrumentMarks':
+                if record.get('role') in ('instruments', 'instrumentMarks'):
                     if actual.get('instance') != '/Game/Materials/' + slot:
                         raise ValueError(f'Wrong instrument material on {name} {slot}')
                 if not parent:

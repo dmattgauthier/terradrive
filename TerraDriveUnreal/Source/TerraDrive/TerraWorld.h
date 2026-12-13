@@ -148,7 +148,7 @@ public:
   int LastSoilResetRebuiltChunks=0;
   int32 CachedSoilCount() const { return SoilCache.Num(); }
   int ActiveTileLimit=768;
-  FVector FindAnchor(FVector P, float MaxDistance = 4500) const;
+  int32 FindAnchorTree(FVector P, float MaxDistance = 4500) const;
   FVector NearestCrushable(FVector P) const;
   float VegetationCoverage(FVector P) const;
   bool IsLooseGround(FVector P) const;

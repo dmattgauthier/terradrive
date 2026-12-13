@@ -15,7 +15,7 @@ struct FTerraDamageVisualSection {
   TArray<FProcMeshTangent> Tangents;
   float LampDamage=0;
   int MaterialIndex=0;
-  bool Glass=false;
+  bool Glass=false,Wiper=false;
 };
 struct FTerraDamageVisualCache {
   TArray<FTerraDamageVisualSection> Sections;
@@ -41,6 +41,17 @@ bool ATerraVehicle::PrepareDamageMesh(){
   // index in the general-purpose extraction helper. Tags permit shared source
   // vertices across sections without clearing a full vertex map per section.
   TArray<int32> VertexMap,VertexSection;VertexMap.SetNumUninitialized(VertexCount);VertexSection.Init(-1,VertexCount);
+  // Interchange can assign a different index on reimport. The game uses
+  // the manifest's slot names for glass, just as it does for lamps.
+  TSet<FString> PaneSlots;
+  FString ArmSlot,TailSlot;
+  if(Spec.IsValid()){
+    const TArray<TSharedPtr<FJsonValue>>* Slots=nullptr;
+    if(Spec->TryGetArrayField(TEXT("glassSlots"),Slots))
+      for(const auto& ID:*Slots)PaneSlots.Add(ID->AsString());
+    Spec->TryGetStringField(TEXT("wiperSlot"),ArmSlot);
+    Spec->TryGetStringField(TEXT("rearWiperSlot"),TailSlot);
+  }
   Cache->Sections.SetNum(Count);
   for(int I=0;I<Count;++I){
     auto& S=Cache->Sections[I];const auto& Section=LOD.Sections[I];
@@ -66,13 +77,17 @@ bool ATerraVehicle::PrepareDamageMesh(){
     // Collision handling only copies the cooked buffers and applies the dent.
     S.Original=S.Positions;
     S.MaterialIndex=Render->LODResources[0].Sections[I].MaterialIndex;
-    if(auto* M=Body->GetMaterial(S.MaterialIndex))S.Glass=M->GetName().Contains(TEXT("glass"),ESearchCase::IgnoreCase);
+    if(const auto* M=Body->GetMaterial(S.MaterialIndex)){
+      S.Glass=PaneSlots.Contains(M->GetName());
+      S.Wiper=M->GetName()==ArmSlot||M->GetName()==TailSlot;
+    }
   }
   auto Create=[&](const TCHAR* Name){auto* C=NewObject<UProceduralMeshComponent>(this,Name);C->SetupAttachment(Body);
     C->SetRelativeTransform(FTransform::Identity);C->SetCollisionEnabled(ECollisionEnabled::NoCollision);C->SetCanEverAffectNavigation(false);
     C->bUseAsyncCooking=false;C->SetMobility(EComponentMobility::Movable);C->RegisterComponent();return C;};
   if(!DamageBody)DamageBody=Create(TEXT("ImpactDeformedCoachwork"));
   if(!DamageScars){DamageScars=Create(TEXT("ImpactScratchesAndGlassCracks"));DamageScars->SetCastShadow(false);}
+  UpdateWindscreen(0);
   DamageBody->ClearAllMeshSections();DamageScars->ClearAllMeshSections();
   for(int I=0;I<Count;++I){const auto& S=Cache->Sections[I];
     // The actual dynamic lamp instances are shared so brake/reverse still work.
@@ -89,6 +104,7 @@ void ATerraVehicle::RepairDamage(){
   PanelImpacts.Empty();
   DamageVisualCache.Reset();
   if(DamageBody){DamageBody->ClearAllMeshSections();DamageBody->SetVisibility(false);}
+  RefreshWeatherPanels();
   if(DamageScars){DamageScars->ClearAllMeshSections();DamageScars->SetVisibility(false);}
   if(Body)Body->SetVisibility(true,false);
   UpdateLamps();
@@ -132,6 +148,7 @@ void ATerraVehicle::RegisterDamageImpact(FVector Impulse,const FHitResult& Hit,b
 void ATerraVehicle::RebuildDamageVisuals(){
   DamageVisualCache.Reset();
   if(DamageBody){DamageBody->ClearAllMeshSections();DamageBody->SetVisibility(false);}
+  RefreshWeatherPanels();
   if(DamageScars){DamageScars->ClearAllMeshSections();DamageScars->SetVisibility(false);}
   Body->SetVisibility(true,false);
   DeformedVertexCount=0;MaximumDentCM=0;
@@ -156,10 +173,29 @@ int ATerraVehicle::ApplyPanelImpact(const FPanelImpact& Impact,bool UploadBody){
   FVector Inward=Impact.Normal.GetSafeNormal();
   const FVector ToCenter=(Body->GetStaticMesh()->GetBounds().Origin-Local).GetSafeNormal();
   if(Inward.IsNearlyZero()||FVector::DotProduct(Inward,ToCenter)<.1f)Inward=ToCenter;
+  FVector GlassContact=FVector::ZeroVector;
   int NearestSection=-1,NearestVertex=-1;float NearestDistance=FLT_MAX;int Changed=0;
   for(int Section=0;Section<DamageVisualCache->Sections.Num();++Section){
     auto& S=DamageVisualCache->Sections[Section];bool ChangedSection=false;
-    for(int V=0;V<S.Original.Num();++V){
+    // Brittle glazing can fracture without retaining a metal-shaped
+    // dent. Test triangle interiors as well as vertices so a hit in the
+    // middle of a large pane does not jump to the adjacent frame.
+    if(S.Glass){
+      for(int Tri=0;Tri<S.Triangles.Num();Tri+=3){
+        const int A=S.Triangles[Tri],B=S.Triangles[Tri+1],C=S.Triangles[Tri+2];
+        const auto Point=FMath::ClosestPointOnTriangleToPoint(Local,S.Original[A],S.Original[B],S.Original[C]);
+        const float Distance=FVector::Dist(Local,Point);
+        if(Distance<NearestDistance){
+          NearestDistance=Distance;
+          NearestSection=Section;
+          NearestVertex=A;
+          GlassContact=Point;
+        }
+      }
+    }
+    // Keep the moving assembly on its measured sweep surface. Impacts
+    // still transfer through the chassis. No change to the Chaos hulls.
+    if(!S.Glass&&!S.Wiper)for(int V=0;V<S.Original.Num();++V){
       const float Distance=FVector::Dist(S.Original[V],Local);
       if(Distance<NearestDistance){NearestDistance=Distance;NearestSection=Section;NearestVertex=V;}
       const float Weight=TerraSim::DentWeight(Distance,R.RadiusCM);if(Weight<=0)continue;
@@ -187,6 +223,10 @@ int ATerraVehicle::ApplyPanelImpact(const FPanelImpact& Impact,bool UploadBody){
     // than creating a pristine copy and immediately uploading changed sections.
     if(FirstDent)DamageBody->CreateMeshSection(Section,S.Positions,S.Triangles,S.Normals,S.UV,TArray<FColor>(),S.Tangents,false);
     else if(UploadBody&&ChangedSection)DamageBody->UpdateMeshSection(Section,S.Positions,S.Normals,S.UV,TArray<FColor>(),S.Tangents);
+    // Existing weather uses the deformed coordinates, including later
+    // impacts on a previously dirty panel. Unchanged sections stay resident.
+    if(UploadBody&&ChangedSection&&DentedLayer&&DentedLayer->IsVisible()&&DentedLayer->GetMaterial(Section)==BodyLayer.Get())
+      DentedLayer->UpdateMeshSection(Section,S.Positions,S.Normals,S.UV,TArray<FColor>(),S.Tangents);
     if(ChangedSection){
       if(Cast<UMaterialInstanceDynamic>(DamageBody->GetMaterial(Section)))S.LampDamage=FMath::Max(S.LampDamage,R.Severity);
     }
@@ -201,32 +241,79 @@ int ATerraVehicle::ApplyPanelImpact(const FPanelImpact& Impact,bool UploadBody){
   // detached rigid bodies are spawned and collision hulls stay stable.
   if(NearestSection>=0&&NearestDistance<R.RadiusCM){
     const auto& S=DamageVisualCache->Sections[NearestSection];const FVector N=S.Normals[NearestVertex].GetSafeNormal();
-    const FVector ScarAnchor=S.Positions[NearestVertex]+N*.22f;
+    const FVector ScarAnchor=(S.Glass?GlassContact:S.Positions[NearestVertex])+N*.22f;
     const FVector A=FVector::CrossProduct(N,FMath::Abs(N.Z)<.9f?FVector::UpVector:FVector::ForwardVector).GetSafeNormal();
     const FVector B=FVector::CrossProduct(N,A).GetSafeNormal();TArray<FVector> P,Normals;TArray<int32> T;TArray<FVector2D> UV;
-    const int Lines=S.Glass?7:5;const float Length=5+R.Severity*18;
+    const float Length=5+R.Severity*18;
     TArray<int32> Patch;
-    for(int Tri=0;Tri<S.Triangles.Num();Tri+=3)for(int K=0;K<3;++K)
-      if(FVector::DistSquared(S.Positions[S.Triangles[Tri+K]],ScarAnchor)<FMath::Square(Length*2)){Patch.Add(Tri);break;}
+    const double PatchRadiusSq=FMath::Square(Length*2);
+    for(int Tri=0;Tri<S.Triangles.Num();Tri+=3){
+      if(S.Glass){
+        // A large pane can span the entire fracture without a vertex nearby.
+        // Include both sides of a seam when a stroke can cross it.
+        const FVector Closest=FMath::ClosestPointOnTriangleToPoint(GlassContact,
+            S.Positions[S.Triangles[Tri]],S.Positions[S.Triangles[Tri+1]],S.Positions[S.Triangles[Tri+2]]);
+        if(FVector::DistSquared(GlassContact,Closest)<PatchRadiusSq)Patch.Add(Tri);
+      }else for(int K=0;K<3;++K)
+        if(FVector::DistSquared(S.Positions[S.Triangles[Tri+K]],ScarAnchor)<PatchRadiusSq){Patch.Add(Tri);break;}
+    }
     auto OnSurface=[&](FVector Point){FVector Best=ScarAnchor,Normal=N;double BestDistance=DBL_MAX;
       for(int Tri:Patch){const int X=S.Triangles[Tri],Y=S.Triangles[Tri+1],Z=S.Triangles[Tri+2];
         const FVector Closest=FMath::ClosestPointOnTriangleToPoint(Point,S.Positions[X],S.Positions[Y],S.Positions[Z]);
         const double Distance=FVector::DistSquared(Point,Closest);
         if(Distance<BestDistance){BestDistance=Distance;Best=Closest;Normal=(S.Normals[X]+S.Normals[Y]+S.Normals[Z]).GetSafeNormal();}}
       return Best+Normal*.22f;};
-    for(int L=0;L<Lines;++L){const float Angle=S.Glass?L*2*PI/Lines:float(L%2)*.13f;
-      const FVector D=A*FMath::Cos(Angle)+B*FMath::Sin(Angle),Side=FVector::CrossProduct(N,D)*.13f;
-      const FVector Start=S.Glass?ScarAnchor:ScarAnchor+B*(L-2)*.8f;
-      const FVector End=Start+D*Length*(.65f+.07f*(L%4));const int Base=P.Num();
-      P.Append({OnSurface(Start-Side),OnSurface(Start+Side),OnSurface(End+Side),OnSurface(End-Side)});T.Append({Base,Base+1,Base+2,Base,Base+2,Base+3});
+    auto Stroke=[&](FVector Start,FVector End,double Width,double Tip){
+      const FVector Side=FVector::CrossProduct(N,End-Start).GetSafeNormal();
+      const int Base=P.Num();
+      P.Append({OnSurface(Start-Side*Width),OnSurface(Start+Side*Width),
+                OnSurface(End+Side*Tip),OnSurface(End-Side*Tip)});
+      T.Append({Base,Base+1,Base+2,Base,Base+2,Base+3});
       for(int K=0;K<4;++K){Normals.Add(N);UV.Add(FVector2D(K%2,K/2));}
+    };
+    if(S.Glass){
+      // A small impact cone with broken concentric arcs and tapered radial
+      // fissures. A local seed makes repair/rebuild reproducible without
+      // using the simulator's random stream.
+      FRandomStream Noise(FMath::RoundToInt(Local.X*31+Local.Y*113+Local.Z*7));
+      auto Along=[&](double Angle){return A*FMath::Cos(Angle)+B*FMath::Sin(Angle);};
+      const int Rays=7+FMath::RoundToInt(R.Severity*6);
+      for(int Ray=0;Ray<Rays;Ray++){
+        const double Angle=(Ray+Noise.FRandRange(-.24f,.24f))*2*PI/Rays;
+        const double Span=Length*Noise.FRandRange(.37f,1.16f);
+        FVector Prev=ScarAnchor;
+        for(int Step=1;Step<=5;Step++){
+          const double Bend=Noise.FRandRange(-.065f,.065f);
+          const FVector Next=ScarAnchor+Along(Angle+Bend)*(Span*Step*.2);
+          Stroke(Prev,Next,Step==1?.136:.066-Step*.006,.055-Step*.007);
+          if(Step==2&&Ray%3==1)
+            Stroke(Next,Next+Along(Angle+.47)*(.31*Span),.05,.014);
+          Prev=Next;
+        }
+      }
+      for(int Arc=0;Arc<4;Arc++){
+        const double FractureRadius=Length*(.038+.021*Arc*Arc);
+        const double From=Noise.FRand()*2*PI;
+        FVector Prev=ScarAnchor+Along(From)*FractureRadius;
+        for(int Step=1;Step<=21;Step++){
+          const auto Next=ScarAnchor+Along(From+Step*.296)*
+            (FractureRadius*Noise.FRandRange(.86f,1.14f));
+          if(Arc==0||Noise.FRand()>.21f)Stroke(Prev,Next,Arc?.045:.15,Arc?.032:.135);
+          Prev=Next;
+        }
+      }
+    }else for(int L=0;L<5;++L){
+      const float Angle=float(L%2)*.13f;
+      const FVector D=A*FMath::Cos(Angle)+B*FMath::Sin(Angle);
+      const FVector Start=ScarAnchor+B*(L-2)*.8f;
+      Stroke(Start,Start+D*Length*(.65f+.07f*(L%4)),.13,.13);
     }
     int Scar=DamageVisualCache->ScarCursor++%16;for(int K=0;K<16;++K)if(DamageVisualCache->ScarRadii[K]==0){Scar=K;break;}
-    DamageVisualCache->ScarCenters[Scar]=S.Original[NearestVertex];DamageVisualCache->ScarRadii[Scar]=Length*2;
+    DamageVisualCache->ScarCenters[Scar]=S.Glass?GlassContact:S.Original[NearestVertex];DamageVisualCache->ScarRadii[Scar]=Length*2;
     DamageScars->CreateMeshSection(Scar,P,T,Normals,UV,TArray<FColor>(),TArray<FProcMeshTangent>(),false);
-    DamageScars->SetMaterial(Scar,LoadObject<UMaterialInterface>(nullptr,S.Glass?TEXT("/Game/Materials/Native_Chrome"):TEXT("/Game/Materials/Native_RunningGearRubber")));
+    DamageScars->SetMaterial(Scar,LoadObject<UMaterialInterface>(nullptr,S.Glass?TEXT("/Game/Materials/Native_GlassFracture"):TEXT("/Game/Materials/Native_RunningGearRubber")));
   }
-  if(UploadBody)UpdateDamageVisuals();
+  if(UploadBody){UpdateDamageVisuals();if(FirstDent)RefreshWeatherPanels();}
   return Changed;
 }
 void ATerraVehicle::UpdateDamageVisuals(){

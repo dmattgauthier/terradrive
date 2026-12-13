@@ -64,20 +64,16 @@ def automotive_instance_name(record):
     return prefix + record['automotive'] + '_' + record['id']
 
 
-def read_body_bindings(mesh, records, reader, edit):
-    """Read the materials in use, ignoring abandoned slots left by OBJ reimport."""
-    slots = mesh.get_editor_property('static_materials')
-    active = {reader.get_lod_material_slot(mesh, 0, i) for i in range(mesh.get_num_sections(0))}
+def read_body_bindings(mesh, asset, records, slots, edit):
+    """Use the same OBJ ID resolution and live LOD sections as the binder."""
+    resolved = slots['resolve_slot_ids'](mesh, asset)
+    active = slots['live_slots'](mesh, asset, len(resolved))
     bindings = {}
     for index in sorted(active):
-        if not 0 <= index < len(slots):
-            raise RuntimeError('Invalid section material on ' + mesh.get_name())
-        key = str(slots[index].get_editor_property('imported_material_slot_name'))
-        record = records.get(key)
-        if not record:
-            continue
+        key = resolved[index]
+        record = records[key]
         parent, params = cabin_finish(record)
-        if not parent and record.get('role') != 'instrumentMarks':
+        if not parent and record.get('role') not in ('instruments', 'instrumentMarks'):
             continue
         instance = mesh.get_material(index)
         if not instance or key in bindings:

@@ -16,6 +16,10 @@ void ATerraVehicle::RegisterActorTickFunctions(bool bRegister){
 
 void ATerraVehicle::FWheelPresentationTick::ExecuteTick(float,ELevelTick,ENamedThreads::Type,const FGraphEventRef&){
   Vehicle->PresentWheels();
+  // Read the same pose the windshield and the visible tires use. Both
+  // angles can change during the Chaos step after the drive gauges tick.
+  Vehicle->UpdateInclinometer();
+  Vehicle->PresentWinch();
 }
 
 FString ATerraVehicle::FWheelPresentationTick::DiagnosticMessage(){
@@ -32,10 +36,12 @@ void ATerraVehicle::PresentWheels(){
   const FVector Up=GetActorUpVector();
   if(TireCarcassEnabled&&!Tracks&&!Overturned&&Up.Z>.55f){
     const FTransform Pose=GetActorTransform();
-    const float RadiusCM=Radius*100,MaxTravelCM=(Rest+Droop)*100;
+    const float RadiusCM=Radius*100;
     for(int I=0;I<WheelCount();++I){
       const auto& W=WheelState[I];
       if(W.Constructed)continue;
+      const float Preload=Mass*9.81f*AxleLoadFraction(I/2)*.5f/Spring;
+      const float MaxTravel=Rest-Preload+ReboundTravel(I/2),MaxTravelCM=MaxTravel*100;
       const FVector Mount=Pose.TransformPosition(W.MountLocal);
       const FVector Forward=FQuat(Up,W.Angle).RotateVector(GetActorForwardVector());
       const float WidthCM=TireSectionWidth(I)*100;
@@ -58,8 +64,7 @@ void ATerraVehicle::PresentWheels(){
       const float TireFlex=Alignment>.35f?W.TireDeflection:0.f;
       if(Surface.Hit){
         const float Travel=Surface.Distance*.01f+(TireFlex>0?TireFlex/Alignment:0);
-        const float Preload=Mass*9.81f*AxleLoadFraction(I/2)*.5f/Spring;
-        Wheels[I]->SetWorldLocation(Mount-Up*FMath::Clamp(Travel,Rest-Preload-BumpTravel(I<2),Rest+Droop)*100);
+        Wheels[I]->SetWorldLocation(Mount-Up*FMath::Clamp(Travel,Rest-Preload-BumpTravel(I<2),MaxTravel)*100);
       }
       const FVector Hub=Wheels[I]->GetComponentLocation();
       SetTireCarcassVisual(I,Normal,FVector::DotProduct(Hub-Contact,Normal),TireFlex,true);
@@ -118,7 +123,7 @@ void ATerraVehicle::RefreshGarageTirePose(){
   SetActorLocation(FVector(P.X,P.Y,Floor+(CG+Raised-AverageDrop)*100),false,nullptr,ETeleportType::TeleportPhysics);
   const FVector Up=GetActorUpVector();
   for(int I=0;I<WheelCount();++I){
-    const FVector Local(AxleOffsetM(I/2)*100,(I%2?1:-1)*Track*50,(Radius-CG-Raised+AverageDrop-Drops[I])*100);
+    const FVector Local(AxleOffsetM(I/2)*100,(I%2?1:-1)*AxleTrackM(I/2)*50,(Radius-CG-Raised+AverageDrop-Drops[I])*100);
     Wheels[I]->SetWorldLocationAndRotation(GetActorTransform().TransformPosition(Local),GetActorQuat());
     SetTireCarcassVisual(I,Up,(Radius-Drops[I])*100,Drops[I]);
   }

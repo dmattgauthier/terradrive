@@ -53,9 +53,10 @@ async function bodySamples(name,spec){
  return {sha256,samples:[...cells.values()]};
 }
 
-function measureClearance(spec,fit,tire,body){
- const r=Math.max(tire.radiusM,tire.maxRadialM),axles=fit.axleOffsetsM;
- const front=fit.maximumSteeringDegrees*deg,rear=front*(spec.bodyStyle==='hummer'?-.25:spec.bodyStyle==='urus'?-.12:0);
+function measureClearance(spec,fit,tire,body,rearMesh=tire){
+ const axles=fit.axleOffsetsM;
+ const front=fit.maximumSteeringDegrees*deg;
+ const rear=front*(spec.rearSteeringRatio??0);
  const span=axles.length===3?axles[0]-(axles[1]+axles[2])*.5:spec.wheelbase;
  const ratio=1.21*Math.sqrt(tire.radiusM/spec.tireRadius);
  const stage=fit.minimumSuspensionStage;
@@ -64,16 +65,21 @@ function measureClearance(spec,fit,tire,body){
   const steer=axle?rear:front,other=axle?front:rear;
   const baseTravel=spec.suspension[axle?'travelRear':'travelFront']??spec.suspension.travel;
   const stop=axle?fit.maximumBumpRearM:fit.maximumBumpFrontM;
-  const compression=Math.min(stop,Math.max(.055,.58*baseTravel+.0315*stage));
+  const jounce=(axle?spec.suspension.bumpRearM:spec.suspension.bumpFrontM)??.58*baseTravel;
+  const compression=Math.min(stop,Math.max(.055,jounce+.0315*stage));
   const y=spec.tireRadius+compression-.035*stage;
-  const halfWidth=tire.maxAxialHalfWidthM*ratio*(axle?(spec.rearTireWidth??spec.tireWidth)/spec.tireWidth:1);
+  const mesh=axle?rearMesh:tire;
+  const r=Math.max(mesh.radiusM,mesh.maxRadialM),halfWidth=mesh.maxAxialHalfWidthM*ratio;
   const reach=r+halfWidth+.08;
   for(const side of [-1,1]){
    const nearby=body.samples.filter(p=>side*p[0]>0&&Math.abs(p[2]-z)<reach);
    for(let wheels=0;wheels<=3;wheels++){
-    const track=spec.track+fit.trackExtraM+.035*wheels,x=side*track*.5;
+    const track=((axle?spec.trackRear:spec.trackFront)??spec.track)+fit.trackExtraM+.035*wheels,x=side*track*.5;
     const k=Math.tan(steer),sideRate=(k-Math.tan(other))/(axle?-span:span);
-    const max=Math.atan(Math.abs(k)/Math.max(.35,1-track*.5*Math.abs(sideRate)));
+    const automatic=Math.atan(Math.abs(k)/Math.max(.35,1-track*.5*Math.abs(sideRate)));
+    // Same-direction steering can reach 10° with the shorter front
+    // lock fitted to larger tires. Sweep either sign at every track.
+    const max=axle&&spec.bodyStyle==='hummer'?Math.max(automatic,10*deg):automatic;
     const count=Math.max(1,Math.ceil(max/deg));
     for(let i=-count;i<=count;i++){
      const theta=max*i/count,c=Math.cos(theta),s=Math.sin(theta);
@@ -123,7 +129,10 @@ for(const [index,spec] of manifest.vehicles.entries()){
    check(fit.axleOffsetsM[0]===spec.axleOffsetsM[0]&&fit.axleOffsetsM[1]===spec.axleOffsetsM[1]&&spec.axleOffsetsM[2]-fit.axleOffsetsM[2]<.15,label+' bounded tandem axle shift');
    check(fit.axleOffsetsM[1]-fit.axleOffsetsM[2]>=fit.diameterInches*.0254+.08-1e-9,label+' 80 mm tandem tire gap');
   }
-  const clearance=measureClearance(spec,fit,tire,bodies.get(fit.bodyAsset));
+  const rear=tireStages.rearStages?.[i+1];
+  if(spec.rearTireSize)check(rear?.sha256===assets.get(spec.asset+'_rear_tire_size'+fit.stage+'_0')?.sha256&&
+    rear.maxAxialHalfWidthM>tire.maxAxialHalfWidthM&&Math.abs(rear.maxRadialM-fit.diameterInches*.0127)<.005,label+' rear tread has independent width and same selected diameter');
+  const clearance=measureClearance(spec,fit,tire,bodies.get(fit.bodyAsset),rear);
   check(clearance.minimumSeparatingClearanceM>=.005,label+' sampled 5 mm minimum clearance at full bump and steering '+JSON.stringify(clearance));
   previousInches=fit.diameterInches;previousSuspension=fit.minimumSuspensionStage;
   fits.push({...fit,...clearance});

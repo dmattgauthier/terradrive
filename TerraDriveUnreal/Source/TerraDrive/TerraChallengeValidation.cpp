@@ -1,4 +1,5 @@
 #include "TerraChallengeValidation.h"
+#include "TerraGaragePoseValidation.h"
 #include "TerraVehicle.h"
 #include "TerraPauseMenu.h"
 #include "Components/StaticMeshComponent.h"
@@ -92,14 +93,14 @@ bool Tick(ATerraVehicle* Vehicle,float Delta,
       const double TravelError=Vehicle->GetActorLocation().Z-(Floor+Vehicle->ExpectedRideHeight()*100+16);
       Test(TEXT("route travel starts above the live snow surface"),SnowRise>5&&FMath::Abs(TravelError)<.1,SnowRise);
       Vehicle->SetGarage(true);
-      const double GarageError=Vehicle->GetActorLocation().Z-(Floor+Vehicle->ExpectedRideHeight()*100);
-      Test(TEXT("garage entry uses the live snow height"),Vehicle->Garage&&FMath::Abs(GarageError)<.1,GarageError);
-      const double TreadHeight=Vehicle->Wheels[0]->GetComponentLocation().Z-Vehicle->TireDiameter()*2.54/2;
-      Test(TEXT("garage preview tread rests at the snow datum"),FMath::Abs(TreadHeight-Floor)<.1,TreadHeight-Floor);
+      const auto Pose=TerraGaragePoseValidation::Inspect(*Vehicle,Floor);
+      Test(TEXT("garage entry uses the live snow height"),Vehicle->Garage&&FMath::Abs(Pose.BodyErrorCM)<.1,Pose.BodyErrorCM);
+      Test(TEXT("all loaded garage treads rest at the snow datum"),Pose.Carcasses&&Pose.MaxTreadErrorCM<.1,Pose.MaxTreadErrorCM);
       Vehicle->SetUpgrade(TerraSim::Suspension,1,false);
-      const double UpgradeError=Vehicle->GetActorLocation().Z-(Floor+Vehicle->ExpectedRideHeight()*100);
+      const auto Raised=TerraGaragePoseValidation::Inspect(*Vehicle,Floor);
       Test(TEXT("garage suspension upgrade retains the same ground height"),
-        Vehicle->UpgradeStage(TerraSim::Suspension)==1&&FMath::Abs(UpgradeError)<.1,UpgradeError);
+        Vehicle->UpgradeStage(TerraSim::Suspension)==1&&Raised.Carcasses&&
+        FMath::Abs(Raised.BodyErrorCM)<.1&&Raised.MaxTreadErrorCM<.1,Raised.BodyErrorCM);
       Vehicle->ResetUpgrades(false);
       const double PreviewZ=Vehicle->GetActorLocation().Z;
       Vehicle->SetGarage(false);

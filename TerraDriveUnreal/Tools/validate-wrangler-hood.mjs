@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import {T} from './body-surface.mjs';
 import {VEHICLES} from './native-vehicles.mjs';
 import {prepareNativeVehicle} from './vehicle-realism.mjs';
-const spec=VEHICLES[0],{view}=prepareNativeVehicle(spec),stations=[.82,1.40,2.10],widths=stations.map(()=>0);
+const spec=VEHICLES[0],{view}=prepareNativeVehicle(spec),stations=[.82,1.40,2.01],widths=stations.map(()=>0);
 view.body.updateWorldMatrix(true,true);
 const inverse=view.body.matrixWorld.clone().invert(),point=new T.Vector3();
 view.body.traverse(o=>{
@@ -17,10 +17,10 @@ view.body.traverse(o=>{
 });
 const tests=[];const check=(name,pass,value)=>{tests.push({name,pass,value});assert.ok(pass,name+': '+value);};
 check('bonnet is broad where it meets the cowl',widths[0]>1.53&&widths[0]<1.60,widths[0]);
-check('middle of bonnet keeps the broad Rubicon planform',widths[1]>1.515&&widths[1]<1.59,widths[1]);
-check('grille end stays within the established nose envelope',widths[2]>1.50&&widths[2]<1.58,widths[2]);
-check('bonnet no longer pinches at the cowl relative to the nose',widths[0]>=widths[2]-.025,widths[0]-widths[2]);
-check('matching side-sheet draw avoids an hourglass through the middle',widths[1]>=Math.min(widths[0],widths[2])-.025,widths[1]);
+check('bonnet tapers toward the headlamp buckets',widths[1]>1.445&&widths[1]<1.49,widths[1]);
+check('nose meets the drawn grille corners',widths[2]>1.345&&widths[2]<1.395,widths[2]);
+check('wider at the cowl than the grille',widths[0]-widths[2]>.135&&widths[0]-widths[2]<.215,widths[0]-widths[2]);
+check('shoulders converge progressively',widths[1]>widths[2]&&widths[1]<widths[0]&&Math.abs(widths[1]-.5*(widths[0]+widths[2]))<.025,widths[1]);
 check('mechanical wheelbase is preserved',spec.wheelbase===3.008,spec.wheelbase);
 for(const side of [-1,1]){
  const label=view.body.getObjectByName('wrangler-rubicon-bonnet-label-'+side);assert.ok(label,'Rubicon label group');
@@ -38,6 +38,6 @@ for(const side of [-1,1]){
  check('Rubicon lettering remains visible outside the widened bonnet '+side,hit?.object===witness.object,hit?.distance??null);
  check('projected label retains unit shading normals '+side,unit,unit);
 }
-const report={revision:16,checks:tests.length,pass:true,stationsM:stations,widthsM:widths,tests,referenceStatus:'Original photo-based shape estimates; panel widths are not OEM measurements.'};
+const report={revision:17,checks:tests.length,pass:true,stationsM:stations,widthsM:widths,tests,referenceStatus:'Original photo-based shape estimates; panel widths are not OEM measurements.'};
 fs.writeFileSync(new URL('../docs/wrangler-hood-validation.json',import.meta.url),JSON.stringify(report,null,2)+'\n');
 view.dispose();console.log(JSON.stringify(report));

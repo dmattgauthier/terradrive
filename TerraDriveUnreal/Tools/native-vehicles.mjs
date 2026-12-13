@@ -1,14 +1,15 @@
 import {VEHICLES as BrowserVehicles} from '../../TerraDrive-v1.13/dist/src/vehicles.js';
+import {withStockChassis} from './stock-chassis.mjs';
 // Original ICE Performante, not the later SE hybrid. Dimensions and rated
 // peaks: Lamborghini brochure linked in docs/lighting-tracks-urus.md.
 export const URUS={
  ...BrowserVehicles[2],id:'urus-performante',name:'Lamborghini Urus Performante',brand:'Lamborghini',year:2024,
- trim:'4.0 twin-turbo V8 / 8-speed / steel coils',bodyStyle:'urus',color:'#e7c51b',
+ trim:'4.0 twin-turbo V8 / 8-speed / steel coils',bodyStyle:'urus',color:'#f6ce09',
  powerHP:490000/745.699872,torqueNm:850,torqueLbFt:626.93,
  mass:2250,curbMass:2250,massStatus:'Simulation operating mass estimate; brochure dry mass is 2157 kg',
- length:5.137,width:2.026,height:1.618,wheelbase:3.006,track:1.695,
+ length:5.137,width:2.026,height:1.618,wheelbase:3.006,track:1.695,trackFront:1.695,trackRear:1.718,
  frontWeightFraction:.58,cgHeight:.62,clearance:.158,
- tireSize:'285/40R22',tireWidth:.285,rearTireWidth:.325,tireRadius:.3934,tireType:'road-performance',stockPSI:36,
+ tireSize:'285/40R22',rearTireSize:'325/35R22',tireWidth:.285,rearTireWidth:.325,tireRadius:.3934,tireType:'road-performance',stockPSI:36,
  transmissionName:'8-speed automatic',gears:[4.714,3.143,2.106,1.667,1.285,1,.839,.667],reverseRatio:3.317,finalDrive:3.204,
  lowRatio:1,defaultMode:'AWD',driveModes:['AWD'],frontTorqueFraction:.40,dragCoefficient:.36,
  engine:{idleRPM:750,redlineRPM:6800,peakTorqueRPM:2300,peakPowerRPM:6000,
@@ -46,17 +47,23 @@ const StandardG63=makeG(false);
 // Original native portal variants. Dimensions/output are reference quantities;
 // CG, rates, pressures, portal drop and torque distribution are simulator tuning.
 export const G63={...StandardG63,name:'Mercedes-AMG G 63 4x4 squared',year:2023,gClassVariant:'squared',
- trim:'4.0 V8 / factory portal axles / 22-inch wheels',width:2.10,height:2.250,mass:2965,curbMass:2965,
- massStatus:'Estimated operating mass for the portal-axle variant',track:1.78,trackFront:1.78,trackRear:1.78,
+ trim:'4.0 V8 / factory portal axles / 22-inch wheels',width:2.095,height:2.255,length:4.939,
+ wheelbase:2.872,track:1.764,trackFront:1.764,trackRear:1.758,frontWeightFraction:.55,
+ mass:2865,curbMass:2865,massStatus:'Factory 4x4 squared EU kerb mass including the driver.',
+ // The simple boxes stop at the bumpers. The high spare is in the baked hulls.
+ bodyFrontEndM:2.343-.05*2.872,bodyRearEndM:2.292+.05*2.872,topSpeedMPH:210/1.609344,
  tireSize:'325/55R22',tireRadius:.45815,tireWidth:.325,rearTireWidth:.325,tireType:'mud-terrain',rimDiameterInches:22,
  cgHeight:1.03,clearance:.351,factoryPortalLiftM:.21,
  suspension:{...StandardG63.suspension,travel:.26,restLength:.40,springRate:62000,damping:6800},
  notes:[...StandardG63.notes,'Factory 4x4 squared portal stance; upgraded portal stages reinforce/regear the original drop boxes rather than stack another conversion.'],
- sources:[...StandardG63.sources,'https://www.mercedes-amg.com/en/mercedes-amg-g63-4x4-walkaround']};
+ sources:[...StandardG63.sources,'https://www.mercedes-amg.com/en/mercedes-amg-g63-4x4-walkaround',
+   'https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/mercedes-benz/g-klasse/463-facelift-6/333606/',
+   'https://mbpassion.de/2022/06/alle-technischen-details-zum-mercedes-amg-g-63-4x4%C2%B2/']};
 export const G63SIX={...StandardG63,id:'mercedes-amg-g63-6x6',name:'Mercedes-Benz G 63 AMG 6x6',year:2014,
  bodyStyle:'g63six',gClassVariant:'six',color:'#b5b7aa',trim:'5.5 biturbo V8 / three portal axles / five locks',
  powerHP:400000/745.699872,torqueNm:760,torqueLbFt:760/1.3558179483,mass:3850,curbMass:3850,
- length:5.875,bodyLength:5.875,width:2.185,height:2.326,wheelbase:4.220,track:1.790,trackFront:1.790,trackRear:1.790,
+ // Japanese 2014 specification. Use the rendered hoop top for height.
+ length:5.875,bodyLength:5.875,width:2.110,height:2.326,wheelbase:4.220,track:1.774,trackFront:1.774,trackRear:1.774,
  wheelCount:6,axleCount:3,axleOffsetsM:[2.10,-1.02,-2.12],axleTorqueShares:[.30,.40,.30],
  bodyFrontEndM:2.94,bodyRearEndM:2.935,frontWeightFraction:1.57/3.67,cgHeight:1.06,clearance:.46,
  tireSize:'37x12.5R18',tireRadius:.4699,tireWidth:.3175,rearTireWidth:.3175,tireType:'mud-terrain',rimDiameterInches:18,
@@ -68,8 +75,10 @@ export const G63SIX={...StandardG63,id:'mercedes-amg-g63-6x6',name:'Mercedes-Ben
  notes:['Three driven portal axles and six tire contacts. Rear switch selects both rear cross-axle locks; center switch selects both longitudinal locks, giving five physical lock states through three controls.',
  'Single/dual/quad motor conversion counts are retained. Rear motor output is divided through the tandem driveline; the third axle does not invent additional motors. Individual track pods are unavailable on the tandem chassis.',
  'CG, load shares, final reduction, tire pressures, portal drop and suspension rates are simulation calibration estimates.'],
- sources:['https://media.mercedes-benz.jp/G-63-AMG-6%C3%976%E3%82%92%E9%99%90%E5%AE%9A%E7%99%BA%E5%A3%B2/']};
+ sources:['https://gazoo.com/catalog/maker/MERCEDES_BENZ/GCLASS/199412/10090782/',
+          'https://www.mercedes-benz.jp/news/release/2014/20140425_1.pdf',
+          'https://media.mercedes-benz.jp/G-63-AMG-6%C3%976%E3%82%92%E9%99%90%E5%AE%9A%E7%99%BA%E5%A3%B2/']};
 export const EARTHCRUISER={...EARTHCRUISER_EXP_SPEC,rimDiameterInches:17,bodyFrontEndM:2.70+(.5-EARTHCRUISER_EXP_SPEC.frontWeightFraction)*EARTHCRUISER_EXP_SPEC.wheelbase,bodyRearEndM:3.30-(.5-EARTHCRUISER_EXP_SPEC.frontWeightFraction)*EARTHCRUISER_EXP_SPEC.wheelbase};
 import {GRAVE_DIGGER_SPEC} from './grave-digger.mjs';
 import {SUBARU_22B_SPEC} from './subaru-22b.mjs';
-export const VEHICLES=[...BrowserVehicles.slice(0,4),HUMMER,URUS,EARTHCRUISER,G580,G63,G63SIX,GRAVE_DIGGER_SPEC,SUBARU_22B_SPEC];
+export const VEHICLES=[...BrowserVehicles.slice(0,4),HUMMER,URUS,EARTHCRUISER,G580,G63,G63SIX,GRAVE_DIGGER_SPEC,SUBARU_22B_SPEC].map(withStockChassis);

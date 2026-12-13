@@ -7,7 +7,7 @@ namespace TerraTireProbeValidation {
   struct FMeshEnvelope { double RadiusCM=0,HalfWidthCM=0; };
   bool Load();
   bool Matches(const ATerraVehicle* Vehicle);
-  FMeshEnvelope MeshEnvelope(const ATerraVehicle* Vehicle);
+  FMeshEnvelope MeshEnvelope(const ATerraVehicle* Vehicle,int Wheel);
   TArray<FVector> ActorLocalPoints(const ATerraVehicle* Vehicle);
   struct FGroundWitness {
     float GapCM=0;

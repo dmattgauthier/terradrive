@@ -19,9 +19,9 @@ export function inspectGVariant(view,spec,parts){
  check('finite source positions and normals',bad===0,{vertices,nonfinite:bad});
  check('unit shading normals',nonunit/vertices<.001,{nonunit,normalizedFraction:1-nonunit/vertices});
  check('bounded triangle budget without cab duplication',triangles<(six?450000:460000),{triangles,vertices});
- check('roof and roll bar follow the selected reference envelope within one inch',Math.abs(bounds.max.y-(six?SIX_PICKUP.height:2.250))<.0254,{actualM:bounds.max.y,referenceStatus:'Photo-based variant envelope; not a certified dimension drawing.'});
- check('body length follows the selected reference envelope',Math.abs(size.z-(six?5.875:4.873))<.065,{actualM:size.z,referenceStatus:six?'Variant dimension estimate.':'Retained modern-G donor envelope.'});
- check('mirror envelope is bounded while factory flares span the catalog width',size.x>2.10&&size.x<2.25,{actualM:size.x});
+ check('roof and roll bar follow the selected reference envelope',Math.abs(bounds.max.y-(six?SIX_PICKUP.height:2.255))<(six?.0254:.001),{actualM:bounds.max.y,referenceStatus:'Photo-based variant envelope; not a certified dimension drawing.'});
+ check('body length follows the selected reference envelope',Math.abs(size.z-(six?5.875:4.939))<(six?.065:.001),{actualM:size.z,referenceStatus:six?'Variant dimension estimate.':'4×4² with the factory spare.'});
+ check('mirror envelope matches the fitted variant',six?size.x>2.10&&size.x<2.25:Math.abs(size.x-2.285)<.001,{actualM:size.x});
  check('body uses the actual simulator CG',Math.abs(view.body.position.y+spec.cgHeight)<1e-7,{bodyY:view.body.position.y,cg:spec.cgHeight});
  check('detached wheel assets are centred at their export hubs',view.wheels.length===(six?6:4)&&view.wheels.every(w=>w.root.position.length()<1e-8),{wheelCount:view.wheels.length});
  const tire=new T.Box3().setFromObject(parts.tire).getSize(new T.Vector3()),rim=new T.Box3().setFromObject(parts.rim).getSize(new T.Vector3()),rimR=Number(spec.tireSize.match(/R(\d+)/)[1])*.0254/2;
@@ -36,6 +36,9 @@ export function inspectGVariant(view,spec,parts){
  glass('windshield',[0,1.61+rise,4],[0,0,-1]);
  if(six){
   check('all three axle positions retain the selected 123-inch first wheelbase and 43-inch tandem spacing',spec.axleOffsetsM?.length===3&&Math.abs(spec.axleOffsetsM[0]-spec.axleOffsetsM[1]-3.12)<.001&&Math.abs(spec.axleOffsetsM[1]-spec.axleOffsetsM[2]-1.10)<.001,{axles:spec.axleOffsetsM,referenceStatus:'Variant wheelbase estimates.'});
+  check('2014 Japanese kerb mass, body dimensions and track centres',
+    spec.track===1.774&&spec.trackFront===1.774&&spec.trackRear===1.774&&spec.mass===3850&&
+    spec.width===2.110&&spec.length===5.875&&spec.wheelbase===4.220);
   check('six-wheel geometry uses explicit CG-relative hardpoints',Math.abs(view.body.position.z)<1e-7,{offsetZ:view.body.position.z});
   glass('rear cab window',[0,1.8,-1.25],[0,0,1]);
   for(const z of [-1.85,-2.35]){const h=ray([0,3,z],[0,-1,0]).find(h=>!mat(h).transparent),y=h&&view.body.worldToLocal(h.point.clone()).y;check('cargo bed is open over its bamboo floor '+z,!!h&&y>.95&&y<1.015,{firstSurfaceM:y});}
@@ -73,17 +76,113 @@ export function inspectGVariant(view,spec,parts){
   const clear=c=>c.middleGapM>.05&&c.frontGapM>.05;
   const hoop=view.body.getObjectByName('g63-six-transverse-main-hoop'),hoopBox=localBounds(hoop),hoopTop=hoopBox.max.y;
   check('main hoop reaches above the cab instead of peaking halfway up the bed',hoopTop>SIX_PICKUP.cabRoofY+.025&&hoopTop<SIX_PICKUP.cabRoofY+.10,{cabRoofM:SIX_PICKUP.cabRoofY,hoopTopM:hoopTop});
-  check('main hoop is immediately behind the cab and spans the pickup shoulders',hoopBox.min.z<SIX_PICKUP.cabRearZ-.10&&hoopBox.max.z>SIX_PICKUP.cabRearZ-.25&&hoopBox.max.x-hoopBox.min.x>1.50,{bounds:[hoopBox.min.toArray(),hoopBox.max.toArray()]});
+  check('main hoop is immediately behind the cab and spans the pickup shoulders',hoopBox.max.z<SIX_PICKUP.cabRearZ-.008&&hoopBox.max.z>SIX_PICKUP.cabRearZ-.025&&hoopBox.max.x-hoopBox.min.x>1.50,{bounds:[hoopBox.min.toArray(),hoopBox.max.toArray()]});
   check('native stock envelope includes the new bar and wider fenders',spec.height>=hoopTop-.002&&Math.abs(spec.width-SIX_PICKUP.width)<1e-6,{heightM:spec.height,widthM:spec.width});
   for(const s of [-1,1]){
    const step=view.body.getObjectByName('g63-six-double-cab-step-'+s);
    const stepClearance=longitudinalClearance(localBounds(step));
    check('running board clears both adjacent tire profiles through travel '+s,clear(stepClearance),stepClearance);
    const upright=view.body.getObjectByName('g63-six-hoop-upright-'+s),stay=view.body.getObjectByName('g63-six-rear-stay-'+s),u=localBounds(upright),b=localBounds(stay);
-   check('roll-bar upright mounts to the front bed shoulder '+s,u.min.y<1.50&&u.max.y>2.28&&u.max.z<-.95,{bounds:[u.min.toArray(),u.max.toArray()]});
-   check('rear stay slopes from roof height and turns down to its rear foot '+s,b.min.z< -2.48&&b.max.z> -1.13&&b.max.y>2.27&&b.min.y<1.49,{bounds:[b.min.toArray(),b.max.toArray()]});
+   // Use section centroids for rake. The lowest vertex is on the
+   // leading edge of the inclined cut and depends on tube radius.
+   const section=(o,end=false)=>{
+    const p=o.geometry.attributes.position,n=o.geometry.parameters.radialSegments;
+    const sum=new T.Vector3();
+    for(let i=0;i<n;i++){
+      const point=new T.Vector3().fromBufferAttribute(p,(end?p.count-1-n:0)+i);
+      sum.add(view.body.worldToLocal(o.localToWorld(point)));
+    }
+    return sum.multiplyScalar(1/n);
+   };
+   const foot=section(upright),peak=section(upright,true),aft=section(stay,true);
+   // The ends run inside the rolled wall. The visible tips on the
+   // two profile photographs land about 0.16–0.20 and 0.09–0.11 m
+   // behind the respective hubs. Check both the hidden termination
+   // and the first visible metal on the rendered panel.
+   check('upright rakes forward from the bed shoulder '+s,
+     u.min.y<1.46&&u.max.y>2.28&&u.max.z<SIX_PICKUP.cabRearZ-.006&&
+     peak.z-foot.z>.28&&peak.z-foot.z<.34,{foot:foot.toArray(),peak:peak.toArray()});
+   check('long stay returns to the shoulder over the last hub '+s,
+     b.max.z> -1.02&&b.max.y>2.27&&b.min.y<1.46&&Math.abs(aft.y-foot.y)<.012&&
+     aft.z<foot.z-.94&&aft.z>foot.z-1.02,
+     {bounds:[b.min.toArray(),b.max.toArray()],aft:aft.toArray()});
+   const sideSkin=view.body.getObjectByName('g63-six-scalloped-bed-side-'+s);
+   for(const [pipe,axleIndex,tip,offset] of [[upright,1,foot,.19],[stay,2,aft,.095]]){
+     const positions=pipe.geometry.attributes.position,axle=spec.axleOffsetsM[axleIndex];
+     let hidden=0,cut=0;
+     for(let i=0;i<positions.count;i++){
+       const p=view.body.worldToLocal(pipe.localToWorld(new T.Vector3().fromBufferAttribute(positions,i)));
+       if(p.y>tip.y+.03)continue;
+       cut++;
+       const probe=new T.Raycaster(view.body.localToWorld(new T.Vector3(s*1.2,p.y,p.z)),
+         new T.Vector3(-s,0,0).transformDirection(view.body.matrixWorld));
+       const h=probe.intersectObject(sideSkin,false)[0];
+       const x=s*p.x;
+       if(h&&x>.889&&x<s*view.body.worldToLocal(h.point.clone()).x-.002)hidden++;
+     }
+     check('all lower cut vertices lie inside the double skin '+s+' / '+axleIndex,
+       hidden===cut&&cut>=16,{hidden,cut});
+     const z0=axle-offset;
+     const widths=[];
+     let first;
+     for(const y of [1.470,1.495,1.520,1.565,1.620]){
+       let n=0;
+       for(let j=-20;j<=38;j++){
+         const z=z0+j*.004;
+         const probe=new T.Raycaster(view.body.localToWorld(new T.Vector3(s*1.2,y,z)),
+           new T.Vector3(-s,0,0).transformDirection(view.body.matrixWorld));
+         const h=probe.intersectObjects([pipe,sideSkin],false)[0];
+         if(h?.object===pipe){
+           if(!first)first=view.body.worldToLocal(h.point.clone());
+           n++;
+         }
+       }
+       widths.push(n*.004);
+     }
+     check('tapered foot enters the upper shoulder just behind the hub '+s+' / '+axleIndex,
+       first&&Math.abs(first.z-z0)<.052&&first.y>1.47&&first.y<1.54&&
+       widths[0]===0&&widths[2]>0&&widths[2]<widths[3]&&widths[3]<=widths[4]&&
+       widths[4]>.054&&widths[4]<.084,
+       {axle,first:first?.toArray(),widths});
+   }
    check('stainless bar is explicitly structural for rollover collision '+s,upright.material.userData.nativeRole==='structural'&&stay.material.userData.nativeRole==='structural',{});
+   for(let j=0;j<2;j++){
+    const label=s+'-'+j,tank=view.body.getObjectByName('g63-six-accumulator-'+label);
+    const b=localBounds(tank),mid=b.getCenter(new T.Vector3()),geo=tank.geometry;
+    // Integrate actual triangles about the tank centre. The 4 mm ports
+    // beneath the unions change the result by less than 0.004 litre.
+    const vertex=k=>view.body.worldToLocal(tank.localToWorld(
+      new T.Vector3().fromBufferAttribute(geo.attributes.position,geo.index.getX(k)))).sub(mid);
+    let litres=0;
+    for(let k=0;k<geo.index.count;k+=3)litres+=vertex(k).dot(vertex(k+1).cross(vertex(k+2)))*1000/6;
+    const belts=view.body.getObjectsByProperty('name','g63-six-tank-strap-'+label);
+    for(const band of belts)b.union(localBounds(band));
+    const clear=b.min.y-2*spec.tireRadius-.145;
+    const hit=ray([mid.x,1.104,mid.z],[0,1,0])[0];
+    const roof=ray([mid.x,b.max.y+.001,mid.z],[0,1,0])[0];
+    check('formed 20 L air vessel and two bands fit between the tire at bump and the tub '+label,
+      Math.abs(litres-20)<.05&&belts.length===2&&clear>.029&&hit?.object===tank&&
+      roof?.object.name==='g63-six-tandem-wheel-ceiling-'+s&&roof.distance>.010&&roof.distance<.024,
+      {litres,belts:belts.length,clearanceAt145mmBumpM:clear,below:hit?.object.name,above:roof?.object.name,headroomM:roof?.distance});
+   }
+   for(const [j,hub]of spec.axleOffsetsM.entries()){
+    const label=s+'-'+j;
+    const item=view.body.getObjectByName('g63-six-damper-reservoir-'+label);
+    const b=localBounds(item),c=b.getCenter(new T.Vector3());
+    const hit=ray([s*1.38,c.y,c.z],[-s,0,0])[0];
+    const gap=spec.track*.5-spec.tireWidth*.5-Math.max(Math.abs(b.min.x),Math.abs(b.max.x));
+    const hose=view.body.getObjectByName('g63-six-damper-hose-'+label);
+    const gapToEye=hose.geometry.parameters.path.getPoint(1).distanceTo(
+      new T.Vector3(s*(j?.638:.560),1.0199,hub+(j?.019:-.058)));
+    check('external damper reservoir is visible through the wheel opening and plumbed to the eye '+label,
+      hit?.object===item&&Math.abs(c.z-hub)<.10&&b.max.z-b.min.z>.228&&gap>.042&&gapToEye<.0015,
+      {firstHit:hit?.object.name,reservoir:c.toArray(),gap,gapToEye});
+   }
    const tandem=view.body.getObjectByName('g63-six-carbon-tandem-arch-outer-'+s),t=localBounds(tandem);
+   const flare=s>0?t.max.x:-t.min.x;
+   check('tandem flare reaches the published width over the nominal tire '+s,
+    Math.abs(flare-1.055)<.0005&&flare>spec.track/2+spec.tireWidth/2,
+    {flare,tireEdge:spec.track/2+spec.tireWidth/2});
    check('one joined rear fender spans both actual tandem tire centres '+s,t.min.z<spec.axleOffsetsM[2]-.55&&t.max.z>spec.axleOffsetsM[1]+.55,{fenderZM:[t.min.z,t.max.z],axleZM:spec.axleOffsetsM.slice(1)});
    let oldPaint=0,openingProbes=0;
    for(let z=1.54;z<=2.60;z+=.04){
@@ -129,14 +228,16 @@ export function inspectGVariant(view,spec,parts){
   }
   armor.removeFromParent();armor.traverse(o=>o.geometry?.dispose());
  }else{
-  check('squared conversion retains the 113.8-inch wheelbase',Math.abs(spec.wheelbase-2.89)<1e-6,{wheelbaseM:spec.wheelbase});
+  check('portal axle stations and track centers match the 4×4²',spec.wheelbase===2.872&&spec.trackFront===1.764&&spec.trackRear===1.758,{wheelbaseM:spec.wheelbase});
+  check('portal curb mass and front load share',spec.mass===2865&&spec.frontWeightFraction===.55);
+  check('portal spec includes the spare and excludes mirror width',spec.length===4.939&&spec.height===2.255&&spec.width===2.095);
   check('newer 4x4 squared uses 22-inch wheels with 325/55 tires',spec.tireSize==='325/55R22'&&spec.rimDiameterInches===22,{tireSize:spec.tireSize});
   check('squared has four wide carbon arch faces',names.filter(n=>n.startsWith('g63-squared-carbon-extension-outer-')).length===4,{});
   const top=view.body.getObjectByName('g63-squared-formed-roof-spoiler'),topSize=new T.Box3().setFromObject(top).getSize(new T.Vector3());
   const faceAt=x=>ray([x,2.232,2.85],[0,0,-1]).find(h=>h.object.name==='g63-squared-roof-spoiler-front-return');
   check('formed roof spoiler connects both real aperture recesses',topSize.x>1.60&&topSize.z>.39&&!!faceAt(0)&&!faceAt(.574)&&!faceAt(-.574)&&
     names.filter(n=>n.startsWith('g63-squared-roof-carbon-light-housing-')).length===2,{spoilerWidthM:topSize.x,spoilerDepthM:topSize.z});
-  for(const s of [-1,1])for(const axle of [-1.445,1.445]){
+  for(const s of [-1,1])for(const axle of [-1.436,1.436]){
    const wall=view.body.getObjectByName('g63-squared-carbon-extension-tub-inboard-wall-'+s+'-'+axle);
    let screened=0;
    for(const dz of [-.30,0,.30])for(const y of [.78,.94,1.04]){
@@ -148,10 +249,15 @@ export function inspectGVariant(view,spec,parts){
     // as well. It must sit inboard of the swept tire and face the wheel.
     if(hit&&s*view.body.worldToLocal(hit.point.clone()).x<.40&&s*hit.face.normal.x>.94)screened++;
    }
+   const arch=view.body.getObjectByName('g63-squared-carbon-extension-outer-'+s+'-'+axle);
+   const bounds3=new T.Box3().setFromObject(arch);
+   const lip=s>0?bounds3.max.x:-bounds3.min.x;
+   check('carbon lip at factory width and axle station '+s+'/'+axle,
+     Math.abs(lip-1.0475)<.0005&&Math.abs(bounds3.getCenter(new T.Vector3()).z-view.body.position.z-axle)<.0005);
    check('4×4² dark tub screens the far side behind tire '+s+'/'+axle,screened===9,{screened});
   }
-  const frontArch=view.body.getObjectByName('g63-squared-carbon-extension-outer-1-1.445').geometry.attributes.position;
-  const lipGap=Math.min(...Array.from({length:frontArch.count},(_,i)=>Math.abs(frontArch.getZ(i)-1.445)<.05?frontArch.getY(i)-2*spec.tireRadius:Infinity));
+  const frontArch=view.body.getObjectByName('g63-squared-carbon-extension-outer-1-1.436').geometry.attributes.position;
+  const lipGap=Math.min(...Array.from({length:frontArch.count},(_,i)=>Math.abs(frontArch.getZ(i)-1.436)<.05?frontArch.getY(i)-2*spec.tireRadius:Infinity));
   check('4×4² fender crown follows the taller stock tire with a bounded opening',lipGap>.17&&lipGap<.22,{radialClearanceM:lipGap});
   const spare=view.body.getObjectByName('g63-squared-exposed-spare'),box=spare&&new T.Box3().setFromObject(spare).getSize(new T.Vector3());
   check('exposed spare is round and matches the larger tires',!!box&&Math.abs(box.x-box.y)<.002&&Math.abs(box.x/2-spec.tireRadius)<.003,{diametersM:box?.toArray()});
@@ -186,7 +292,7 @@ export function inspectGVariant(view,spec,parts){
  check('front and rear fender exteriors are explicit closed surfaces',archNames.length===4,{faces:archNames.length,joinedTandem:six});
  for(const name of archNames){const o=view.body.getObjectByName(name),n=o.geometry.attributes.normal,mid=Math.floor(n.count/2),s=name.includes('outer--1')?-1:1;check('fender exterior faces out '+name,n.getX(mid)*s>.9,{normal:[n.getX(mid),n.getY(mid),n.getZ(mid)]});}
  check('brake and reverse remain distinct exported dynamic materials',view.materials.red!==view.materials.reverse&&names.some(n=>n.includes('rear-brake-lamp'))||(!six&&view.materials.red!==view.materials.reverse),{});
- return{vehicle:spec.name,id:spec.id,style:spec.bodyStyle,checks:tests.length,pass:true,sourceOnly:true,geometry:{vertices,triangles,bounds:[bounds.min.toArray(),bounds.max.toArray()]},tests,limitations:['Original photographic reconstruction, not manufacturer CAD or production-game scan.','Variant dimension and axle envelopes are reference estimates; a first-party dimension sheet was not inspectable.','Native collision, six-wheel behavior and rendering require separate integration verification.']};
+ return{vehicle:spec.name,id:spec.id,style:spec.bodyStyle,checks:tests.length,pass:true,sourceOnly:true,geometry:{vertices,triangles,bounds:[bounds.min.toArray(),bounds.max.toArray()]},tests,limitations:['Original photographic reconstruction, not manufacturer CAD or production-game scan.',six?'Reference height includes the visible hoop. The intermediate tandem position is a photo-based estimate.':'Commercial 4×4² dimensions can vary with market and equipment.','Native collision, six-wheel behavior and rendering require separate integration verification.']};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href){
  const rows=[];for(const s of VEHICLES.filter(portalStyle)){const {view,parts}=prepareNativeVehicle(s);try{rows.push(inspectGVariant(view,s,parts));}finally{view.dispose();}}

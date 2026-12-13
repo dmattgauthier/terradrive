@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import assert from 'node:assert/strict';
+import {axleTrackM} from './stock-chassis.mjs';
 import {resizeTireObj,tireDiameterInches} from './tire-size-geometry.mjs';
 import {makeWheelhouseBody} from './tire-wheelhouse.mjs';
 import {beginSourceExport,publishSourceExport,verifySourceExport} from './source-export-state.mjs';
@@ -12,7 +13,7 @@ import {readCachedJson} from './read-cached-json.mjs';
 const rootDefault=path.resolve(import.meta.dirname,'..');
 // Capture the generator version when its modules load, before a long export starts.
 const generator=crypto.createHash('sha256');
-for(const file of [import.meta.filename,path.join(import.meta.dirname,'tire-wheelhouse.mjs'),path.join(import.meta.dirname,'tire-size-geometry.mjs')]){
+for(const file of [import.meta.filename,path.join(import.meta.dirname,'stock-chassis.mjs'),path.join(import.meta.dirname,'tire-wheelhouse.mjs'),path.join(import.meta.dirname,'tire-size-geometry.mjs')]){
  generator.update(fs.readFileSync(file));
 }
 const version=generator.digest('hex');
@@ -59,7 +60,8 @@ export function deriveTireFits(spec){
 
 export function bumpTravel(spec,fit,axle,stage){
  const travel=spec.suspension[axle?'travelRear':'travelFront']??spec.suspension.travel;
- return Math.min(axle?fit.maximumBumpRearM:fit.maximumBumpFrontM,Math.max(.055,travel*.58+stage*.07*.45));
+ const stock=(axle?spec.suspension.bumpRearM:spec.suspension.bumpFrontM)??travel*.58;
+ return Math.min(axle?fit.maximumBumpRearM:fit.maximumBumpFrontM,Math.max(.055,stock+stage*.07*.45));
 }
 
 export function outerHalfWidth(spec,fit,axle){
@@ -71,6 +73,8 @@ export function outerHalfWidth(spec,fit,axle){
 function chassisPoses(spec,fit,axle,side){
  const span=fit.axleOffsetsM.length===3?fit.axleOffsetsM[0]-(fit.axleOffsetsM[1]+fit.axleOffsetsM[2])*.5:spec.wheelbase;
  const front=(fit.maximumSteeringDegrees+2)*deg;
+ // Allow extra steering margin for oversized Hummer tires. The fit check
+ // independently sweeps the narrower production ratio in the catalogue.
  const rear=front*(spec.bodyStyle==='hummer'?-.25:spec.bodyStyle==='urus'?-.12:0);
  const axleSteer=axle?rear:front,otherSteer=axle?front:rear;
  const curvature=(Math.tan(axleSteer)-Math.tan(otherSteer))/(axle?-span:span);
@@ -79,8 +83,9 @@ function chassisPoses(spec,fit,axle,side){
  }));
  const poses=[];
  for(let wheels=0;wheels<=3;wheels++){
-  const track=spec.track+fit.trackExtraM+wheels*.035;
-  const maxAngle=Math.atan(Math.abs(Math.tan(axleSteer))/Math.max(.35,1-track*.5*Math.abs(curvature)));
+  const track=axleTrackM(spec,axle)+fit.trackExtraM+wheels*.035;
+  const automatic=Math.atan(Math.abs(Math.tan(axleSteer))/Math.max(.35,1-track*.5*Math.abs(curvature)));
+  const maxAngle=axle&&spec.bodyStyle==='hummer'?Math.max(automatic,11*deg):automatic;
   const angleCount=Math.max(1,Math.ceil(maxAngle/(2*deg)));
   for(let step=-angleCount;step<=angleCount;step++){
    const a=maxAngle*step/angleCount;
@@ -147,15 +152,18 @@ export async function bakeTireFits(root,manifest){
  }
  for(const spec of manifest.vehicles){
   const fits=deriveTireFits(spec),base=assetMap.get(spec.asset+'_tire');
+  const rear=spec.rearTireSize?assetMap.get(spec.asset+'_rear_tire'):null;
+  if(spec.rearTireSize&&!rear)throw Error('Missing rear tire '+spec.id);
   spec.tireFits=fits;
   if(!fits.length)continue;
   const body=assetMap.get(spec.asset+'_body');
   const bead=Number(spec.tireSize.match(/R(\d+)/)[1])*.0254*.5*.97*100;
   const geometryInputs=[spec.cgHeight,spec.wheelbase,spec.track,spec.bodyStyle,spec.tireRadius,spec.tireWidth,
    spec.rearTireWidth??spec.tireWidth,spec.suspension.travelFront??spec.suspension.travel,
-   spec.suspension.travelRear??spec.suspension.travel,bead];
+   spec.suspension.travelRear??spec.suspension.travel,spec.suspension.bumpFrontM,spec.suspension.bumpRearM,
+   spec.trackFront,spec.trackRear,bead];
   const prior=previous?.version===version?previous.vehicles.find(v=>v.id===spec.id&&v.bodySha256===body.sha256&&
-   v.stockTireSha256===base.sha256&&v.liner===liner.id&&JSON.stringify(v.tireFits)===JSON.stringify(fits)&&
+   v.stockTireSha256===base.sha256&&v.rearTireSha256===rear?.sha256&&v.liner===liner.id&&JSON.stringify(v.tireFits)===JSON.stringify(fits)&&
    JSON.stringify(v.geometryInputs)===JSON.stringify(geometryInputs)):null;
   const cacheValid=asset=>{
    if(!asset)return false;
@@ -176,19 +184,21 @@ export async function bakeTireFits(root,manifest){
    geometry.push({name,...result});
    variants.push({name,slots:result.slots,sha256:result.sha256});
   }
-  let tire=null;
-  for(const fit of fits){
-   const name=spec.asset+'_tire_size'+fit.stage+'_0';
-   const cached=prior?.variants.find(v=>v.name===name);
-   if(cacheValid(cached))variants.push(cached);
-   else{
-    tire??=fs.readFileSync(path.join(out,base.name+'.obj'),'utf8');
-    const obj=resizeTireObj(tire,spec.tireRadius*100,fit.diameterInches*1.27,bead);
-    variants.push(makeAsset(out,name,obj,base.slots));
+  for(const mold of rear?[base,rear]:[base]){
+   let tire=null;
+   for(const fit of fits){
+    const name=mold.name+'_size'+fit.stage+'_0';
+    const cached=prior?.variants.find(v=>v.name===name);
+    if(cacheValid(cached))variants.push(cached);
+    else{
+     tire??=fs.readFileSync(path.join(out,mold.name+'.obj'),'utf8').split('\n# factory size\n',1)[0];
+     const obj=resizeTireObj(tire,spec.tireRadius*100,fit.diameterInches*1.27,bead);
+     variants.push(makeAsset(out,name,obj,mold.slots));
+    }
    }
   }
   manifest.assets.push(...variants);
-  results.push({id:spec.id,bodySha256:body.sha256,stockTireSha256:base.sha256,liner:liner.id,geometryInputs,geometry,tireFits:fits,variants});
+  results.push({id:spec.id,bodySha256:body.sha256,stockTireSha256:base.sha256,rearTireSha256:rear?.sha256,liner:liner.id,geometryInputs,geometry,tireFits:fits,variants});
   console.log(JSON.stringify({tireFit:spec.id,sizes:fits.map(f=>[f.diameterInches,f.minimumSuspensionStage]),cutFaces:geometry.map(body=>body.cutFaces)}));
  }
  const report={version,method:'Full bump, steering and tread-width envelopes cut into opaque coachwork; stock and trimmed meshes remain distinct',vehicles:results};

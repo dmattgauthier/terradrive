@@ -17,7 +17,7 @@ void ATerraVehicle::UpdateSpray(float Dt) {
     SprayBudget[I]+=Dt*R.Rate;const int Count=FMath::FloorToInt(SprayBudget[I]);SprayBudget[I]-=Count;
     for(int J=0;J<Count&&Parcels.Num()<900;++J){
       FRandomStream Random(++SpraySequence*196613u+I*977u);
-      FTerraParcel P;P.Kind=R.Kind;
+      FTerraParcel P;P.Kind=R.Kind;P.Surface=W.Ground.Surface;
       // A loose matrix includes fine grains and occasional gravel/clods. A
       // rigid boulder itself never erodes or emits chips.
       const float Mix=Random.FRand();
@@ -39,6 +39,7 @@ void ATerraVehicle::UpdateSpray(float Dt) {
       const float Fan=Random.FRandRange(-1,1),Release=Random.FRandRange(.5f,1.4f);
       P.V=(-Forward*Sign*R.Launch*Release+Side*(Fan*R.Fan*R.Launch-W.LateralSpeed*.25f)+Normal*(R.Up*R.Launch*Random.FRandRange(.45f,1.4f)))*100;
       P.V+=W.PointVelocity*35.f;
+      CoatFromWheel(I,P,Fan,Release);
       Parcels.Add(P);++SprayEmitted;++SprayKindEmitted[P.Kind];
     }
   }
@@ -70,7 +71,10 @@ void ATerraVehicle::UpdateSpray(float Dt) {
       // the detailed body and trace once per parcel, not every 1/120 step.
       FHitResult Hit;FCollisionQueryParams Query;Query.bTraceComplex=true;
       const FBox Bounds=Body->Bounds.GetBox().ExpandBy(P.Radius);
-      if(P.Age>.12f&&FMath::LineBoxIntersection(Bounds,FrameStart,P.P,P.P-FrameStart)&&Body->LineTraceComponent(Hit,FrameStart,P.P,Query))Dead=true;
+      if(P.Age>.12f&&FMath::LineBoxIntersection(Bounds,FrameStart,P.P,P.P-FrameStart)&&Body->LineTraceComponent(Hit,FrameStart,P.P,Query)){
+        CoatAtImpact(P,Hit.ImpactPoint,Hit.ImpactNormal);
+        Dead=true;
+      }
       Query.AddIgnoredActor(this);
       if(!Dead&&GetWorld()->LineTraceSingleByChannel(Hit,FrameStart,P.P,ECC_Visibility,Query))Dead=true;
     }
@@ -91,4 +95,5 @@ void ATerraVehicle::UpdateSpray(float Dt) {
     }
     M->MarkRenderStateDirty();
   }
+  UpdateCoachworkWeather(Dt);
 }

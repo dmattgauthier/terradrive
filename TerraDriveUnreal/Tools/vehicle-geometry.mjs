@@ -114,7 +114,7 @@ function interpolate(stations, z, index) {
 /** Crowned bonnet/deck and gently convex side panels, with real open wheel wells. */
 function lowerShell(parent, material, stations, wheelbase, wheelRadius, bottom, wheelY, crown = 0.028, bulge = 0.025, shoulder = 0.055, options = {}) {
   const firstChild = parent.children.length;
-  const minZ = stations[0][0], maxZ = stations[stations.length - 1][0], segments = Math.ceil((maxZ - minZ) / 0.04);
+  const minZ = stations[0][0], maxZ = stations[stations.length - 1][0], segments = Math.ceil((maxZ - minZ) / (options.step??.04));
   const topSection = (rear, front, side = 0) => {
     if (front - rear < .001) return;
     surface(parent, material, side ? 5 : 22, Math.max(2, Math.ceil((front - rear) / .04)), (u, v) => {
@@ -131,12 +131,14 @@ function lowerShell(parent, material, stations, wheelbase, wheelRadius, bottom, 
     const z = THREE.MathUtils.lerp(minZ, maxZ, u), a = v * Math.PI / 2, width = interpolate(stations, z, 1), y = interpolate(stations, z, 2);
     return [side * (width - shoulder + Math.sin(a) * shoulder), y - shoulder + Math.cos(a) * shoulder, z];
   }, side < 0);
-  for (const side of [-1, 1]) surface(parent, material, segments, 10, (u, v) => {
+  for (const side of [-1, 1]) surface(parent, material, segments, options.sideRows??10, (u, v) => {
     const z = THREE.MathUtils.lerp(minZ, maxZ, u), top = interpolate(stations, z, 2) - shoulder, width = interpolate(stations, z, 1);
     let low = bottom;
     for (const axle of [-wheelbase / 2, wheelbase / 2]) {
       const dz = z - axle;
-      if (Math.abs(dz) < wheelRadius) low = Math.max(low, wheelY + Math.sqrt(Math.max(0, wheelRadius * wheelRadius - dz * dz)));
+      if (Math.abs(dz) < wheelRadius) low = Math.max(low, wheelY + (options.archHeight
+        ? options.archHeight*Math.sqrt(Math.max(0,1-(dz/wheelRadius)**2))
+        : Math.sqrt(Math.max(0,wheelRadius*wheelRadius-dz*dz))));
     }
     low = Math.min(top - 0.012, low);
     const y = THREE.MathUtils.lerp(low, top, v), physicalHeight = clamp((y - bottom) / (top - bottom), 0, 1);
@@ -159,8 +161,12 @@ function lowerShell(parent, material, stations, wheelbase, wheelRadius, bottom, 
   return parent.children.slice(firstChild);
 }
 
+function reverseWinding(geometry){
+  const ids=geometry.index.array;
+  for(let i=0;i<ids.length;i+=3)[ids[i+1],ids[i+2]]=[ids[i+2],ids[i+1]];
+}
 /** A shaped fascia with actual apertures, sampled onto its curved exterior. */
-function perforatedFace(parent, material, outline, apertures, sample, maxEdge = .06) {
+function perforatedFace(parent, material, outline, apertures, sample, maxEdge = .06, flip = false) {
   const shape = new THREE.Shape();
   outline.forEach(([x,y],i) => i ? shape.lineTo(x,y) : shape.moveTo(x,y)); shape.closePath();
   for (const aperture of apertures) {
@@ -168,6 +174,7 @@ function perforatedFace(parent, material, outline, apertures, sample, maxEdge = 
   }
   let geometry = new THREE.ShapeGeometry(shape,8);
   geometry = subdivideBendRegions(geometry,-Infinity,maxEdge);
+  if(flip)reverseWinding(geometry);
   const p=geometry.attributes.position;
   for(let i=0;i<p.count;i++){const point=sample(p.getX(i),p.getY(i));p.setXYZ(i,...point);}
   geometry.computeVertexNormals(); return finish(new THREE.Mesh(geometry,material),parent);
@@ -358,17 +365,64 @@ function roundedOutline(points, radius = 0.065, steps = 5) {
   }
   return output;
 }
+// Symmetric front glazing with a compound bow. A radial fan puts an
+// abrupt ridge from the centre of a rectangular screen to every corner.
+// Span the actual rounded returns with horizontal rows and draw the
+// ceramic band on the very same surface.
+function pressedScreen(parent,material,inner,normal,bow){
+  const side=inner.filter(p=>p[0]>0).sort((a,b)=>a[1]-b[1]);
+  if(side.length!==12||normal.z<.1)throw Error('Expected a rounded four-corner windscreen');
+  const [x0,y0,z0]=side[0],[x1,y1,z1]=side.at(-1);
+  const height=Math.hypot(y1-y0,z1-z0),interp=THREE.MathUtils.lerp;
+  const halfAt=t=>{
+    const y=interp(y0,y1,t);
+    for(let i=1;i<side.length;i++){
+      const a=side[i-1],b=side[i];
+      if(y<=b[1])return interp(a[0],b[0],(y-a[1])/(b[1]-a[1]));
+    }
+    return x1;
+  };
+  const map=(u,t,d=0)=>{
+    const w=u*2-1,x=w*halfAt(t);
+    const z=bow*(1-w*w)*4*t*(1-t)+d;
+    return [x,interp(y0,y1,t)+normal.y*z,interp(z0,z1,t)+normal.z*z];
+  };
+  const rows=[0];
+  for(let i=1;i<side.length;i++){
+    const start=rows.at(-1),end=(side[i][1]-y0)/(y1-y0);
+    const steps=Math.ceil((end-start)*height/.024);
+    for(let j=1;j<=steps;j++)rows.push(interp(start,end,j/steps));
+  }
+  const nv=rows.length-1;
+  const hAt=v=>{
+    const j=Math.min(nv-1,Math.floor(v*nv));
+    return interp(rows[j],rows[j+1],v*nv-j);
+  };
+  const du=.016/(x0+x1),dv=.016/height;
+  for(const end of [0,1]){
+    const sign=end?-1:1;
+    surface(parent,glazingFrit,2,nv,(u,v)=>map(end+u*du*sign,hAt(v),.001),!!end)
+      .name='ceramic-glazing-perimeter';
+    surface(parent,glazingFrit,64,6,(u,v)=>map(du+u*(1-2*du),end+v*dv*sign,.001),!!end)
+      .name='ceramic-glazing-perimeter';
+  }
+  return surface(parent,material,64,nv,(u,v)=>map(u,hAt(v)));
+}
+
 function windowPanel(parent, materials, points, inset = 0.035, radius = 0.065, options = {}) {
   inset*=.72;
   const outline = roundedOutline(points, radius), center = outline.reduce((a, p) => a.add(v3(...p)), new THREE.Vector3()).multiplyScalar(1 / outline.length);
+  // The two sides of a body are mirrored. Orient seal, ceramic mask and
+  // glass together so only the inside liner faces the occupant.
+  const normal = new THREE.Vector3();
+  for(let i=0;i<outline.length;i++)normal.add(v3(...outline[i]).sub(center).cross(v3(...outline[(i+1)%outline.length]).sub(center)));
+  normal.normalize();
+  const outside=options.outward?v3(...options.outward):v3(center.x,0,center.z);
+  if(normal.dot(outside)<0){outline.reverse();normal.negate();}
   const inner = outline.map(p => v3(...p).lerp(center, inset).toArray()), vertices = [...outline, ...inner], ids = [];
   for (let i = 0; i < outline.length; i++) { const j = (i + 1) % outline.length; ids.push(i, j, i + outline.length, j, j + outline.length, i + outline.length); }
   const seal = new THREE.BufferGeometry(); seal.setAttribute('position', new THREE.Float32BufferAttribute(vertices.flat(), 3)); seal.setIndex(ids); seal.computeVertexNormals();
   finish(new THREE.Mesh(seal, materials.black), parent);
-  const normal = new THREE.Vector3();
-  for (let i = 0; i < inner.length; i++) normal.add(v3(...inner[i]).sub(center).cross(v3(...inner[(i + 1) % inner.length]).sub(center)));
-  normal.normalize();
-  if (normal.dot(new THREE.Vector3(center.x, 0, center.z)) < 0) normal.negate();
   // A real glazing flange has depth and an inward-facing dark return. The
   // former single painted ring exposed body color through the opposite glass.
   if(materials.glass.userData.vehicleGlass){
@@ -377,10 +431,11 @@ function windowPanel(parent, materials, points, inset = 0.035, radius = 0.065, o
     for(let i=0;i<inner.length;i++){const j=(i+1)%inner.length,k=inner.length;returnIds.push(i,i+k,j,j,i+k,j+k);}
     const reveal=new THREE.BufferGeometry();reveal.setAttribute('position',new THREE.Float32BufferAttribute(returnPos,3));reveal.setIndex(returnIds);reveal.computeVertexNormals();
     finish(new THREE.Mesh(reveal,trim),parent).name='glazing-inset-flange';
-    const liner=seal.clone();liner.translate(-normal.x*depth,-normal.y*depth,-normal.z*depth);
+    const liner=seal.clone();reverseWinding(liner);liner.computeVertexNormals();liner.translate(-normal.x*depth,-normal.y*depth,-normal.z*depth);
     finish(new THREE.Mesh(liner,trim),parent).name='inner-window-trim';
   }
   const bulge = options.bow ?? (Math.abs(normal.x) < .45 ? (materials.glass.userData.endGlassBow ?? .020) : .006), rings = 12, count = inner.length;
+  if(options.compound)return pressedScreen(parent,materials.glass,inner,normal,bulge);
   const positions = center.clone().addScaledVector(normal, bulge).toArray(), normals = normal.toArray(), indices = [], uvs = [.5, .5];
   for (let ring = 1; ring <= rings; ring++) for (let i = 0; i < count; i++) {
     const r = ring / rings, edge = v3(...inner[i]), radial = edge.clone().sub(center);
@@ -463,6 +518,6 @@ export function mergeStaticMeshes(group, predicate = () => true) {
   }
 }
 
-const VEHICLE_GEOMETRY = { THREE, UP, X_AXIS, clamp, v3, finish, box, roundedBox, roofCap, cylinder, panel, polygon, surface, interpolate, lowerShell, perforatedFace, recessedOpening, sweptBumper, subdivideBendRegions, roundBodyEnds, roundRoofShoulders, frontSkinProjector, polylineTube, curvedLine, roundedOutline, windowPanel, ellipseRing, profile, line, archPoints, sideText, frontText };
+const VEHICLE_GEOMETRY = { THREE, UP, X_AXIS, clamp, v3, finish, box, roundedBox, roofCap, cylinder, panel, polygon, surface, interpolate, lowerShell, reverseWinding, perforatedFace, recessedOpening, sweptBumper, subdivideBendRegions, roundBodyEnds, roundRoofShoulders, frontSkinProjector, polylineTube, curvedLine, roundedOutline, windowPanel, ellipseRing, profile, line, archPoints, sideText, frontText };
 export {VEHICLE_GEOMETRY as nativeGeometry};
 

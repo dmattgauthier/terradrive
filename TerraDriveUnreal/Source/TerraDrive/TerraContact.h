@@ -166,4 +166,70 @@ inline float CombinedAxleOmega(float freeOmega,float c0,float c1,float v0,float 
         if(omega+reaction(omega)*radius*dt/inertia>free)hi=omega;else lo=omega;}
     return (lo+hi)*.5f;
 }
+
+// An open differential sends equal torque to the half shafts. A brake on the
+// input shaft can arrest their mean, but cannot arrest their difference.
+// All torques here are already referred to the wheels.
+struct PinionContact {
+    float FreeOmega, Stiffness, Speed, Limit, LateralFraction, PassiveDrag;
+};
+struct PinionSolution {
+    float OmegaA, OmegaB;
+    float CommonBrakeNm;  // signed torque subtracted at EACH wheel
+};
+inline PinionSolution OpenPinionBrake(const PinionContact& a,const PinionContact& b,
+                                      float radius,float dt,float inertia,float axleBrakeNm) {
+    const float capacity=.5f*std::max(0.f,axleBrakeNm);
+    auto rolling=[&](const PinionContact& wheel,float torque) {
+        return CombinedWheelOmega(wheel.FreeOmega-torque*dt/inertia,wheel.Stiffness,
+            wheel.Speed,radius,dt,inertia,wheel.Limit,wheel.LateralFraction,wheel.PassiveDrag);
+    };
+    if(capacity==0)return {rolling(a,0),rolling(b,0),0};
+
+    // First try a stationary carrier, reflecting B's speed and contact force
+    // into the differential coordinate. The brake does no work in this mode.
+    const float relative=CombinedAxleOmega(.5f*(a.FreeOmega-b.FreeOmega),
+        a.Stiffness,b.Stiffness,a.Speed,-b.Speed,a.Limit,b.Limit,
+        a.LateralFraction,b.LateralFraction,radius,dt,2*inertia,a.PassiveDrag+b.PassiveDrag);
+    auto needed=[&](const PinionContact& wheel,float omega) {
+        return (wheel.FreeOmega-omega)*(inertia/dt)-radius*CombinedLongitudinal(omega,
+            wheel.Stiffness,wheel.Speed,radius,wheel.Limit,wheel.LateralFraction);
+    };
+    const float ta=needed(a,relative),tb=needed(b,-relative);
+    float common;
+    if(relative==0) {
+        // Both tires can stick. Each passive resistance may take either sign.
+        // Select the torque nearest zero in their shared interval.
+        const float lo=std::max(ta-a.PassiveDrag,tb-b.PassiveDrag);
+        const float hi=std::min(ta+a.PassiveDrag,tb+b.PassiveDrag);
+        common=lo>0?lo:std::min(0.f,hi);
+    }else{
+        common=.5f*(ta+tb-std::copysign(a.PassiveDrag,relative)
+                         -std::copysign(b.PassiveDrag,-relative));
+    }
+    if(std::abs(common)<=capacity)return {relative,-relative,common};
+    // Outside the hold interval, monotonicity fixes the carrier sign. Both
+    // halves see the same saturated torque even if one wheel is in the air.
+    const float applied=std::copysign(capacity,common);
+    return {rolling(a,applied),rolling(b,applied),applied};
+}
+
+// Resolve a static longitudinal demand (N) for an open pinion-braked pair.
+// Keep each contact in its own traction interval and each wheel within its
+// passive resistance of a shared brake force. No contact on B and zero drag
+// there means A can only use its own rolling resistance.
+struct PinionHold {float A,B;};
+inline PinionHold PinionStaticHold(float a,float b,float limitA,float limitB,
+                                    float passiveA,float passiveB,float service) {
+    const float bound=std::min(service,std::min(limitA+passiveA,limitB+passiveB));
+    a=std::clamp(a,-limitA,limitA);
+    b=std::clamp(b,-limitB,limitB);
+    const float lo=std::max(a-passiveA,b-passiveB);
+    const float hi=std::min(a+passiveA,b+passiveB);
+    // If the intervals overlap, the midpoint matches both demands. If they
+    // are disjoint, it splits the unavoidable error equally between the hubs.
+    const float shared=std::clamp((lo+hi)*.5f,-bound,bound);
+    return {std::clamp(a,shared-passiveA,shared+passiveA),
+            std::clamp(b,shared-passiveB,shared+passiveB)};
+}
 }

@@ -38,7 +38,16 @@ def load_texture(filename, mask=False):
     texture = lib.load_asset(dest) if lib.does_asset_exist(dest) else None
     if texture is None:
         task = unreal.AssetImportTask()
-        task.filename = os.path.join(root,'Vendor','Environment',filename[7:]) if filename.startswith('native/') else os.path.join(texture_root, filename)
+        if filename.startswith('vehicle/'):
+            task.filename = os.path.join(source, filename)
+            with open(task.filename,'rb') as f:
+                stamp = hashlib.sha256(f.read()).hexdigest()[:16]
+            if not filename.endswith('_'+stamp+'.png'):
+                raise RuntimeError('Mismatched vehicle artwork: ' + filename)
+        elif filename.startswith('native/'):
+            task.filename = os.path.join(root,'Vendor','Environment',filename[7:])
+        else:
+            task.filename = os.path.join(texture_root, filename)
         task.destination_path = '/Game/Textures'
         task.automated = True
         task.save = True
@@ -46,6 +55,12 @@ def load_texture(filename, mask=False):
         if not task.imported_object_paths:
             raise RuntimeError('Texture import failed: ' + filename)
         texture = lib.load_asset(task.imported_object_paths[0])
+    # The handwheel keys, switches, screens and dials share a single small
+    # sheet per car. A sudden seat change cannot wait for streamed-in mips.
+    if filename.startswith('vehicle/Cabin_') and not texture.get_editor_property('never_stream'):
+        texture.set_editor_property('never_stream', True)
+        if not lib.save_loaded_asset(texture) or not texture.get_editor_property('never_stream'):
+            raise RuntimeError('Dashboard residency failed for ' + filename)
     if mask:
         texture.set_editor_property('srgb', False)
         lib.save_loaded_asset(texture)
@@ -53,15 +68,16 @@ def load_texture(filename, mask=False):
 
 def material(name, color, roughness=.8, metallic=0, opacity=1,
              sky=False, texture=None, alpha=None, clip=.38, instance_tint=False, normal=None, rough_map=None,
-             clearcoat=0, coat_roughness=.15, emissive=None, role=''):
+             clearcoat=0, coat_roughness=.15, emissive=None, role='', rain=None):
     emissive = emissive or [0,0,0]
     dest = '/Game/Materials/' + name
+    glass_key = [rain, screen['SIGNATURE']] if rain else None
     signature = hashlib.sha256(json.dumps([
         5 if instance_tint else 4, color, roughness, metallic, opacity, sky,
         texture.get_path_name() if texture else None,
         alpha.get_path_name() if alpha else None, clip,
-        clearcoat, coat_roughness, emissive, role, 12 if role in ['scan','snowrock'] else 10, normal.get_path_name() if normal else None, rough_map.get_path_name() if rough_map else None
-    ]).encode()).hexdigest()
+        clearcoat, coat_roughness, emissive, role, instrument_signature if role=='instruments' else 15 if role=='mirror' else 14 if role in ('brake','lens') else 12 if role in ['scan','snowrock'] else 10, normal.get_path_name() if normal else None, rough_map.get_path_name() if rough_map else None
+    ] + ([glass_key] if rain else [])).encode()).hexdigest()
     if lib.does_asset_exist(dest):
         m = lib.load_asset(dest)
         if lib.get_metadata_tag(m, 'TerraMaterialSignature') == signature:
@@ -141,6 +157,26 @@ def material(name, color, roughness=.8, metallic=0, opacity=1,
         mix=edit.create_material_expression(m,unreal.MaterialExpressionLinearInterpolate,20,30)
         edit.connect_material_expressions(output,'',mix,'A');edit.connect_material_expressions(white,'',mix,'B');edit.connect_material_expressions(mask,'',mix,'Alpha')
         output=mix
+    if role == 'mirror':
+        # The glass retains the metallic fallback outside the cab. In the
+        # driver's view the selected window supplies linear scene radiance.
+        pane = edit.create_material_expression(m, unreal.MaterialExpressionTextureSampleParameter2D, -660, 520)
+        pane.set_editor_property('parameter_name', 'TerraReflection')
+        pane.set_editor_property('texture', lib.load_asset('/Engine/EngineResources/DefaultTexture'))
+        pane.set_editor_property('sampler_type', unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
+        gain = edit.create_material_expression(m, unreal.MaterialExpressionScalarParameter, -660, 760)
+        gain.set_editor_property('parameter_name', 'TerraReflectionGain')
+        gain.set_editor_property('default_value', 0.)
+        silver = edit.create_material_expression(m, unreal.MaterialExpressionOneMinus, -390, 680)
+        light = edit.create_material_expression(m, unreal.MaterialExpressionMultiply, -120, 570)
+        fallback = edit.create_material_expression(m, unreal.MaterialExpressionMultiply, -120, 360)
+        for src, pin, dest_node, input_name in [
+                (pane, 'RGB', light, 'A'), (gain, '', light, 'B'),
+                (gain, '', silver, ''), (silver, '', fallback, 'A'), (output, '', fallback, 'B')]:
+            if not edit.connect_material_expressions(src, pin, dest_node, input_name):
+                raise RuntimeError('Mirror material connection failed for ' + name)
+        connect(light, unreal.MaterialProperty.MP_EMISSIVE_COLOR, 'EmissiveColor')
+        output = fallback
     connect(output, unreal.MaterialProperty.MP_EMISSIVE_COLOR if sky else unreal.MaterialProperty.MP_BASE_COLOR, 'EmissiveColor' if sky else 'BaseColor')
     for prop, value, pin in [(unreal.MaterialProperty.MP_ROUGHNESS, roughness, 'Roughness'), (unreal.MaterialProperty.MP_METALLIC, metallic, 'Metallic')]:
         node = edit.create_material_expression(m, unreal.MaterialExpressionConstant, -180, 280)
@@ -159,15 +195,64 @@ def material(name, color, roughness=.8, metallic=0, opacity=1,
             raise RuntimeError('Could not connect material attributes: '+name)
     elif not sky:
         m.set_editor_property('shading_model',unreal.MaterialShadingModel.MSM_DEFAULT_LIT)
-    if not sky and (max(emissive)>0 or role in ('brake','reverse')):
+    if role == 'instruments':
+        if not texture or sky or opacity < 1:
+            raise RuntimeError('An instrument face needs a printed opaque surface')
+        # Bind the moving needles and numerals to one slot for the entire
+        # cluster. The source atlas also supplies the printed radio keys.
+        instrument = edit.create_material_expression(m, unreal.MaterialExpressionCustom, -150, 800)
+        instrument.set_editor_property('output_type', unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+        instrument.set_editor_property('code', instrument_code)
+        params = {'Ink': t, 'UV': edit.create_material_expression(
+            m, unreal.MaterialExpressionTextureCoordinate, -500, 700)}
+        for i, key in enumerate(('GaugeA', 'GaugeB', 'RoadSpeed', 'PanelIndex', 'GearState',
+                                 'Energy', 'Charge', 'Grade', 'Bank', 'Trip', 'AirFront',
+                                 'AirMiddle', 'AirRear')):
+            scalar = edit.create_material_expression(m, unreal.MaterialExpressionScalarParameter, -500, 840+i*120)
+            scalar.set_editor_property('parameter_name', 'Terra'+key)
+            scalar.set_editor_property('default_value', 0.)
+            params[key] = scalar
+        inputs = []
+        for key in params:
+            item = unreal.CustomInput()
+            item.set_editor_property('input_name', key)
+            inputs.append(item)
+        instrument.set_editor_property('inputs', inputs)
+        for key, expr in params.items():
+            if not edit.connect_material_expressions(expr, 'RGB' if key == 'Ink' else '', instrument, key):
+                raise RuntimeError('Instrument connection failed on '+key)
+        connect(instrument, unreal.MaterialProperty.MP_EMISSIVE_COLOR, 'EmissiveColor')
+    elif not sky and (max(emissive)>0 or role in ('brake','reverse')):
         node=edit.create_material_expression(m,unreal.MaterialExpressionConstant3Vector,-160,500)
         node.set_editor_property('constant',unreal.LinearColor(*emissive,1))
         if role in ('brake','reverse'):
-            node.set_editor_property('constant',unreal.LinearColor(1,.008,.003,1) if role=='brake' else unreal.LinearColor(.85,.94,1,1))
+            node.set_editor_property('constant',unreal.LinearColor(.156,.00036,.00005,1) if role=='brake' else unreal.LinearColor(.85,.94,1,1))
             gain=edit.create_material_expression(m,unreal.MaterialExpressionScalarParameter,-350,550)
             gain.set_editor_property('parameter_name','TerraLamp');gain.set_editor_property('default_value',0)
             mul=edit.create_material_expression(m,unreal.MaterialExpressionMultiply,0,500)
             edit.connect_material_expressions(node,'',mul,'A');edit.connect_material_expressions(gain,'',mul,'B');node=mul
+            if role=='brake':
+                # Fine rows of prisms behind the outer lens. Use rest-pose
+                # centimetres so the cells move with the lamp. Filter the
+                # pattern out before it can alias into bright rows at range.
+                local=edit.create_material_expression(m,unreal.MaterialExpressionPreSkinnedPosition,-935,765)
+                interp=edit.create_material_expression(m,unreal.MaterialExpressionVertexInterpolator,-745,765)
+                foil=edit.create_material_expression(m,unreal.MaterialExpressionCustom,-480,765)
+                source=unreal.CustomInput()
+                source.set_editor_property('input_name','PosCM')
+                foil.set_editor_property('inputs',[source])
+                foil.set_editor_property('output_type',unreal.CustomMaterialOutputType.CMOT_FLOAT1)
+                foil.set_editor_property('code',"""
+float2 cell = float2((PosCM.y + .37*PosCM.x)/.94, PosCM.z/.74);
+float2 weight = 1 - smoothstep(.17, .50, fwidth(cell));
+float2 prism = cos(cell*6.2831853)*weight;
+return 1 + .14*prism.x + .23*prism.y + .15*prism.x*prism.y;
+""")
+                output=edit.create_material_expression(m,unreal.MaterialExpressionMultiply,140,520)
+                for a,b,pin in [(local,interp,'VS'),(interp,foil,'PosCM'),(node,output,'A'),(foil,output,'B')]:
+                    if not edit.connect_material_expressions(a,'',b,pin):
+                        raise RuntimeError('Could not bind rear lamp prisms '+pin)
+                node=output
         connect(node,unreal.MaterialProperty.MP_EMISSIVE_COLOR,'EmissiveColor')
     if normal:
         normal.set_editor_property('srgb',False)
@@ -184,7 +269,14 @@ def material(name, color, roughness=.8, metallic=0, opacity=1,
     if sky:
         m.set_editor_property('shading_model', unreal.MaterialShadingModel.MSM_UNLIT)
         m.set_editor_property('is_sky', True)
-    if alpha:
+    if role == 'unfitted':
+        # Removed hardware contributes neither opaque depth nor a shadow.
+        m.set_editor_property('blend_mode', unreal.BlendMode.BLEND_MASKED)
+        m.set_editor_property('opacity_mask_clip_value', .5)
+        mask = edit.create_material_expression(m, unreal.MaterialExpressionConstant, -450, 720)
+        mask.set_editor_property('r', 0.)
+        connect(mask, unreal.MaterialProperty.MP_OPACITY_MASK, 'OpacityMask')
+    elif alpha:
         m.set_editor_property('blend_mode', unreal.BlendMode.BLEND_MASKED)
         m.set_editor_property('opacity_mask_clip_value', clip)
         mask = edit.create_material_expression(m, unreal.MaterialExpressionTextureSample, -500, 450)
@@ -207,17 +299,22 @@ def material(name, color, roughness=.8, metallic=0, opacity=1,
             m.set_editor_property('screen_space_reflections',True)
         node = edit.create_material_expression(m, unreal.MaterialExpressionConstant, -180, 400)
         node.set_editor_property('r', opacity)
-        if role == 'glass':
+        if role in ('glass','lens'):
             fresnel=edit.create_material_expression(m,unreal.MaterialExpressionFresnel,-500,500)
             fresnel.set_editor_property('exponent',5.)
             fresnel.set_editor_property('base_reflect_fraction',.04)
             rim=edit.create_material_expression(m,unreal.MaterialExpressionMultiply,-240,520)
-            rim.set_editor_property('const_b',.68-opacity*.5)
+            # A clear lamp cover has a bright rim at grazing angles but must
+            # leave enough transmission to see the actual reflector.
+            rim.set_editor_property('const_b',min(.40,1.-opacity) if role=='lens' else .68-opacity*.5)
             edit.connect_material_expressions(fresnel,'',rim,'A')
             result=edit.create_material_expression(m,unreal.MaterialExpressionAdd,-60,500)
             edit.connect_material_expressions(node,'',result,'A')
             edit.connect_material_expressions(rim,'',result,'B')
-            edit.connect_material_property(result,'',unreal.MaterialProperty.MP_OPACITY)
+            if rain:
+                screen['bind'](m, rain, load_texture, result)
+            else:
+                edit.connect_material_property(result,'',unreal.MaterialProperty.MP_OPACITY)
         elif role == 'mudwater':
             uv=edit.create_material_expression(m,unreal.MaterialExpressionTextureCoordinate,-700,500)
             fade=edit.create_material_expression(m,unreal.MaterialExpressionCustom,-460,500)
@@ -230,6 +327,8 @@ def material(name, color, roughness=.8, metallic=0, opacity=1,
             edit.connect_material_property(result,'',unreal.MaterialProperty.MP_OPACITY)
         else:
             edit.connect_material_property(node, '', unreal.MaterialProperty.MP_OPACITY)
+    if role == 'wiper':
+        screen['bind'](m, rain, load_texture, None)
     edit.set_base_material_usage(m, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES, True)
     verify_scan_usage(m, role)
     lib.set_metadata_tag(m, 'TerraMaterialSignature', signature)
@@ -237,6 +336,10 @@ def material(name, color, roughness=.8, metallic=0, opacity=1,
     lib.save_loaded_asset(m)
     return m
 
+with open(os.path.join(root, 'Tools', 'instruments.ush'), encoding='utf8') as cluster:
+    instrument_code = cluster.read()
+screen = runpy.run_path(os.path.join(root, 'Tools', 'windscreen-materials.py'))
+instrument_signature = hashlib.sha256(instrument_code.encode()).hexdigest()
 materials = {}
 for d in data['materials']:
     color = [c*t for c, t in zip(d['color'], d.get('vertexTint', [1, 1, 1]))]
@@ -244,7 +347,9 @@ for d in data['materials']:
         texture=load_texture(d.get('diffuse')), alpha=load_texture(d.get('alpha'), True),normal=load_texture(d.get('normal')),rough_map=load_texture(d.get('roughMap'),True),
         clip=d.get('alphaTest') or .38, instance_tint=d.get('instanceTint',False),
         clearcoat=d.get('clearcoat',0),coat_roughness=d.get('coatRoughness',.15),
-        emissive=d.get('emissive'),role=d.get('role',''))
+        emissive=d.get('emissive'),role=d.get('role',''),rain=d.get('rain'))
+    if d.get('rain'):
+        screen['check'](materials[d['id']], d['role'], d['rain'])
 texture_names = {'dirt':'forest_ground_04_diff_2k.jpg', 'asphalt':'asphalt_02_diff_1k.jpg',
     'mud':'brown_mud_02_diff_2k.jpg', 'wetland':'brown_mud_02_diff_2k.jpg',
     'rock':'mossy_rock_diff_1k.jpg', 'sand':'sand_03_diff_1k.jpg'}
@@ -263,12 +368,16 @@ exec(compile(open(body_ground_script, encoding='utf8').read(), body_ground_scrip
      {'__name__': '__terra_body_ground__', '__file__': body_ground_script})
 if not callable(material):
     raise RuntimeError('A material helper replaced the importer material factory')
+material('Native_Unfitted', [0,0,0], role='unfitted')
 material('Native_SuspensionSteel',[.035,.05,.055],.48,.72)
+material('Native_PortalSpring',[.48,.009,.006],.33,.32)
 material('Native_RunningGearRubber',[.012,.016,.018],.86,.02)
 material('Native_Chrome',[.45,.53,.57],.25,.88)
+material('Native_GlassFracture',[.38,.45,.49],.19,.12,.74,role='glass')
 exec(compile(open(os.path.join(root,'Tools','automotive-materials.py'),encoding='utf8').read(),'automotive-materials.py','exec'),globals())
 
 exec(compile(open(os.path.join(root,'Tools','close-rocks.py'),encoding='utf8').read(),'close-rocks.py','exec'))
+runpy.run_path(os.path.join(root, 'Tools', 'body-weather.py'))
 carcass_recipe = runpy.run_path(os.path.join(root, 'Tools', 'tire-carcass-materials.py'))
 carcass_slots = carcass_recipe['build_tire_carcass_materials'](data)
 bind_mesh_materials = carcass_recipe['bind_mesh_materials']
@@ -335,10 +444,15 @@ for i, asset in enumerate(data['assets']):
         body.set_editor_property('collision_trace_flag', unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
     lib.set_metadata_tag(mesh, 'TerraMeshSchema', str(data['meshSchema']))
     lib.set_metadata_tag(mesh, 'TerraMeshHash', asset.get('sha256',''))
-    save_bindings = changed_materials and (is_tire or asset['name'].endswith('_body'))
-    saved = lib.save_loaded_asset(mesh, only_if_is_dirty=not save_bindings)
-    if save_bindings and not saved:
-        raise RuntimeError('Cannot save mesh material bindings: ' + asset['name'])
+    saved = lib.save_loaded_asset(mesh, only_if_is_dirty=not changed_materials)
+    if changed_materials and not saved:
+        raise RuntimeError('Cannot save material bindings: ' + asset['name'])
+    if asset['name'].endswith('_body'):
+        needed = {m['id'] for m in data['materials'] if m['id'] in asset['slots'] and
+                  m.get('role') in ('wiper', 'wheelLiner')}
+        if needed:
+            carcass_recipe['verify_body_finishes'](mesh, asset, materials, needed)
+        unreal.log('TERRA_BODY_BIND ' + asset['name'] + ' ' + ' '.join(sorted(needed)))
     if asset['name'].startswith('scan_native_'):
         close_rock_mesh(mesh,asset['sha256'])
         configure_boulder_collision(mesh,asset['sha256'])
@@ -372,7 +486,6 @@ else:
         json.dump({'scanMaterials': material_usage_readback, 'complete': True}, stream, indent=2)
     # The per-batch automotive report describes available instances. Only
     # after every batch can we inspect all saved stock and clearance bodies.
-    reader = unreal.get_default_object(unreal.StaticMeshEditorSubsystem)
     records = {r['id']: r for r in data['materials']}
     cabin_bindings = {}
     for asset in data['assets']:
@@ -382,7 +495,7 @@ else:
         mesh = lib.load_asset('/Game/Meshes/' + name)
         if not mesh or lib.get_metadata_tag(mesh, 'TerraMeshHash') != asset['sha256']:
             raise RuntimeError('Missing or stale imported body: ' + name)
-        cabin_bindings[name] = cabin_recipe['read_body_bindings'](mesh, records, reader, edit)
+        cabin_bindings[name] = cabin_recipe['read_body_bindings'](mesh, asset, records, carcass_recipe, edit)
         mesh = None
         unreal.SystemLibrary.collect_garbage()
     with open(import_marker, 'w', encoding='utf8') as stream:

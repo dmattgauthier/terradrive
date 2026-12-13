@@ -1,15 +1,18 @@
 // Original V8 Urus Performante. Hand-authored reference reconstruction, not OEM CAD.
 // Datum: tyre contact Y=0; axle midpoint Z=0; nose +Z. Units are metres.
+import {combustionParts} from './combustion-parts.mjs';
+import {silver} from './driving-mirrors.mjs';
 import {VehicleView} from '../../TerraDrive-v1.13/dist/src/vehicle-view.js';
-import {T,mesh,box,surface,polygon,mappedPolygon,line,curve,station,lerp,clamp,smooth} from './body-surface.mjs';
+import {T,mesh,box,surface,mappedPolygon,line,curve,station,lerp,clamp,smooth} from './body-surface.mjs';
+import {urusOpening,extractor,shield,performanteFlanks,mirrorBand,rearHardware,performanteInlets,closeDeck,performanteFloor} from './performante-detail.mjs';
 import {urusCabin} from './urus-cabin.mjs';
 import {geometryText} from './vehicle-fidelity.mjs';
 import {cellularGrille,panelJoint} from './coachwork-craft.mjs';
 import {URUS_COWL,hoodRows,hood,carbonPanel,carbonNu,carbonNv,carbonBonnet} from './urus-bonnet.mjs';
 export const URUS_BODY_LANDMARKS={length:5.137,width:2.026,widthWithMirrors:2.181,height:1.618,wheelbase:3.006,
- roofFrontZ:.30,roofRearZ:-1.23,cowlZ:URUS_COWL,frontZ:2.5685,rearZ:-2.5685,beltFrontY:1.114,beltRearY:1.248,archRadius:.448};
+ roofFrontZ:.30,roofRearZ:-1.23,cowlZ:URUS_COWL,frontZ:2.5685,rearZ:-2.5685,beltFrontY:1.114,beltRearY:1.248,archRadius:urusOpening.radius,archHeight:urusOpening.height};
 const gauss=(x,c,w)=>Math.exp(-(((x-c)/w)**2));
-const bumperJoinY=x=>.548+.112*smooth(Math.abs(x),.47,.94);
+const bumperJoinY=x=>.622+.038*smooth(Math.abs(x),.54,.94);
 export function urusRearSurface(x,y){
  const a=Math.abs(x),section=a/.99;
  const shoulder=1-smooth(a,.49,.95);
@@ -21,8 +24,10 @@ export function urusRearSurface(x,y){
  const sill=.015*gauss(y,bumperJoinY(x)+.024,.099);
  // The lamp shelf sits proud of the tapered bumper corners. Carry the
  // rounded return through the outer sheet, optics and exhaust shroud.
+ // Draw a shallow diagonal from the plate pocket out to the gate corners.
+ const draw=.010*gauss(y,.850-.58*(a-.33),.070)*smooth(a,.26,.40)*(1-smooth(a,.55,.70));
  const quarterRelief=.041*gauss(y,.83,.147)*smooth(a,.53,.94);
- return URUS_BODY_LANDMARKS.rearZ+.249*section*section+fold+lowerRoll+sill+quarterRelief;
+ return URUS_BODY_LANDMARKS.rearZ+.249*section*section+fold+lowerRoll+sill+quarterRelief+draw;
 }
 export function urusView(spec){
  const view=new VehicleView(new T.Scene(),{...spec,bodyStyle:'sedan'}),g=view.body,m=view.materials;
@@ -34,13 +39,15 @@ export function urusView(spec){
  const grille=finish(new T.MeshStandardMaterial({color:'#303337',roughness:.34,metalness:.9}),'metal');
  const dark=new T.MeshStandardMaterial({color:'#050708',roughness:.9});
  const passiveReflector=new T.MeshPhysicalMaterial({color:'#7a0c0a',roughness:.28,clearcoat:.7});
+ const ruby=new T.MeshPhysicalMaterial({color:'#531015',roughness:.21,clearcoat:.82});
+ const detail={...m,ruby,carbon,black,grille,dark,rubber};
  const frit=new T.MeshStandardMaterial({color:'#080d10',roughness:.44,side:T.DoubleSide});frit.userData.nativeRole='glazingFrit';
  const drl=new T.MeshStandardMaterial({color:'#e2efff',emissive:'#d5e6ff',emissiveIntensity:.85,roughness:.2});
  finish(m.paint,'paint');finish(m.chrome,'metal');finish(m.interior,'plastic');finish(m.upholstery,'alcantara');
- m.paint.color.set('#eeb000');m.paint.metalness=0;m.paint.roughness=.25;m.paint.clearcoat=1;
+ m.paint.color.set(spec.color);m.paint.metalness=0;m.paint.roughness=.25;m.paint.clearcoat=1;
  for(const mat of [m.glass,m.windscreen,m.privacyGlass]){mat.color.set('#172329');mat.opacity=mat===m.privacyGlass?.91:.64;mat.roughness=.10;}
  m.interior.color.set('#141618');m.upholstery.color.set('#17191c');m.headliner.color.set('#16191c');
- const front=URUS_BODY_LANDMARKS.frontZ,wy=spec.tireRadius,arch=.448,axles=[-1.503,1.503];
+ const front=URUS_BODY_LANDMARKS.frontZ,wy=spec.tireRadius,arch=urusOpening.radius,axles=[-1.503,1.503];
  // The two end closures and their side returns share their longitudinal
  // contour. This keeps a more deeply formed fascia/hatch closed at oblique
  // angles, including seals, lamps, plate returns and the bumper corners.
@@ -65,38 +72,58 @@ export function urusView(spec){
  const doorWidths=[[-2.48,.873],[-2.20,.951],[-1.80,.993],[-1.50,.998],[-1.12,.977],[-.55,.958],[.05,.956],[.72,.966],[1.22,.982],[1.54,.994],[1.92,.975],[2.26,.934],[2.48,.868]];
  const width=z=>station(rows,z,1),belt=z=>station(rows,z,2);
  const tailEdge=y=>station([[.25,.88],[.53,.938],[.76,.971],[1.04,.947],[1.155,.881]],y,1);
- const low=z=>Math.max(.27+.26*(1-smooth(z,-2.48,-2.05)),...axles.map(a=>Math.abs(z-a)<arch?wy+Math.sqrt(arch*arch-(z-a)**2):.27));
+ // Let the outer molding and door cutout trace the same ellipse.
+ // Its rolled inner return starts just outboard of the tub.
+ const lipRadius=arch+.00135,lipHeight=urusOpening.height+.00135;
+ const low=z=>Math.max(.27+.26*(1-smooth(z,-2.48,-2.05)),...axles.map(a=>Math.abs(z-a)<lipRadius?wy+lipHeight*Math.sqrt(1-((z-a)/lipRadius)**2):.27));
  // Fixed section stations run from the tucked rocker through the lower door
  // crown and the high shoulder, then turn back into the greenhouse. Keep
  // their order fixed as the belt rises from the nose into the rear haunch.
  const lowerSection=[[0,.853],[.14,.893],[.29,.930],[.39,.934],[.51,.931],[.64,.963],[.76,.988],[.86,.998],[.94,.978],[1,.950]];
- const creaseLine=[[-2.20,1.073],[-1.64,1.113],[-1.19,1.098],[-.48,1.038],[-.12,1.006],[.40,.935],[.83,.854],[1.25,.940],[1.65,1.020],[2.08,.970]];
- const sillFold=[[-1.44,.472],[-.82,.495],[-.06,.417],[.48,.370],[1.01,.440],[1.26,.493]];
- const pulls=[-.035,-1.187];
+ const pulls=[-.035,-1.155];
+ const pullY=z=>.943-.092*z;
+ // Refer the long crease and the return on the rocker to the axle
+ // centres. Each station keeps the same location as the belt rises.
+ const shoulderLine=[[-1.59,1.116],[-1.21,1.101],[-.60,1.057],
+   [-.12,1.012],[.32,.963],[.91,.900],[1.25,.915]];
+ const sillFold=[[-1.30,.507],[-.87,.520],[-.48,.572],[-.423,.572],
+   [-.05,.538],[.70,.452],[1.11,.429]];
+ // The waist is a long continuous draw. Keep the nearly planar middle
+ // and roll back into the glass above a narrow shoulder highlight.
+ const doorSection=[[-.85,-.146],[-.49,-.105],[-.22,-.046],[-.12,-.022],
+   [-.037,-.014],[0,-.013],[.044,-.023],[.17,-.029],[.43,-.028],
+   [.72,-.017],[.94,.001],[.995,.006],[1.024,.005],[1.058,-.0005],
+   [1.185,-.012],[1.34,-.028],[1.57,-.065],[1.78,-.096]];
+ const handleCup=(centre,y,z)=>{
+  const cup=Math.hypot((y-pullY(centre)+.017)/.048,(z-centre)/.114);
+  return .012*(1-smooth(cup,.22,1));
+ };
  const skinX=(y,z)=>{
-  const h=belt(z),section=(y-.24)/(h-.24),doors=smooth(z,-1.50,-1.09)*(1-smooth(z,.66,1.22));
+  const h=belt(z),section=(y-.24)/(h-.24);
   const envelope=lerp(width(z),station(doorWidths,z,1),smooth(section,.19,.75));
-  const shoulderY=station(creaseLine,z,1),foldY=station(sillFold,z,1);
-  // Raised beltline above a broad inward draw splits the real car's door
-  // reflections. The lower crease climbs toward the rear wheel opening.
-  const shoulder=.031*gauss(y,shoulderY,.024)-.020*gauss(y,shoulderY-.084,.100);
-  const heel=.022*gauss(y,foldY,.035)-.011*gauss(y,foldY+.065,.053);
-  const rearHaunch=.036*gauss(z,-1.54,.46)*gauss(y,1.071,.118);
+  const shoulderY=station(shoulderLine,z,1),foldY=station(sillFold,z,1);
+  const doors=smooth(z,-1.574,-1.182)*(1-smooth(z,.818,1.328));
+  const t=(y-foldY)/(shoulderY-foldY);
+  let side=envelope+station(doorSection,t,1);
+  // Two diagonal breaks. The rear facet spreads towards the heel of
+  // the back door. Its opposite at the front begins at the air outlet.
+  const rear=smooth(z,-1.327,-1.027)*(1-smooth(z,-.650,-.403));
+  const fore=smooth(z,.639,.825)*(1-smooth(z,.931,1.145));
+  const crease=(d,w)=>.5*(d+Math.sqrt(d*d+w*w));
+  const second=1.097-(z+1.004)*.873;
+  const first=.887+(z-.962)*.952;
+  side+=smooth(t,.015,.51)*(1-smooth(t,.92,1.06))*(
+    rear*.069*crease(second-y,.017)+fore*.104*crease(first-y,.009));
+  side+=.0068*gauss(y,shoulderY,.022)+.003*gauss(y,foldY,.018);
+  // Meet the existing frame continuously at the lower glass edge.
+  const span=envelope*station(lowerSection,section,1);
+  // The carbon lip defines the widest point at 1,013 mm. Blend into the window seal without pulling the
+  // door handle out across the upper quarter's changing section.
+  const rearHaunch=.008*gauss(z,-1.58,.43)*gauss(y,1.071,.118);
+  const draw=.017*gauss(z,-1.151,.388)*gauss(y,1.041,.25)*(1-smooth(section,.89,1));
   const frontFender=.014*gauss(z,1.62,.43)*gauss(y,.947,.087);
-  let x=envelope*station(lowerSection,section,1)+(shoulder+heel)*doors+rearHaunch+frontFender;
-  // Handle cups are pressed into the continuous door sheet. They cannot be
-  // represented by a black rectangle sitting proud of an unchanged panel.
-  for(const centre of pulls){
-   const dy=y-(belt(centre)-.077),dz=z-centre;
-   const cup=Math.hypot(dy/.046,dz/.126);
-   x-=.012*(1-smooth(cup,.12,1));
-   // Both door pressings run forward and downward out of the handle pocket.
-   // A broad draw below the fold carries the reflection into the door skin.
-   const run=clamp(dz/.43,0,1);
-   const draw=smooth(dz,-.06,.07)*(1-smooth(dz,.25,.44));
-   const fold=dy+.030+.143*run;
-   x+=draw*(.011*gauss(fold,0,.035)-.019*gauss(fold,-.056,.083));
-  }
+  let x=lerp(span,side,doors*(1-smooth(section,.918,1)))+rearHaunch+frontFender-draw;
+  for(const centre of pulls)x-=handleCup(centre,y,z);
   return x;
  };
  // The fender and fascia share this piecewise-linear corner. The lens
@@ -114,6 +141,14 @@ export function urusView(spec){
   // Blending the coordinate itself into an end point folded the last strips.
   const noseZ=frontSurface(x,y),tailZ=urusRearSurface(x,y);
   return[s*(x+offset),y,z+f*(noseZ-2.48)+r*(tailZ+2.48)];
+ };
+ // Measure from the centre of the cup to make a single rigid pull.
+ // The feet turn back onto their own stations on the curved panel.
+ const grip=(z,dz,dy,out=0)=>{
+  const y=pullY(z),h=y-.089*dz+dy,base=skinX(h,z+dz);
+  const plane=skinX(y,z)+handleCup(z,y,z)+.024-.051*dz*(z<-.5?1:0);
+  const blend=1-smooth(Math.abs(dz)/.121,.559,1);
+  return .001+blend*(plane-base)+out;
  };
  const seam=(s,points)=>{const path=panelJoint(points,.028);line(g,dark,Array.from({length:111},(_,i)=>{const p=path.getPoint(i/110);return sidePoint(s,p.x,p.y,.0013);}),.00115);};
  const quad=(mat,a,b,c,d,nu=20,nv=12,flip=false)=>surface(g,mat,nu,nv,(u,v)=>a.map((n,k)=>lerp(lerp(n,b[k],u),lerp(d[k],c[k],u),v)),flip);
@@ -143,16 +178,16 @@ export function urusView(spec){
  // The front wheel opening ends before this section, so the remaining
  // fender can be triangulated around true apertures in its curved return.
  const fenderStart=2.018,fenderEnd=2.48;
- const sideZ=samples(-2.48,fenderStart,.022,pulls.flatMap(z=>samples(z-.145,z+.145,.008)));
- const sideY=samples(.24,1.28,.018,[...samples(.32,.53,.010),...samples(.84,1.27,.006)]);
+ const sideZ=samples(-2.48,fenderStart,.019,pulls.flatMap(z=>samples(z-.145,z+.145,.008)));
+ const sideY=samples(.24,1.28,.018,[...samples(.35,.597,.005),...samples(.84,1.27,.006)]);
  const lampSeamLow=.931,lampSeamHigh=.974;
  // Round the body stamping inside each sheet and retain the exact two
  // joining endpoints. Both openings are notches in their painted edges.
  const lampEdge=points=>[points[0],...roundContour(points,.012,4).slice(5,-5),points.at(-1)];
  const lampPocket=lampEdge([[fenderEnd,lampSeamLow],[2.385,.919],[2.253,.899],
   [2.082,.916],[2.199,.974],[2.344,.987],[fenderEnd,lampSeamHigh]]);
- const frontLampEdge=lampEdge([[noseEdgeX(lampSeamHigh),lampSeamHigh],[.840,1.012],[.799,1.013],
-  [.515,.996],[.459,.957],[.521,.926],[.579,.922],[.612,.927],[.820,.924],[noseEdgeX(lampSeamLow),lampSeamLow]]);
+ const frontLampEdge=lampEdge([[noseEdgeX(lampSeamHigh),lampSeamHigh],[.843,1.009],[.800,1.011],
+  [.544,1.007],[.456,.925],[.487,.907],[.599,.909],[.808,.911],[noseEdgeX(lampSeamLow),lampSeamLow]]);
  const airCurtain=roundContour([[2.166,.718],[2.407,.739],[2.443,.696],[2.384,.422],
   [2.286,.357],[2.227,.383]],.015,4);
  const returnOutline=[
@@ -202,30 +237,50 @@ export function urusView(spec){
   for(const axle of axles){
    const flareProfile=[[0,.978],[.16,1],[.44,.997],[.64,.940],[.84,.440],[1,0]];
    const flare=(u,v)=>{
-    const a=lerp(-.26,Math.PI+.26,u),crown=Math.max(0,Math.sin(a)),width=.027+.032*crown;
-    const r=arch+.001+width*v,z=axle+r*Math.cos(a),y=wy+r*Math.sin(a)-.019*crown**5*v;
+    const a=lerp(-.26,Math.PI+.26,u),crown=Math.max(0,Math.sin(a));
+    // The outer lip changes direction across five shallow faces. Keep
+    // the inner ellipse and rolled return fixed through the tire sweep.
+    const sector=Math.PI/5;
+    const edge=a-Math.PI/2-sector*Math.round((a-Math.PI/2)/sector);
+    const bevel=.013;
+    const flat=Math.PI/10-bevel;
+    const q=Math.min(flat,Math.abs(edge)),u0=Math.max(0,Math.abs(edge)-flat);
+    const facet=(1/Math.cos(q+u0-u0*u0/(2*bevel))-1)*.434*smooth(crown,.04,.495);
+    const width=.049+.016*crown+facet;
+    const r=lipRadius+width*v,z=axle+r*Math.cos(a),y=wy+(lipHeight+width*v)*Math.sin(a)-.022*crown**5*v;
     const p=sidePoint(s,z,y),outer=1.013-.025*(1-crown)**1.8;
     p[0]=s*lerp(Math.abs(p[0])+.003,outer,station(flareProfile,v,1));return p;
    };
-   surface(g,carbon,92,14,flare,s<0).name='urus-formed-carbon-wheel-arch';
-   surface(g,rubber,92,5,(u,v)=>{const p=flare(u,0);p[0]=lerp(p[0],s*.76,v);return p;},s>0);
+   surface(g,carbon,132,16,flare,s<0).name='urus-formed-carbon-wheel-arch';
+   surface(g,rubber,132,5,(u,v)=>{const p=flare(u,0);p[0]=lerp(p[0],s*.76,v);return p;},s>0);
   }
   // A slim shaped sill blade carries the rocker line to both carbon flares.
-  const sill=[[-1.092,.290,.425],[-.88,.274,.368],[-.25,.273,.320],[.50,.273,.329],[.87,.282,.363],[1.090,.304,.419]];
-  const rocker=(u,v)=>{const z=lerp(sill[0][0],sill.at(-1)[0],u),y=lerp(station(sill,z,1),station(sill,z,2),v);return sidePoint(s,z,y,.005+.017*Math.sin(Math.PI*v));};
-  surface(g,carbon,86,10,rocker,s>0).name='urus-formed-carbon-sill';
-  line(g,black,Array.from({length:33},(_,i)=>rocker(i/32,.04)),.0017);
-  seam(s,[[.835,1.115],[.806,.927],[.774,.669],[.729,.443],[.645,.355]]);
-  seam(s,[[-.228,1.172],[-.256,.947],[-.287,.626],[-.341,.365]]);
-  seam(s,[[-1.378,1.249],[-1.323,1.143],[-1.309,.945],[-1.197,.674],[-1.008,.471],[-.890,.369],[.645,.355]]);
+  const sill=[[urusOpening.rearSill,.284,.447],[-.87,.251,.457],
+    [-.474,.246,.477],[-.16,.242,.456],[.50,.239,.388],[.79,.249,.360],[urusOpening.frontSill,.275,.369]];
+  const rocker=(u,v)=>{
+    const z=lerp(sill[0][0],sill.at(-1)[0],u),y=lerp(station(sill,z,1),station(sill,z,2),v);
+    const p=sidePoint(s,z,y),rail=.900+.033*(1-v)+.018*(1-smooth(z,-.887,-.581));
+    const profile=station([[0,0],[.082,.35],[.198,.635],[.255,.895],[.31,.91],[.37,.73],
+      [.643,.59],[.790,.65],[.868,.54],[.932,.21],[1,0]],v,1);
+    p[0]=s*lerp(Math.abs(p[0])+.006,Math.max(rail,Math.abs(p[0])+.023),profile);
+    return p;
+  };
+  surface(g,carbon,100,26,rocker,s>0).name='urus-formed-carbon-sill';
+  line(g,black,Array.from({length:54},(_,i)=>rocker(i/53,.90)),.0024);
+  seam(s,[[.835,1.115],[.903,.951],[.934,.752],[.944,.550],[.932,.379]]);
+  seam(s,[[-.228,1.172],[-.193,.979],[-.170,.726],[-.172,.464]]);
+  seam(s,[[-1.236,1.236],[-1.328,1.135],[-1.311,.993],[-1.268,.878]]);
   for(const z of pulls){
-   const y=belt(z)-.077;
-   surface(g,black,48,12,(u,v)=>{
-    const a=u*Math.PI*2,t=v*2-1,zz=z+t*.084,end=clamp((Math.abs(t)-.77)/.23,0,1),r=Math.sqrt(Math.max(0,1-end*end)),yy=y+Math.sin(a)*.012*r,p=sidePoint(s,zz,yy,0);
-    p[0]+=s*(.008+.020*Math.sin(v*Math.PI)+Math.cos(a)*.010*r);return p;
+   const y=pullY(z);
+   surface(g,black,48,28,(u,v)=>{
+    const a=u*Math.PI*2,t=v*2-1,zz=z+t*.121,end=clamp((Math.abs(t)-.77)/.23,0,1),r=Math.sqrt(Math.max(0,1-end*end)),dy=Math.sin(a)*.016*r;
+    return sidePoint(s,zz,y-.089*(zz-z)+dy,grip(z,zz-z,dy,.009*r*Math.cos(a)));
    },s<0).name='urus-sculpted-door-handle';
    // Small capacitive pad and cap division, fitted to the curved pull.
-   line(g,grille,[[z-.052,y-.006],[z-.052,y+.006]].map(([zz,yy])=>sidePoint(s,zz,yy,.025)),.00065);
+   line(g,grille,Array.from({length:9},(_,i)=>{
+    const q=i/4-1,zz=z-.071,yy=y+.089*.071+q*.013;
+    return sidePoint(s,zz,yy,grip(z,-.071,q*.013,.0004+.009*Math.sqrt(1-(q*.013/.016)**2)));
+   }),.00065);
   }
   // The compact fender extractor is tall at the door shutline and
   // curves into a point above the rear half of the front wheel arch.
@@ -237,12 +292,8 @@ export function urusView(spec){
    const accent=new T.MeshStandardMaterial({color,roughness:.29});
    line(g,accent,[[1.015+j*.025,1.005],[1.039+j*.025,1.008]].map(([z,y])=>sidePoint(s,z,y,.008)),.0017);
   }
-  const quarterDuct=roundContour([[-1.871,.879],[-2.112,.852],[-2.326,.693],[-2.254,.689],[-2.050,.814]],.011,4);
-  mappedPolygon(g,black,quarterDuct,(z,y)=>sidePoint(s,z,y,.0035),[],s>0,9).name='urus-rear-quarter-air-curtain';
-  for(let j=0;j<4;j++){
-   const z=-2.103-j*.048,y=.829-j*.034;
-   line(g,grille,[[z+.027,y-.015],[z-.024,y-.013]].map(([zz,yy])=>sidePoint(s,zz,yy,.0055)),.0011);
-  }
+  performanteFloor(g,detail,wy,rocker,s);
+  performanteFlanks(g,detail,s,sidePoint,pullY,pulls,grip,rocker,roundContour);
  }
  // A continuous painted greenhouse surround, with inset flush glass. The
  // previous independent rail tubes left gaps and looked like a roll cage.
@@ -281,13 +332,16 @@ export function urusView(spec){
   mappedPolygon(g,black,[frontDoorGlass[2],rearDoorGlass[1],rearDoorGlass[0],frontDoorGlass[3]],(z,y)=>canopyPoint(s,z,y,.002),[],s>0);
   mappedPolygon(g,black,[rearDoorGlass[2],quarterGlass[1],quarterGlass[0],rearDoorGlass[3]],(z,y)=>canopyPoint(s,z,y,.002),[],s>0);
   curve(g,black,[[.776,1.148],[-.254,1.190],[-1.092,1.269],[-1.472,1.315]].map(([z,y])=>canopyPoint(s,z,y,.003)),.0027);
-  const stemA=canopyPoint(s,.603,1.165),stemB=[s*.965,1.207,.603];line(g,black,[stemA,stemB],.014);
+  const cap=new T.Group();cap.name='urus-side-mirror';g.add(cap);
+  cap.position.x=-.001*s;
+  const stemA=canopyPoint(s,.603,1.165),stemB=[s*.965,1.207,.603];line(cap,black,[stemA,stemB],.014);
   // Aerodynamic angular mirror cap and recessed reflecting face.
-  const mirrorShape=[[-.085,-.035],[-.092,.008],[-.065,.043],[.051,.044],[.094,.022],[.099,-.026],[.051,-.043],[-.060,-.044]];
+  const mirrorShape=[[-.085,-.046],[-.092,.011],[-.065,.055],[.051,.057],[.094,.029],[.099,-.034],[.051,-.055],[-.060,-.057]];
   const mirrorLoop=new T.CatmullRomCurve3(mirrorShape.map(([x,y])=>new T.Vector3(x,y,0)),true,'centripetal');
-  surface(g,carbon,96,28,(u,v)=>{const p=mirrorLoop.getPoint(u),r=Math.cos(v*Math.PI/2);return[s*(.991+p.x*r),1.210+p.y*r,.507+.177*Math.sin(v*Math.PI/2)];},s<0);
-  mappedPolygon(g,black,mirrorShape,(x,y)=>[s*(.991+x),1.210+y,.506],[],s<0,14);
-  mappedPolygon(g,m.chrome,mirrorShape.map(p=>p.map(n=>n*.85)),(x,y)=>[s*(.991+x),1.210+y,.504-.002*(1-(x/.09)**2)],[],s<0,14);
+  surface(cap,carbon,96,28,(u,v)=>{const p=mirrorLoop.getPoint(u),r=Math.cos(v*Math.PI/2);return[s*(.988+p.x*r),1.222+p.y*r,.465+.215*Math.sin(v*Math.PI/2)];},s>0);
+  mirrorBand(cap,detail,s,mirrorLoop);
+  mappedPolygon(cap,black,mirrorShape,(x,y)=>[s*(.988+x),1.222+y,.464],[],s>0,14);
+  mappedPolygon(cap,silver(s),mirrorShape.map(p=>p.map(n=>n*.85)),(x,y)=>[s*(.988+x),1.222+y,.462-.002*(1-(x/.09)**2)],[],s>0,14);
  }
  const canopy=(u,z,off=0)=>{
   const t=u*2-1,crown=.011+.017*smooth(z,-1.40,-1.06)*(1-smooth(z,-.30,.26));
@@ -304,8 +358,19 @@ export function urusView(spec){
  mappedPolygon(g,m.headliner,frontFrame,(u,z)=>canopy(u,z,-.014),[frontAperture],false,14);
  surface(g,m.windscreen,72,48,(u,v)=>canopy(lerp(.031-.007*v,.969+.007*v,u),lerp(glassTop,glassBottom,v),.0025),true);
  mappedPolygon(g,frit,frontAperture,(u,z)=>canopy(u,z,.0035),[[[.044,glassTop+.014],[.956,glassTop+.014],[.963,glassBottom-.016],[.037,glassBottom-.016]]],true,14);
- for(const s of [-1,1])curve(g,rubber,[[s*.10,1.176,.813],[s*.31,1.185,.799],[s*.61,1.177,.790]],.005);
  // Rear hatch glass is bounded by a substantial painted D-pillar and spoiler.
+ // A short swept roof aerial sits just before the trailing wing. Keep
+ // the foot against the actual roof, including its fore-aft crown.
+ surface(g,black,28,10,(u,v)=>{
+  const a=u*2*Math.PI,scale=.06+.94*Math.cos(v*Math.PI*.5);
+  const z=-1.086-.041*v+.076*Math.sin(a)*scale;
+  const p=canopy(.5+.017*Math.cos(a)*scale,z,-.002);
+  p[1]=lerp(p[1],1.6194,v);
+  return p;
+ },true).name='urus-roof-fin';
+ const aerialCap=mesh(g,new T.CircleGeometry(1,28),black,[0,1.6194,-1.127]);
+ aerialCap.rotation.x=-Math.PI/2;
+ aerialCap.scale.set(.00156,.00464,1);
  const rearFrame=[[0,-2.20],[1,-2.20],[1,roofRearZ],[0,roofRearZ]];
  const rearOuter=roundContour([[.109,-2.148],[.891,-2.148],[.888,-1.406],[.853,-1.317],[.147,-1.317],[.112,-1.406]],.051,6);
  const rearAperture=inset(rearOuter,.966),rearSightline=inset(rearAperture,.967);
@@ -315,7 +380,7 @@ export function urusView(spec){
  mappedPolygon(g,m.privacyGlass,rearAperture,(u,z)=>canopy(u,z,.004),[],true,12).name='urus-formed-rear-glass';
  mappedPolygon(g,frit,rearAperture,(u,z)=>canopy(u,z,.005),[rearSightline],true,10);
  for(let j=0;j<8;j++)curve(g,rubber,Array.from({length:24},(_,k)=>canopy(lerp(.145+j*.003,.855-j*.003,k/23),-2.04+j*.105,.002)),.0005);
- curve(g,black,[canopy(.49,-2.05,.011),canopy(.37,-2.01,.013),canopy(.24,-1.95,.013)],.005);
+ // The V8 Performante glass carries its demister with no exposed wiper.
  // The exposed carbon runs out of the windscreen into a broad, round-ended
  // field. Its diverging press lines are part of the same surface as the paint.
  const ventOutline=roundContour([[.710,1.00],[.784,1.085],[.746,1.54],[.674,1.905],[.627,1.827],[.646,1.465],[.672,1.116]],.023,3);
@@ -335,15 +400,7 @@ export function urusView(spec){
  for(const s of [-1,1]){
   surface(g,m.paint,110,12,(u,v)=>{const z=lerp(URUS_COWL,2.48,u),a=hood(s*station(hoodRows,z,2),z),b=sidePoint(s,z,belt(z));return a.map((n,k)=>lerp(n,b[k],v));},s<0).name='urus-bonnet-shoulder-sheet-'+s;
   curve(g,dark,Array.from({length:65},(_,i)=>{const z=lerp(URUS_COWL+.019,2.34,i/64);return hood(s*(station(hoodRows,z,2)-.014),z,.002);}),.0014);
-  const outline=ventOutline,inner=inset(outline,.966),vent=outline.map(([x,z])=>hood(s*x,z,.0005));
-  mappedPolygon(g,carbon,outline,(x,z)=>hood(s*x,z,.001),[inner],s>0,7).name='urus-bonnet-vent-lip';
-  mappedPolygon(g,dark,inner,(x,z)=>hood(s*x,z,-.039),[],s>0,8).name='urus-bonnet-vent-floor';
-  for(let j=0;j<inner.length;j++)surface(g,carbon,7,3,(u,v)=>{const a=outline[j],b=outline[(j+1)%outline.length],c=inner[j],d=inner[(j+1)%inner.length];return hood(s*lerp(lerp(a[0],b[0],u),lerp(c[0],d[0],u),v),lerp(lerp(a[1],b[1],u),lerp(c[1],d[1],u),v),lerp(.0005,-.039,v));},s<0).name='urus-bonnet-vent-nested-return';
-  line(g,black,[...vent,vent[0]],.0013);
-  // Section each louver against the actual aperture instead of fixed spans
-  // that could protrude through its rim. All blade vertices sit below skin.
-  const span=z=>{const xs=[];for(let k=0;k<inner.length;k++){const a=inner[k],b=inner[(k+1)%inner.length];if((a[1]<=z&&b[1]>z)||(b[1]<=z&&a[1]>z))xs.push(lerp(a[0],b[0],(z-a[1])/(b[1]-a[1])));}return[Math.min(...xs)+.003,Math.max(...xs)-.003];};
-  for(let j=0;j<7;j++){const z=1.10+j*.109,[a,b]=span(z),[c,d]=span(z+.037);quad(grille,hood(s*a,z,-.032),hood(s*b,z,-.032),hood(s*d,z+.037,-.008),hood(s*c,z+.037,-.008),8,3,s>0).name='urus-bonnet-vent-recessed-louver';}
+  extractor(g,{black,carbon,dark},s,ventOutline,inset(ventOutline,.966));
  }
  // The original Performante has one continuous black intake field below the
  // painted brow, with an exposed splitter and upswept body-color corner blades.
@@ -402,6 +459,7 @@ export function urusView(spec){
  const frontPlate=new T.MeshStandardMaterial({color:'#d6d7d1',roughness:.43});
  const frontPlateInk=new T.MeshStandardMaterial({color:'#181b1e',roughness:.59});
  const frontPlatePoint=face(0,.476,.018);
+ box(g,black,[frontPlatePoint[0],frontPlatePoint[1],frontPlatePoint[2]-.019],[.393,.084,.032],.007);
  box(g,frontPlate,frontPlatePoint,[.378,.075,.006],.004);
  const frontPlateText=geometryText(g,'TD 2024',.267,.032,frontPlateInk);
  frontPlateText.position.set(0,.460,frontPlatePoint[2]+.004);
@@ -423,7 +481,7 @@ export function urusView(spec){
  const crownX=u=>{const t=u*2-1,a=Math.abs(t)*3,i=Math.min(2,Math.floor(a));return Math.sign(t)*lerp(crestStations[i][0],crestStations[i+1][0],a-i);};
  const crown=(u,v)=>{
   const x=crownX(u),a=hood((u*2-1)*.64,2.48),b=face(x,fasciaCrest(x));
-  return a.map((n,k)=>lerp(n,b[k],v)+(k===1?.008*Math.sin(Math.PI*v):0));
+  return a.map((n,k)=>lerp(n,b[k],v)+(k===1?.008*Math.sin(Math.PI*v)*(1-(u*2-1)**2):0));
  };
  surface(g,m.paint,72,14,crown,true).name='urus-bonnet-to-fascia-crown';
  line(g,dark,Array.from({length:101},(_,i)=>{
@@ -435,10 +493,10 @@ export function urusView(spec){
   const light=([x,y])=>face(s*x,y,-.004);
   // The white guide tapers at both ends. Its fork bends up the outboard
   // edge inside the moulded lens instead of lying on the bodywork.
-  const guideA=[[.532,.949],[.621,.945],[.795,.949],[.830,.952],[.852,.980],[.852,.997]];
-  const guideB=[[.805,.951],[.829,.951],[.855,.945],[.873,.954]];
-  curve(g,drl,guideA.map(light),.0032).name='urus-headlamp-lower-light-guide';
-  curve(g,drl,guideB.map(light),.0021).name='urus-headlamp-outboard-light-guide';
+  const guideA=[[.508,.928],[.570,.933],[.749,.935],[.794,.940],[.817,.966],[.837,.996]];
+  const guideB=[[.767,.936],[.798,.937],[.833,.932],[.870,.940]];
+  curve(g,drl,guideA.map(light),.0062).name='urus-headlamp-lower-light-guide';
+  curve(g,drl,guideB.map(light),.0043).name='urus-headlamp-outboard-light-guide';
   for(let j=0;j<3;j++){
    const cx=s*(.635+j*.068),cy=.972+.006*j,p=face(cx,cy,-.022);
    box(g,black,p,[.050,.026,.012],.004);
@@ -453,12 +511,12 @@ export function urusView(spec){
    return face(s*x,y,crown*smooth(noseEdgeX(y)-x,0,.036));
   },[],s<0,12).name='urus-formed-clear-headlamp-cover';
  }
- const radarLens=mesh(g,new T.CircleGeometry(.028,32),m.lens,face(0,.796,-.008));radarLens.name='urus-grille-camera-lens';
- polygon(g,m.badge,[face(-.024,.944,.008),face(.024,.944,.008),face(.020,.908,.008),face(0,.891,.008),face(-.020,.908,.008)]);
+ performanteInlets(g,detail,face);
+ shield(g,black,(u,v,d)=>face(u,v+.933,.001+d),.073);
  // The hatch and diffuser meet on the same boundary. Optical and exhaust
  // chambers are cutouts in their respective sheets, with molded returns.
  const tail=(x,y,d=0)=>[x,y,urusRearSurface(x,y)+d];
- const plateOutline=roundContour([[-.314,.844],[.314,.844],[.350,.824],[.285,.692],[-.285,.692],[-.350,.824]],.019,4);
+ const plateOutline=roundContour([[-.319,.859],[.319,.859],[.358,.846],[.299,.679],[-.299,.679],[-.358,.846]],.019,4);
  const lampBand=[[-.913,1.083],[-.874,1.131],[-.615,1.145],[-.313,1.129],[.313,1.129],[.615,1.145],[.874,1.131],[.913,1.083],[.872,1.029],[.332,1.046],[-.332,1.046],[-.872,1.029]];
  const rearBoundary=(bottom,top,count)=>[-1,1].flatMap(s=>Array.from({length:count+1},(_,i)=>{
   const y=lerp(bottom,top,s<0?i/count:1-i/count);return[s*tailEdge(y),y];
@@ -472,7 +530,7 @@ export function urusView(spec){
  };
  // Long triangles run alongside the physical plate cutout. Tighten their
  // subdivision so imported vertex normals follow the pressed reflection.
- mappedPolygon(g,m.paint,rearBoundary(.53,1.155,36),tail,[plateOutline,lampBand],true,24).name='urus-sculpted-hatch-sheet';
+ mappedPolygon(g,m.paint,rearBoundary(.53,1.155,36),tail,[plateOutline,lampBand],true,30).name='urus-sculpted-hatch-sheet';
  // The lower edge of the painted bumper rises over the exhausts and wraps
  // into the quarter. Its dark break follows the formed surface into the side.
  for(const side of [-1,1])line(g,dark,Array.from({length:42},(_,i)=>{
@@ -484,10 +542,18 @@ export function urusView(spec){
   return a.map((n,k)=>lerp(n,b[k],v)+(k===1?.014*Math.sin(Math.PI*v)*(1-(2*u-1)**2):0));
  };
  surface(g,m.paint,90,20,deck,true).name='urus-formed-deck-under-glass';
+ closeDeck(g,detail,tail,sidePoint,belt,deck);
  const diffuser=(x,y,d=0)=>tail(x,y,.116*(1-smooth(y,.255,.53))+.018*gauss(y,.42,.091)*gauss(x,0,.43)+d);
- const rearValance=roundContour([[-.458,.437],[.458,.437],[.524,.362],[.439,.310],[-.439,.310],[-.524,.362]],.018,4);
- mappedPolygon(g,black,rearValance,(x,y)=>diffuser(x,y,-.0025),[],true,8).name='urus-rear-valance-inset';
- const outlet=[[.555,.442],[.568,.495],[.868,.501],[.901,.449],[.882,.345],[.574,.340]];
+ const guardFinish=finish(new T.MeshStandardMaterial({color:'#393a3d',roughness:.61}),'plastic');
+ const rearValance=roundContour([[-.568,.430],[.568,.430],[.602,.399],[.627,.301],
+  [.620,.276],[.397,.260],[-.397,.260],[-.620,.276],[-.627,.301],[-.602,.399]],.020,4);
+ const guardPoint=(x,y,d=0)=>diffuser(x,y,-.007-.014*gauss(y,.378,.076)+d);
+ mappedPolygon(g,dark,rearValance,(x,y)=>guardPoint(x,y,.003),[],true,13).name='urus-rear-valance-inset';
+ const reliefEdge=inset(rearValance,.944);
+ rearReturn(carbon,rearValance,reliefEdge,guardPoint,-.011,'urus-rear-guard-edge');
+ mappedPolygon(g,guardFinish,reliefEdge,(x,y)=>guardPoint(x,y,-.011),[],true,14).name='urus-diffuser-guard';
+ const outlet=roundContour([[.632,.381],[.677,.411],[.865,.422],[.877,.405],
+   [.869,.283],[.742,.275],[.667,.282]],.012,4);
  const exhaustHoles=[-1,1].map(s=>outlet.map(([x,y])=>[s*x,y]));
  mappedPolygon(g,carbon,rearBoundary(.254,.53,18),diffuser,exhaustHoles,true,11).name='urus-open-outlet-diffuser';
  const lampInner=lampBand.map(([x,y])=>[x*.987,lerp(1.083,y,.863)]);
@@ -503,48 +569,47 @@ export function urusView(spec){
  rearReturn(m.paint,plateOutline,plateInner,tail,.026,'urus-recessed-plate-return');
  mappedPolygon(g,m.paint,plateInner,(x,y)=>tail(x,y,.028),[],true,12);
  const plate=finish(new T.MeshStandardMaterial({color:'#bfc5c7',roughness:.34}),'metal');
- box(g,black,tail(0,.766,.020),[.454,.106,.008],.005);
- box(g,plate,tail(0,.766,.014),[.424,.090,.005],.004);
- const text=geometryText(g,'TD 2024',.31,.040,black);text.position.set(0,.747,tail(0,.766,.009)[2]);text.rotation.y=Math.PI;
- const gateOutline=[[-.817,1.043],[-.825,.823],[-.778,.622],[.778,.622],[.825,.823],[.817,1.043]];
+ box(g,black,tail(0,.766,.020),[.550,.135,.008],.005);
+ box(g,plate,tail(0,.766,.014),[.521,.110,.005],.004);
+ const text=geometryText(g,'TD 2024',.376,.052,black);text.position.set(0,.741,tail(0,.766,.009)[2]);text.rotation.y=Math.PI;
+ const gateOutline=[[-.711,1.040],[-.708,.936],[-.686,.643],[.686,.643],[.708,.936],[.711,1.040]];
  const gate=panelJoint(gateOutline,.025);
  line(g,dark,Array.from({length:119},(_,i)=>{const p=gate.getPoint(i/118);return tail(p.x,p.y,-.0013);}),.0012);
- box(g,black,tail(0,.895,-.004),[.117,.020,.015],.004);
  for(const x of [-.126,.126])box(g,drl,tail(x,.855,.027),[.042,.005,.019],.001);
  for(const s of [-1,1]){
-  const outline=[[.342,1.086],[.420,1.115],[.856,1.121],[.894,1.083],[.865,1.044],[.387,1.058]];
-  const light=([x,y])=>tail(s*x,y,.005);
-  line(g,m.red,[[.394,1.078],[.606,1.081],[.774,1.080],[.874,1.106]].map(light),.005);
-  line(g,m.red,[[.774,1.080],[.875,1.057]].map(light),.0046);
-  box(g,m.reverse,tail(s*.814,1.056,.005),[.088,.009,.008],.002);
+  const outline=[[.334,1.086],[.418,1.115],[.856,1.123],[.896,1.083],[.862,1.029],[.636,1.041],[.372,1.054]];
   mappedPolygon(g,m.lens,outline,(x,y)=>tail(s*x,y,-.003-.002*(1-((x-.68)/.28)**2)),[],s>0,8).name='urus-moulded-tail-lamp-cover';
-  // Reflectors and parking sensors belong to the bumper, not the tail lamps.
-  const reflector=roundContour([[.735,.587],[.842,.609],[.886,.631],[.896,.612],[.849,.587],[.733,.568]],.010,4);
-  mappedPolygon(g,m.black,reflector,(x,y)=>tail(s*x,y,-.003),[],s>0,8);
-  mappedPolygon(g,passiveReflector,inset(reflector,.84),(x,y)=>tail(s*x,y,-.0055),[],s>0,8).name='urus-bumper-reflector';
-  for(const x of [.45,.87]){const sensor=mesh(g,new T.CircleGeometry(.007,20),black,tail(s*x,.648,-.006));sensor.rotation.y=Math.PI;}
+  // Separate the movable lamp and the fixed quarter lamp at the
+  // outboard end of the hatch. The dark joint interrupts the light pipe.
+  curve(g,rubber,[1.031,1.057,1.085,1.112,1.135].map(y=>tail(s*.711,y,-.006)),.0023).name='urus-lamp-gate-seal';
+  line(g,dark,[1.136,1.145,1.155].map(y=>tail(s*.711,y,-.0015)),.0011);
   const opening=exhaustHoles[s<0?0:1],throat=inset(opening,.92);
   rearReturn(carbon,opening,throat,diffuser,.074,'urus-diffuser-outlet-return');
-  mappedPolygon(g,dark,throat,(x,y)=>diffuser(x,y,.079),[],true,8);
-  for(const x of [.647,.799]){
-   const [cx,cy,cz]=diffuser(s*x,.421,.016);
-   const section=(u,r,d)=>{const a=2*Math.PI*u,dx=.066*r*Math.cos(a);return[cx+s*dx,cy+.046*r*Math.sin(a),cz+d+.25*dx];};
+  mappedPolygon(g,dark,throat,(x,y)=>diffuser(x,y,.079),[],true,8).name='urus-outlet-backing';
+  const assemblyStart=g.children.length;
+  for(const x of [.706,.816]){
+   const [cx,cy,cz]=diffuser(s*x,.344,-.003);
+   const section=(u,r,d)=>{const a=2*Math.PI*u,dx=.048*r*Math.cos(a);return[cx+s*dx,cy+.044*r*Math.sin(a),cz+d+.396*dx];};
    surface(g,m.satinMetal,48,5,(u,v)=>section(u,lerp(.97,.84,v),v*.002),s>0).name='urus-oval-titanium-tip-rim';
    surface(g,m.satinMetal,48,7,(u,v)=>section(u,lerp(.97,1,v),lerp(0,.048,v)),s<0).name='urus-oval-titanium-tip-shell';
    surface(g,grille,48,9,(u,v)=>section(u,lerp(.84,.70,v),lerp(.002,.075,v)),s>0).name='urus-oval-titanium-tip-inner-wall';
   }
+  combustionParts(g,assemblyStart);
  }
- // Longitudinal diffuser fins blend up into the undertray, with taper at
- // each end and a narrow face thickness instead of exposed cubes.
- for(const x of [-.432,-.264,-.094,.094,.264,.432]){
-  const keel=(u,v)=>{const y=.306+u*.104,z=diffuser(x,y)[2]+.017-.061*Math.sin(u*Math.PI)**.85;return[x+v*.011,y-.052*(1-u),z];};
-  surface(g,carbon,13,3,(u,v)=>{const p=keel(u,0);p[2]+=v*.21*Math.sin(u*Math.PI);return p;},true);
-  surface(g,carbon,13,3,(u,v)=>{const p=keel(u,1);p[2]+=v*.21*Math.sin(u*Math.PI);return p;});
-  surface(g,carbon,13,3,keel).name='urus-tapered-diffuser-fin';
+ // The flat guard has shallow drawn ribs and small V-shaped brackets.
+ for(const x of [-.47,-.288,0,.288,.47]){
+  const rib=(u,v)=>{
+   const y=.285+u*(Math.abs(x)>.4?.101:.087),t=Math.sin(u*Math.PI)**.73;
+   return guardPoint(x+(v-.5)*.010,y,-.010-.016*t);
+  };
+  for(const side of [0,1])surface(g,carbon,15,2,(u,v)=>{
+   const p=rib(u,side);p[2]+=.017*v;return p;
+  },side>0);
+  surface(g,carbon,15,3,rib).name='urus-drawn-diffuser-rib';
+  if(Math.abs(x)<.4)for(const s of [-1,1])line(g,black,[guardPoint(x,.360,-.021),
+   guardPoint(x+s*.025,.392,-.023),guardPoint(x+s*.030,.405,-.019)],.004);
  }
- const marque=geometryText(g,'LAMBORGHINI',.447,.022,m.chrome);
- marque.position.set(0,1.080,tail(0,1.080,.009)[2]);marque.rotation.y=Math.PI;
- for(const stroke of marque.children){const x=stroke.position.x,y=stroke.position.y+marque.position.y;stroke.position.z=marque.position.z-tail(-x,y,.009)[2];}
+ rearHardware(g,{...detail,passiveReflector},tail,diffuser);
  // The wing sweeps forward at each tip. Its leading edge seats between the
  // roof rails, while its raised trailing lip clears the sloping rear window.
  const spoiler=(u,v,underside=false)=>{
@@ -580,7 +645,7 @@ export function urusView(spec){
  surface(g,m.red,40,2,(u,v)=>{
   const p=spoiler(lerp(.356,.644,u),1);p[1]-=.001+v*.006;p[2]-=.0008;return p;
  }).name='urus-spoiler-stop-lamp';
- box(g,rubber,[0,.227,-.10],[1.46,.035,2.73]);
+ performanteFloor(g,detail,wy,null,0,splitter,u=>diffuser((2*u-1)*tailEdge(.254),.254));
  urusCabin(g,m,carbon,{sidePoint,belt});
  view.root.userData.visualModel={type:'Reference-built continuous coachwork and cabin',version:15,artPilot:5,perforatedFenderReturns:true,wrappedHeadlamps:true,referenceGreenhouseStations:true,sculptedBonnetRidges:true,sweptBonnetLeadingEdge:true,foldedRearHatch:true,sharedEndReturns:true,physicalHeightDoorGrid:true,continuousDoorSections:true,shallowHandleRecesses:true,ceramicGlazingBorders:true,recessedProjectorOptics:true,openGlazing:true,openBonnetVents:true,partitionedBonnet:true,connectedFrontIntake:true,formedPaintedChinHooks:true,recessedHatchPlate:true,airfoilSpoiler:true,camberedClosedSpoiler:true,crownedGreenhouse:true,sculptedDoorCups:true,sweptDoorPressings:true,formedCarbonFlares:true,recessedRadiatorMesh:true,sculptedRearBumper:true,openRearOpticalChamber:true,openDiffuserOutlets:true,importedManufacturerCAD:false,landmarks:URUS_BODY_LANDMARKS};return view;
 }

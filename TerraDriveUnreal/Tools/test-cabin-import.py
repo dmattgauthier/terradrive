@@ -38,17 +38,20 @@ class CabinImportTest(unittest.TestCase):
             instances.append(dict(slot=key, parent=parent, switches={'Use Tint': True},
                                   boundLinearColor=record['color'], scalarReadback=params))
             name = model + '_body'
-            data['vehicles'].append(dict(id=model, asset=model, bodyStyle=model))
-            data['assets'].append(dict(name=name, slots=[key]))
+            gauge = f'M_{index + 100:03}'
+            data['materials'].append(dict(id=gauge, role='instruments'))
+            data['vehicles'].append(dict(id=model, asset=model, bodyStyle=model, cockpit=dict(material=gauge)))
+            data['assets'].append(dict(name=name, slots=[key, gauge]))
             path = '/Game/Materials/Automotive/' + recipe['automotive_instance_name'](record)
             bindings[name] = {key: dict(instance=path, parent=parent, useTint=True,
                                         tint=[.100000001, .2, .3], scalars=params)}
+            bindings[name][gauge] = dict(instance='/Game/Materials/' + gauge)
 
         data['materials'].append(dict(id='M_1101', role='instrumentMarks'))
         data['assets'][0]['slots'].append('M_1101')
         bindings['jeep_body']['M_1101'] = dict(instance='/Game/Materials/M_1101')
         data['vehicles'][0]['tireFits'] = [dict(bodyAsset='jeep_clearance_body')]
-        data['assets'].append(dict(name='jeep_clearance_body', slots=['M_000', 'M_1101']))
+        data['assets'].append(dict(name='jeep_clearance_body', slots=['M_000', 'M_100', 'M_1101']))
         bindings['jeep_clearance_body'] = bindings['jeep_body'].copy()
         (self.root / 'Saved/automotive-bindings.json').write_text(json.dumps(dict(bindings=instances)))
         hashes = {}
@@ -112,19 +115,27 @@ class CabinImportTest(unittest.TestCase):
                 self.write_receipt()
                 with self.assertRaises(ValueError):
                     validate(self.root)
-        slots['M_1101'] = slots['M_000']
-        self.write_receipt()
-        with self.assertRaisesRegex(ValueError, 'instrument material'):
-            validate(self.root)
+        for key in ('M_100', 'M_1101'):
+            with self.subTest(key=key), patch.dict(slots, {key: slots['M_000']}):
+                self.write_receipt()
+                with self.assertRaisesRegex(ValueError, 'instrument material'):
+                    validate(self.root)
 
 
 class SlotBindingTest(unittest.TestCase):
+    def setUp(self):
+        engine = Mock()
+        with patch.dict(sys.modules, unreal=engine):
+            self.slots = runpy.run_path(str(TOOLS / 'tire-carcass-materials.py'))
+        self.reader = engine.get_default_object.return_value
+
     def test_reads_actual_parent_and_tint_only_from_active_sections(self):
-        mesh, slot, reader, edit, instance = Mock(), Mock(), Mock(), Mock(), Mock()
+        mesh, slot, edit, instance = Mock(), Mock(), Mock(), Mock()
+        mesh.get_num_lods.return_value = 1
         slot.get_editor_property.return_value = 'M_005'
         mesh.get_editor_property.return_value = [slot, slot]  # abandoned slot at index 0
         mesh.get_num_sections.return_value = 2
-        reader.get_lod_material_slot.return_value = 1
+        self.reader.get_lod_material_slot.return_value = 1
         mesh.get_material.return_value = instance
         instance.get_path_name.return_value = '/Game/Old.Old'
         instance.get_editor_property.return_value.get_path_name.return_value = '/Game/Suede.Suede'
@@ -134,26 +145,27 @@ class SlotBindingTest(unittest.TestCase):
         edit.get_material_instance_scalar_parameter_value.return_value = 2
         record = dict(automotive='alcantara', automotiveOwner='bronco', role='cabinSeat',
                       color=[.1, .1, .1])
-        actual = recipe['read_body_bindings'](mesh, {'M_005': record}, reader, edit)
+        asset = dict(name='bronco_body', slots=['M_005'])
+        actual = recipe['read_body_bindings'](mesh, asset, {'M_005': record}, self.slots, edit)
         mesh.get_material.assert_called_once_with(1)
         self.assertEqual(actual['M_005'], dict(instance='/Game/Old', parent='/Game/Suede',
                                                tint=[0, 1, 0], useTint=False, scalars={'UV Tile U': 2}))
 
     def test_longer_slot_id_is_not_bound_to_its_prefix(self):
-        with patch.dict(sys.modules, unreal=Mock()):
-            bind = runpy.run_path(str(TOOLS / 'tire-carcass-materials.py'))['bind_mesh_materials']
-        mesh, slot, reader, marks = Mock(), Mock(), Mock(), Mock()
-        slot.get_editor_property.return_value = 'M_1101'
-        mesh.get_editor_property.return_value = [slot]
-        mesh.get_material.side_effect = [None, marks, marks]
+        mesh, slot, other, marks, trim = Mock(), Mock(), Mock(), Mock(), Mock()
+        slot.get_editor_property.return_value = 'namespace:M_1101_0'
+        other.get_editor_property.return_value = 'M_110'
+        mesh.get_editor_property.return_value = [slot, other]
+        mesh.get_material.side_effect = [None, marks, trim, marks]
         marks.get_path_name.return_value = '/Game/Materials/M_1101.M_1101'
         asset = dict(name='sprinter_2500_body', slots=['M_110', 'M_1101'])
-        bind(mesh, asset, {'M_110': Mock(), 'M_1101': marks})
+        self.slots['bind_mesh_materials'](mesh, asset, {'M_110': trim, 'M_1101': marks})
         mesh.set_material.assert_called_once_with(0, marks)
+        mesh.get_num_lods.return_value = 1
         mesh.get_num_sections.return_value = 1
-        reader.get_lod_material_slot.return_value = 0
+        self.reader.get_lod_material_slot.return_value = 0
         records = {'M_1101': dict(role='instrumentMarks')}
-        actual = recipe['read_body_bindings'](mesh, records, reader, None)
+        actual = recipe['read_body_bindings'](mesh, asset, records, self.slots, None)
         self.assertEqual(actual, {'M_1101': {'instance': '/Game/Materials/M_1101'}})
 
 

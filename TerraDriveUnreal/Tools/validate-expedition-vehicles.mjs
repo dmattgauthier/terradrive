@@ -5,6 +5,7 @@ import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import * as T from '../../TerraDrive-v1.13/dist/vendor/three.module.js';
 import {VEHICLES} from './native-vehicles.mjs';
+import {mountedOn} from './mounted-wheel.mjs';
 import {prepareNativeVehicle} from './vehicle-realism.mjs';
 import {GCLASS_LANDMARKS as G} from './mercedes-gclass.mjs';
 import {EARTHCRUISER_EXP_LANDMARKS as E} from './earthcruiser-exp.mjs';
@@ -71,8 +72,25 @@ export function inspectExpeditionVehicle(view,spec,parts){
     check('rear attachment and exhaust geometry identify the actual variant',ev?named.includes('g580-rear-design-box')&&!named.includes('g63-covered-factory-spare')&&!named.includes('amg-functional-side-exhaust-tip'):named.includes('g63-covered-factory-spare')&&!named.includes('g580-rear-design-box')&&named.filter(n=>n==='amg-functional-side-exhaust-tip').length===4,{variant:spec.bodyStyle});
     check('rear reflectors are static and only lamps receive brake commands',lamps.brake===3&&lamps.reverse===2&&view.materials.gReflector.userData.nativeRole!=='brake',{brakeEmitters:lamps.brake,reverseEmitters:lamps.reverse});
     check('native capability metadata distinguishes virtual and mechanical differentials',ev?spec.electricMotors===4:spec.features.frontLocker&&spec.features.rearLocker&&Math.abs(spec.lowRatio-2.93)<1e-6,{electricMotors:spec.electricMotors??0,lowRatio:spec.lowRatio});
-    let spokes=0;parts.rim.traverse(o=>{if(o.name==='gclass-'+(ev?'ten':'ten-twin')+'-spoke')spokes++;});
-    check('selected factory rim has open original spokes on both faces',spokes===(ev?20:40),{spokeBranches:spokes,selectedRimInches:spec.rimDiameterInches});
+    // Probe a full annulus on each mounted wheel. Both gaps between a
+    // pair and gaps between adjacent pairs must be open into the barrel.
+    for(const side of [-1,1]){
+      const mounted=[];
+      parts.rim.traverseVisible(o=>{if(o.isMesh&&mountedOn(o,side))mounted.push(o);});
+      const seen=new Set(),samples=300;
+      const occupied=Array.from({length:samples},(_,i)=>{
+        const a=i*Math.PI*2/samples,r=rimRadius*.64;
+        const ray=new T.Raycaster(new T.Vector3(.35*side,r*Math.cos(a),r*Math.sin(a)),new T.Vector3(-side,0,0),0,.70);
+        const hits=ray.intersectObjects(mounted,false);
+        for(const hit of hits)seen.add(hit.object.name);
+        return hits.length>0;
+      });
+      const webs=occupied.filter((solid,i)=>solid&&!occupied[(i+samples-1)%samples]).length;
+      const open=occupied.filter(s=>!s).length;
+      check('open factory spokes on mounted rim '+side,webs===(ev?10:20)&&open>samples/3&&
+        seen.has(ev?'g580-paired-spoke':'gclass-ten-twin-spoke'),
+        {webs,open,samples,selectedRimInches:spec.rimDiameterInches});
+    }
     if(ev){
       const gap=solid(view,[.360,.938,3],[0,0,-1]),louver=solid(view,[.360,.917,3],[0,0,-1]);
       check('electric louvers sit forward of the closed black panel',
@@ -91,7 +109,7 @@ export function inspectExpeditionVehicle(view,spec,parts){
     const cabTop=solid(view,[.92,2.30,3.2],[0,0,-1]),cabLow=solid(view,[.92,1.48,3.2],[0,0,-1]);
     check('cab-over front has formed depth rather than a single box face',cabTop.material===view.materials.paint&&cabLow.material===view.materials.paint&&Math.abs(cabTop.point.z-cabLow.point.z)>.025,{cabUpperZM:cabTop.point.z,cabLowerZM:cabLow.point.z});
   }
-  const expected=earth?24:32;assert.equal(tests.length,expected,spec.id+' explicit source check count');
+  const expected=earth?24:33;assert.equal(tests.length,expected,spec.id+' explicit source check count');
   return{vehicle:spec.name,id:spec.id,style:spec.bodyStyle,checks:tests.length,pass:true,sourceOnly:true,geometry:{vertices:summary.vertices,triangles:summary.triangles,materialObjects:summary.materials,bounds:[summary.bounds.min.toArray(),summary.bounds.max.toArray()]},glazing,tests,limitations:['Offline source geometry; no native rendered acceptance.','Overall dimensions are sourced; panel stations, CG, suspension calibration and selected mirror/overhang fits include estimates.']};
 }
 

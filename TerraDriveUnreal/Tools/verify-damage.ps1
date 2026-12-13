@@ -114,17 +114,14 @@ $taskResult=if($taskFreshReport){Get-Content -LiteralPath $taskReport -Raw | Con
 $taskTests=if($taskResult -and $null -ne $taskResult.tests){@($taskResult.tests)}else{@()}
 $taskFailures=@($taskTests | Where-Object {!$_.pass})
 $taskErrors=if($taskFreshLog){@(Select-String -LiteralPath $taskLog -Pattern 'Fatal error|Assertion failed|doesn.t have a valid ShaderMap|LogProceduralComponent: Error|missing usage flag|TERRA_DAMAGE_MESH_UNAVAILABLE')}else{@()}
-$taskUnique=@($taskTests | ForEach-Object {$_.case} | Sort-Object -Unique).Count
+$taskRoster=Get-Content -LiteralPath (Join-Path $taskRoot 'Content/NativeData/vehicle-collision.json') -Raw|ConvertFrom-Json
+$taskCoverage=& (Join-Path $PSScriptRoot 'damage-coverage.ps1') -Cases $taskTests -VehicleCount @($taskRoster.vehicles).Count -FitSwapOnly:$FitSwapOnly
+$taskUnique=$taskCoverage.unique
 $taskExeUnchanged=(Get-FileHash -LiteralPath $taskExe -Algorithm SHA256).Hash.ToLowerInvariant() -eq $taskExeHash
 
 # Only these explicit files are accepted and copied to the usual capture
 # folder. Keep each isolated run as diagnostic evidence, including failures.
-$taskNames=[Collections.Generic.List[string]]::new()
-if(!$FitSwapOnly){
-    foreach($taskIndex in 0..8){foreach($taskPose in @('object','free-run','roof-rolled','roof')){$taskNames.Add(('native-damage-v{0}-{1}.png' -f $taskIndex,$taskPose))}}
-    foreach($taskBoundary in @('dirt-asphalt','dirt-mud','dirt-rock','dirt-sand','dirt-snow','dirt-wetland','mud-rock')){$taskNames.Add(('native-damage-transition-{0}.png' -f $taskBoundary))}
-    $taskNames.Add('native-damage-garage-enabled.png');$taskNames.Add('native-damage-garage-free-run.png')
-}
+$taskNames=$taskCoverage.names
 $taskCaptureSource=Join-Path $taskUser 'Saved/Screenshots'
 $taskCaptureOutput=Join-Path $taskRoot 'Build/Windows/TerraDrive/Saved/Screenshots'
 if($taskNames.Count){New-Item -ItemType Directory -Path $taskCaptureOutput -Force | Out-Null}
@@ -144,13 +141,14 @@ foreach($taskFilename in $taskNames){
     if($taskHash -ne $taskCopied -or $taskWidth -ne 1600 -or $taskHeight -ne 900){throw ('Capture hash or dimensions differ from the native request: '+$taskFilename)}
     $taskCaptures+=@([pscustomobject]@{filename=$taskFilename;path=$taskDestination;isolatedPath=$taskImage;SHA256=$taskHash;width=$taskWidth;height=$taskHeight})
 }
-$taskExpectedChecks=if($FitSwapOnly){5}else{228}
+$taskExpectedChecks=$taskCoverage.expected
 $taskExpectedCaptures=$taskNames.Count
-$taskPassed=!$taskError -and $taskExit -eq 0 -and $taskFreshReport -and $taskFreshLog -and $taskTests.Count -eq $taskExpectedChecks -and $taskUnique -eq $taskExpectedChecks -and
+$taskPassed=!$taskError -and $taskExit -eq 0 -and $taskFreshReport -and $taskFreshLog -and $taskCoverage.valid -and
     $taskFailures.Count -eq 0 -and $taskErrors.Count -eq 0 -and $taskMissing.Count -eq 0 -and $taskCaptures.Count -eq $taskExpectedCaptures -and $taskSettingsUnchanged -and $taskExeUnchanged
 $taskRecord=[ordered]@{
     version=1;suite=$(if($FitSwapOnly){'damage-fit-swap'}else{'damage'});passed=$taskPassed;startedAt=$taskStartedAt.ToString('o');completedAt=[DateTime]::UtcNow.ToString('o')
     executable=$taskExe;executableSHA256=$taskExeHash;executableUnchanged=$taskExeUnchanged;processExitCode=$taskExit
+    incompleteCoverage=$taskCoverage.incomplete
     expectedChecks=$taskExpectedChecks;actualChecks=$taskTests.Count;uniqueChecks=$taskUnique;failures=$taskFailures.Count;renderErrors=$taskErrors.Count
     expectedCaptures=$taskExpectedCaptures;captures=$taskCaptures;missingCaptures=$taskMissing
     report=$taskReport;freshReport=$taskFreshReport;log=$taskLog;freshLog=$taskFreshLog;startupReady=$taskReady
