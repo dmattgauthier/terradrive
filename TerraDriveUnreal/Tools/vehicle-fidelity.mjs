@@ -172,6 +172,9 @@ export function refineFactoryWheel(wheel,spec,materials){
 export function refineVehicle(view,spec){
   for(const [key,m]of Object.entries(view.materials)){
     if(!m?.isMaterial)continue;
+    // These slots were assigned before the body was refined. Clearing them
+    // here would silently replace the authored textiles with generic suede.
+    if(m.userData.automotive==='alcantara'&&m.userData.nativeRole?.startsWith('cabin'))continue;
     m.userData.nativeRole=key==='red'?'brake':key==='reverse'?'reverse':key==='paint'||key==='glossBlack'?'paint':m.userData.vehicleGlass?'glass':m.userData.vehicleLampLens?'lens':key==='rubber'||key==='tread'?'rubber':'';
   }
   // Hummer roof clearance markers share the browser's red material. Only
