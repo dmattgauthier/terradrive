@@ -205,7 +205,15 @@ Wait for that commandlet to finish, then run `Tools/build-native.ps1 -Package` f
 
 The unused Android File Server plugin is explicitly disabled. `Tools/prepare-github.mjs` rejects credential-like configuration values before preparing an upload; do not publish server tokens that Unreal may generate in local settings.
 
-After packaging, launch `Build/Windows/Start Terra Drive.cmd`. The launcher saves the player profile in the sibling `Build/PlayerData` directory. On the first launch with an older `Windows/TerraDrive/Saved` profile, it copies missing settings, records, and save files into `PlayerData/Saved`. Existing files in `PlayerData` take precedence. Keep the entire `Windows` directory together because the executable requires its staged content. Use `-ArchiveDirectory` to stage a separate candidate. For drive-local tools, logs and caches, pass `-DriveLocalData` with an engine root and archive on the same drive as the checkout. See the [quarry playtest plan](docs/quarry-playtest-plan.md) for storage and verification details.
+### Automatic Windows installation
+
+Close Terra Drive before building. Every successful `Tools/build-native.ps1 -Package` run (including `-SkipCook`) and `Tools/stage-native-code.ps1` update the main checkout's `Build/Windows` and create or refresh **Terra Drive** on the Windows desktop. Linked Git worktrees use the same installation. Editor and import jobs alone leave it alone.
+
+Launch from that shortcut or `Build/Windows/Start Terra Drive.cmd`. Both use `Build/PlayerData` for your garage, upgrades, settings and records. Running the bare EXE can select a different profile. The installer preserves the old package's Saved folders and imports missing legacy profile files once. Existing profile files take priority.
+
+Packaging stages in a fresh folder and checks both executables, the content containers and any build label. A shortcut failure rolls the swap back. Replaced files remain under `.stage-*/Previous` in the output folder and consume disk space. Keep failed stages for diagnosis. Keep the entire Windows folder together when moving a package.
+
+An explicit `-ArchiveDirectory` also updates the default from a verified copy, excluding the archive's local saves. For isolated candidates or headless CI, use `-ArchiveDirectory <separate-folder> -ArchiveOnly`. Tests use `-ShortcutDirectory` to redirect the shortcut to a disposable desktop. For drive-local tools, logs and caches, pass `-DriveLocalData` with an engine root and archive on the same drive as the checkout. See the [quarry playtest plan](docs/quarry-playtest-plan.md) for storage and verification details.
 
 Drive-local builds store the UnrealBuildTool configuration cache and `.uba` traces under `Saved/BuildData/UnrealUserSettings`. Text build and cook logs are under `Saved/AutomationLogs`. The editor crash monitor also writes there, or to `TerraDriveBuildDiagnostics` at the project drive root when the log path contains spaces. That fallback accommodates Unreal 5.8’s handling of the crash-monitor command line. The build uses the project's `Saved/UnrealBuildTool/BuildConfiguration.xml` for project-specific settings.
 

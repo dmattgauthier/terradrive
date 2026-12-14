@@ -29,7 +29,7 @@ function withProject(run) {
     for (const dir of ['Tools', 'SourceAssets', 'Content/NativeData', 'Content/Maps', 'Saved']) {
       fs.mkdirSync(path.join(root, dir), {recursive: true});
     }
-    copyTools(root, ['source-export-state.mjs', 'verify-source-export.mjs', 'verify-baked-vehicle-collision.mjs', 'build-native.ps1']);
+    copyTools(root, ['source-export-state.mjs', 'verify-source-export.mjs', 'verify-baked-vehicle-collision.mjs', 'build-native.ps1', 'windows-install.ps1']);
     run(root);
   } finally {
     const resolved = fs.realpathSync(scratch.path);
@@ -264,10 +264,11 @@ test('a verified export regenerates stale lower-body probes and hulls through a 
 }));
 
 test('a matching terrain report repairs a truncated physical mask and validates every output', () => withProject(root => {
-  // The quarry imports vehicle geometry and its transitive model helpers.
+  // Quarry and floodplain imports use the browser's model and terrain modules.
   copyTools(root, fs.readdirSync(tools).filter(file => file.endsWith('.mjs')));
   const browser = 'TerraDrive-v1.13';
-  for (const file of ['package.json', 'dist/vendor/three.module.js', 'dist/vendor/three.core.js', 'dist/src/vehicle-tessellation.js']) {
+  const scripts = fs.readdirSync(path.join(repo, browser, 'dist/src')).filter(f => f.endsWith('.js'));
+  for (const file of ['package.json', 'dist/vendor/three.module.js', 'dist/vendor/three.core.js', ...scripts.map(f => 'dist/src/' + f)]) {
     const target = path.join(path.dirname(root), browser, file);
     fs.mkdirSync(path.dirname(target), {recursive: true});
     fs.copyFileSync(path.join(repo, browser, file), target);
@@ -332,9 +333,9 @@ test('package-only requires the current completed import and terrain mask', () =
   checkBuildRejected(root, flags, /Vehicle collision bake differs from the completed asset import/);
 }));
 
-test('skip cook reuses only the Windows tree recorded by the successful cook', () => withProject(root => {
+test('skip cook reuses only the recorded Windows tree and publishes validated builds with the original profile', () => withProject(root => {
   copyTools(root, [...collisionBakers, 'tire-carcass-materials.py',
-    'Initialize Terra Drive Profile.ps1', 'Start Terra Drive.cmd']);
+    'Initialize Terra Drive Profile.ps1', 'Start Terra Drive.cmd', 'stage-native-code.ps1']);
   publishVehicle(root, 0);
   for (const script of collisionBakers) runNode(root, script);
   const importHash = recordFixtureImport(root);
@@ -351,15 +352,42 @@ test('skip cook reuses only the Windows tree recorded by the successful cook', (
     fs.mkdirSync(dir, {recursive: true});
   }
   fs.writeFileSync(map, 'fresh map data');
-  fs.writeFileSync(path.join(root, 'Build/Windows/TerraDrive.exe'), '');
+  const desktop = path.join(root, 'Test Desktop');
+  const link = path.join(desktop, 'Terra Drive.lnk');
+  const profile = path.join(root, 'Build/PlayerData/Saved');
+  const windows = path.join(root, 'Build/Windows');
+  const legacy = path.join(windows, 'TerraDrive/Saved');
+  const binary = path.join(windows, 'TerraDrive/Binaries/Win64/TerraDrive.exe');
+  for (const dir of [desktop, profile, legacy]) fs.mkdirSync(dir, {recursive: true});
+  fs.writeFileSync(path.join(windows, 'TerraDrive.exe'), 'previous launcher');
+  fs.writeFileSync(path.join(profile, 'garage-builds.json'), '{"upgrade":12}');
+  fs.writeFileSync(path.join(profile, 'graphics-settings.json'), 'existing');
+  fs.writeFileSync(path.join(legacy, 'garage-builds.json'), 'old');
+  fs.writeFileSync(path.join(legacy, 'course-bests.json'), 'records');
+  fs.writeFileSync(path.join(legacy, 'shot.png'), 'screenshot');
+  fs.writeFileSync(path.join(batch, 'version.txt'), 'full');
   fs.writeFileSync(path.join(batch, 'RunUAT.bat'), [
     '@echo off',
     'echo %*>>"%~dp0calls.txt"',
     'echo cook succeeded>"%uebp_LogFolder%\\Cook-test.txt"',
+    ':next',
+    'if "%~1"=="" exit /b 1',
+    'set "arg=%~1"',
+    'shift /1',
+    'if /i "%arg%"=="-archivedirectory" set "arg=-archivedirectory=%~1"',
+    'if /i not "%arg:~0,18%"=="-archivedirectory=" goto next',
+    'set "out=%arg:~18%\\Windows"',
+    'mkdir "%out%\\TerraDrive\\Binaries\\Win64"',
+    'mkdir "%out%\\TerraDrive\\Content\\Paks"',
+    'echo launcher>"%out%\\TerraDrive.exe"',
+    'copy /y "%~dp0version.txt" "%out%\\TerraDrive\\Binaries\\Win64\\TerraDrive.exe"',
+    'if exist "%~dp0incomplete" exit /b 0',
+    'for %%f in (global.ucas global.utoc TerraDrive-Windows.pak TerraDrive-Windows.utoc TerraDrive-Windows.ucas) do echo pack>"%out%\\TerraDrive\\Content\\Paks\\%%f"',
     'exit /b 0',
   ].join('\r\n') + '\r\n');
 
-  const flags = ['-EngineRoot', engine, '-SkipBuild', '-Package'];
+  const packageFlags = ['-EngineRoot', engine, '-SkipBuild', '-Package'];
+  const flags = [...packageFlags, '-ShortcutDirectory', desktop];
   const reuse = [...flags, '-SkipCook'];
   fs.writeFileSync(receiptFile, JSON.stringify({assetImportSHA256: importHash}));
   checkBuildRejected(root, reuse, /The tire material recipe differs from the completed cook/);
@@ -369,13 +397,66 @@ test('skip cook reuses only the Windows tree recorded by the successful cook', (
   // and staging without launching an editor in this receipt-only fixture.
   fs.writeFileSync(receiptFile, JSON.stringify({assetImportSHA256: importHash, tireCarcassRecipeSHA256}));
   const full = runBuild(root, flags);
-  assert.equal(full.status, 0, full.stderr);
+  assert.equal(full.status, 0, full.stdout + full.stderr);
+  assert.equal(fs.readFileSync(binary, 'utf8'), 'full');
+  assert.ok(fs.existsSync(link));
   const receipt = fs.readFileSync(receiptFile, 'utf8');
   const parsed = JSON.parse(receipt.replace(/^\uFEFF/, ''));
   assert.equal(parsed.assetImportSHA256, importHash);
   assert.equal(parsed.tireCarcassRecipeSHA256, tireCarcassRecipeSHA256);
-  const matched = runBuild(root, reuse);
+  const archive = path.join(root, 'Saved/Other Build');
+  const archivedSave = path.join(archive, 'Windows/TerraDrive/Saved');
+  fs.mkdirSync(archivedSave, {recursive: true});
+  fs.writeFileSync(path.join(archivedSave, 'controls-settings.json'), 'other');
+  checkBuildRejected(root, [...reuse, '-ArchiveDirectory', archive], /unrecognized Windows directory/);
+  fs.writeFileSync(path.join(archive, 'Windows/TerraDrive.exe'), 'old archive launcher');
+  fs.writeFileSync(path.join(batch, 'version.txt'), 'reused');
+  fs.renameSync(link, link + '.old');
+  const matched = runBuild(root, [...reuse, '-ArchiveDirectory', archive]);
   assert.equal(matched.status, 0, matched.stderr);
+  assert.equal(fs.readFileSync(binary, 'utf8'), 'reused');
+  assert.equal(fs.readFileSync(path.join(archivedSave, 'controls-settings.json'), 'utf8'), 'other');
+  assert.ok(!fs.existsSync(path.join(legacy, 'controls-settings.json')));
+  const originalLink = fs.readFileSync(link);
+  fs.writeFileSync(path.join(batch, 'version.txt'), 'unpublished');
+  const isolated = runBuild(root, [...reuse, '-ArchiveDirectory', archive, '-ArchiveOnly']);
+  assert.equal(isolated.status, 0, isolated.stderr);
+  assert.equal(fs.readFileSync(binary, 'utf8'), 'reused');
+  checkBuildRejected(root, [...reuse, '-ArchiveDirectory', profile], /Cannot archive/);
+  checkBuildRejected(root, [...packageFlags, '-ShortcutDirectory', desktop + '.missing', '-SkipCook'], /Desktop unavailable/);
+  assert.equal(fs.readFileSync(binary, 'utf8'), 'reused');
+  fs.writeFileSync(path.join(batch, 'incomplete'), '');
+  checkBuildRejected(root, reuse, /Missing or empty packaged file/);
+  assert.equal(fs.readFileSync(binary, 'utf8'), 'reused');
+  assert.deepEqual(fs.readFileSync(link), originalLink);
+
+  fs.mkdirSync(path.join(root, 'Binaries/Win64'), {recursive: true});
+  fs.writeFileSync(path.join(root, 'Binaries/Win64/TerraDrive.exe'), 'native');
+  fs.writeFileSync(path.join(batch, 'Build.bat'), '@exit /b 0\r\n');
+  const label = path.join(windows, 'TerraDrive/Content/NativeData/build-info.json');
+  fs.mkdirSync(path.dirname(label), {recursive: true});
+  const stageCode = destination => spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
+    path.join(root, 'Tools/stage-native-code.ps1'), '-EngineRoot', engine, '-ShortcutDirectory', destination],
+    {encoding: 'utf8', timeout: 30000});
+  fs.writeFileSync(label, JSON.stringify({executableSHA256: digest('wrong')}));
+  assert.match(stageCode(desktop).stderr, /differs from its build label/);
+  fs.writeFileSync(label, JSON.stringify({executableSHA256: digest('reused')}));
+  assert.match(stageCode(desktop + '.missing').stderr, /Desktop unavailable/);
+  assert.ok(fs.existsSync(label));
+  assert.equal(fs.readFileSync(binary, 'utf8'), 'reused');
+  const native = stageCode(desktop);
+  assert.equal(native.status, 0, native.stderr);
+  assert.equal(fs.readFileSync(binary, 'utf8'), 'native');
+  assert.ok(!fs.existsSync(label));
+  const shortcut = spawnSync('powershell.exe', ['-NoProfile', '-Command',
+    '$l=(New-Object -ComObject WScript.Shell).CreateShortcut($env:TEST_LINK); @($l.TargetPath,$l.WorkingDirectory,$l.Arguments) | ConvertTo-Json'],
+    {encoding: 'utf8', env: {...process.env, TEST_LINK: link}});
+  assert.deepEqual(JSON.parse(shortcut.stdout), [binary, windows, '-UserDir="' + path.dirname(profile) + '" -NoTrace -NoTraceServer']);
+  assert.equal(fs.readFileSync(path.join(profile, 'garage-builds.json'), 'utf8'), '{"upgrade":12}');
+  assert.equal(fs.readFileSync(path.join(profile, 'graphics-settings.json'), 'utf8'), 'existing');
+  assert.equal(fs.readFileSync(path.join(profile, 'course-bests.json'), 'utf8'), 'records');
+  assert.ok(!fs.existsSync(path.join(profile, 'controls-settings.json')));
+  assert.equal(fs.readFileSync(path.join(legacy, 'shot.png'), 'utf8'), 'screenshot');
   const calls = fs.readFileSync(verificationLog, 'utf8');
   assert.match(calls, / -cook /);
   assert.match(calls, / -skipcook /);
