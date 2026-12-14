@@ -1,12 +1,25 @@
 param([switch]$Package,[switch]$ImportAssets,[switch]$SkipBuild,[switch]$SkipExport,[switch]$SkipCook,[ValidateRange(1,512)][int]$ImportBatchSize=8,
       [string]$EngineRoot,[string]$ArchiveDirectory,
       [switch]$DriveLocalData,[ValidatePattern('^[A-Za-z0-9][A-Za-z0-9._-]{0,47}$')][string]$BuildLabel,
-      [ValidateRange(0,6)][int]$CookShaderWorkers=0)
+      [ValidateRange(0,6)][int]$CookShaderWorkers=0,[switch]$ArchiveOnly,[string]$ShortcutDirectory)
 $ErrorActionPreference='Stop'
 $projectRoot=Split-Path $PSScriptRoot -Parent
 $project=Join-Path $projectRoot 'TerraDrive.uproject'
-if(!$ArchiveDirectory){$ArchiveDirectory=Join-Path $projectRoot 'Build'}
-$ArchiveDirectory=[IO.Path]::GetFullPath($ArchiveDirectory)
+. (Join-Path $PSScriptRoot 'windows-install.ps1')
+$defaultRoot=Get-TerraDefaultRoot $projectRoot
+if(!$ArchiveDirectory){$ArchiveDirectory=$defaultRoot}
+$ArchiveDirectory=$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ArchiveDirectory).TrimEnd('\')
+if($ArchiveOnly -and (!$Package -or $ArchiveDirectory -eq $defaultRoot)){
+    throw '-ArchiveOnly requires -Package with a separate -ArchiveDirectory.'
+}
+if($Package){
+    if($ArchiveDirectory -match '^[a-z]:$'){throw 'Choose a project folder for the Windows archive.'}
+    foreach($protected in 'PlayerData','Windows'){
+        if(($ArchiveDirectory+'\').StartsWith((Join-Path $defaultRoot $protected)+'\',[StringComparison]::OrdinalIgnoreCase)){
+            throw "Cannot archive inside the default $protected folder."
+        }
+    }
+}
 $drive=[IO.Path]::GetPathRoot($projectRoot)
 if(!$EngineRoot){
     $sameDriveEngine=Join-Path $drive 'TerraDriveTools\UE_5.8'
@@ -122,12 +135,6 @@ function Read-BuildReceipt([string]$Path) {
         try { Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json -ErrorAction Stop }
         catch { throw "Invalid build receipt $Path. Rerun the corresponding import or full cook." }
     }
-}
-function Get-BuildFileHash([string]$Path) {
-    $stream=[IO.File]::OpenRead($Path)
-    $sha=[Security.Cryptography.SHA256]::Create()
-    try { return [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-','').ToLowerInvariant() }
-    finally { $sha.Dispose(); $stream.Dispose() }
 }
 function Get-CookedTreeHash {
     $directory=Get-Item -LiteralPath $cookPath -ErrorAction SilentlyContinue
@@ -277,11 +284,10 @@ function Build-WindowsPackage {
     }
     & node (Join-Path $PSScriptRoot 'garden-geology.mjs')
     if($LASTEXITCODE){throw 'Garden geology cache generation failed'}
-    $windows=Join-Path $ArchiveDirectory 'Windows'
+    $windows=Join-Path $packageStage 'Windows'
     $profileScript=Join-Path $PSScriptRoot 'Initialize Terra Drive Profile.ps1'
-    & $profileScript -PackageDirectory $windows
     $packageStarted=Get-Date
-    & "$engineRoot\Engine\Build\BatchFiles\RunUAT.bat" BuildCookRun "-project=$project" -noP4 -platform=Win64 -clientconfig=Development -build $cookArgument -stage -pak -iostore -archive -nodebuginfo "-archivedirectory=$ArchiveDirectory" -unattended -utf8output "-UbtArgs=$uatBuildArguments" @cookerCacheArgs @uatEditorArgs @uatPakArgs
+    & "$engineRoot\Engine\Build\BatchFiles\RunUAT.bat" BuildCookRun "-project=$project" -noP4 -platform=Win64 -clientconfig=Development -build $cookArgument -stage -pak -iostore -archive -nodebuginfo "-archivedirectory=$packageStage" -unattended -utf8output "-UbtArgs=$uatBuildArguments" @cookerCacheArgs @uatEditorArgs @uatPakArgs
     if ($LASTEXITCODE) { throw 'Packaging failed' }
     if (!$SkipCook) {
         $cookLogs=@(Get-ChildItem -LiteralPath $env:uebp_LogFolder -Filter 'Cook-*.txt' | Where-Object { $_.LastWriteTime -ge $packageStarted })
@@ -289,7 +295,7 @@ function Build-WindowsPackage {
         $shaderFailures=@($cookLogs | Select-String -Pattern 'Failed to compile Material|doesn.t have a valid ShaderMap')
         if ($shaderFailures.Count) { throw "Cook substituted invalid material shaders. Inspect $($cookLogs[0].FullName)." }
     }
-    if (!(Test-Path -LiteralPath (Join-Path $ArchiveDirectory 'Windows\TerraDrive.exe'))) {
+    if (!(Test-Path -LiteralPath (Join-Path $windows 'TerraDrive.exe'))) {
         throw 'AutomationTool returned success but the packaged launcher is missing.'
     }
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Start Terra Drive.cmd'),$profileScript -Destination $windows
@@ -329,7 +335,20 @@ try {
         if ($LASTEXITCODE) { throw 'Editor compilation failed' }
     }
     if ($ImportAssets) { Import-NativeAssets }
-    if ($Package) { Build-WindowsPackage }
+    if ($Package) {
+        $packageStage=New-TerraStage $ArchiveDirectory
+        Build-WindowsPackage
+    }
 } finally {
     Restore-BuildEnvironment $previousBuildEnvironment
+}
+
+if ($Package) {
+    if ($ArchiveDirectory -ne $defaultRoot) {
+        Publish-TerraStage $packageStage
+        if ($ArchiveOnly) { return }
+        $packageStage=New-TerraStage $defaultRoot
+        Copy-TerraPackage (Join-Path $ArchiveDirectory 'Windows') $packageStage
+    }
+    Publish-TerraStage $packageStage -Default -Desktop $ShortcutDirectory
 }
